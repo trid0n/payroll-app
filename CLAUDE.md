@@ -422,6 +422,21 @@ threshold is **12 hours**, not 10, and there is no under-2-hours grace tier —
 hours past 12 go straight to `otTier2`. Computed per Saturday date and added in
 at the end.
 
+**Saturday OT lands in the same `otTier2` as weekday OT, and that is correct.**
+Both are paid at the same rate and Payroller prints one line per tier, so they
+have to be summed or the cross-check could never match. The consequence is that
+`otTier2` can read as a single figure with two unrelated sources — a week with
+30h Mon–Fri plus a 12.4h Saturday shows `otTier1 2.00, otTier2 2.40`, where the
+2.00 and 2.00 of the 2.40 are *weekly* overtime (pool 42 − 38 = 4) and only the
+0.40 is the Saturday's hours past 12.
+
+That reads like the Saturday produced 2.4h, which is why `computeWeekBuckets`
+also returns **`otSource`** — `{ saturday, weekly, daily }`. It exists purely to
+be printed under the OT2+ cell ("2 + 0.4 Sat"); it is **not** extra hours, it is
+the same hours labelled. It is lifted out of `rawBuckets` before the `truncate2`
+pass in `perEmployee`, since running that over an object would put a `NaN` in the
+committed sheet.
+
 ### Km reimbursement
 
 `kmSettings` (`underTaxable`, `underExempt`, `overExempt`, `threshold`; defaults
@@ -514,6 +529,43 @@ financial year, with a running total — the breakdown behind that one number.
   was deleted or a YTD was edited by hand after the fact — useful to know, which
   is part of why the column is there.
 
+### Did you import the right week? (`importWeekCheck`)
+
+Jibble's export screen remembers the last range you used, so pulling the same
+week twice — or last month's — is easy, and nothing downstream would catch it:
+the figures would be a correct pay run for the wrong seven days. The import card
+therefore always names the week it just read, escalating to a warning when:
+
+- a committed sheet already covers that exact range (**re-importing it would add
+  its km to everyone's YTD a second time**),
+- its last day is in the future, or is today — the week hasn't finished,
+- its last day is 14+ days ago — older than the week you'd normally be importing.
+
+Measured against the import's **own last worked day**, not against a week grid.
+The payroll week's shape comes from the data, not from a weekday this code gets
+to assume — the same reason `missingWeekRuns` steps in 7s from a real sheet.
+
+It renders *outside* the `(!focusMode || shifts.length === 0)` block that wraps
+the upload controls. That block hides as soon as a week loads and one-at-a-time
+takes over, which is exactly when you most need telling which week you're on.
+
+### The km rate lines (`expectedKmLineCount`, `kmLineCountOk`)
+
+Below the threshold the same distance is split into a taxable component and an
+exempt one, so Payroller prints **two** "Cents per KM" lines for it; above the
+threshold it's all exempt and prints as **one**; a week that crosses the
+threshold has both halves and prints three.
+
+A missing component is invisible in the totals — the existing units comparison
+still passes, because both lines carry the same distance — while the person is
+quietly paid the wrong amount. So the cross-check counts the lines.
+
+**The pass/fail is on the count, not the rate.** The rate is captured too, but
+only so a message can name what's missing; basing the check on it would mean a
+formatting surprise in how Payroller prints `$0.08` silently disabling the whole
+thing. A paste with no `kmLines` array at all passes rather than failing, so an
+older paste can't fail a week over something that was never captured.
+
 ### Faith's implied hours in the cross-check
 
 Faith Winfield has standing admin hours that are **always entered in Payroller
@@ -539,6 +591,13 @@ result and counts as a clean match.
 - Matching is on the name containing "faith" (`isFaithName`), not a roster id,
   because the Payroller side of the comparison may not have matched to a roster
   entry at all.
+
+**Names in the comparison table are buttons** (`jumpToPerson`) that switch to
+one-at-a-time on that person — a mismatch is read against their shift detail,
+which is otherwise the far end of the page and up to fourteen arrow presses
+away. It sets the index directly rather than going through `stepFocus`: this is
+a jump from elsewhere on the page, not a step along the run, and the cross-check
+can be open in "Show all" where there is no current index to animate from.
 
 ### Name matching (`matchNameToRoster`)
 
@@ -636,6 +695,11 @@ write the snippet, explain it, and have Liam run it.
 There is no way to syntax-check JS outside a browser here, and no test suite.
 The workflow that works:
 
+0. `bash make-test.sh` does steps 1–2 for you if a previous session left the
+   script behind (it's gitignored, so it may or may not be there). Re-run it
+   after **every** edit to `index.html`, then reload the preview — forgetting
+   this is how you end up debugging the previous build and concluding a working
+   change is broken.
 1. `cp index.html index-test.html`
 2. Replace the supabase-js CDN `<script>` tag with a fake client, and the
    URL/key placeholders with fake values. The fake used during the port is
@@ -778,8 +842,14 @@ children one at a time and watch `document.documentElement.scrollHeight`.
   that doesn't map to any standard award category.
 - Payslips from before ~July 2026 use an older rate table; the rate card only
   reflects what's current, not history.
-- A reminder ("take 40% off pre-tax income for Brytnie") is surfaced in the UI
-  but not computed anywhere.
+- **Brytnie's 40% tax deduction is not checked yet.** The header reminders
+  (including "take 40% off pre-tax income for Brytnie") were removed at Liam's
+  request, with the intention that the cross-check verify it instead. It
+  doesn't: `parsePayrollerText` reads hour lines, km and allowances, and nothing
+  in the repo shows how Payroller prints a tax or gross line, so there is no
+  format to match against. **Do not guess a regex for it** — a label that never
+  matches means the check silently never fires, which is worse than its absence.
+  Get a real payslip paste first.
 - The Payroller cross-check's "Other units" column is breaks + sleepovers
   *combined*, so it still can't tell you which type a mismatch belongs to.
 

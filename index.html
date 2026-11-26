@@ -1329,7 +1329,13 @@ function parsePayrollerText(text) {
     const otTier1 = grab(/Ordinary Hours - Overtime under 2\s*hrs\s+([\d.]+)\s+\$/i);
     const otTier2 = grab(/Ordinary Hours - Overtime over 2\s*hrs\s+([\d.]+)\s+\$/i);
     const higherRate = grab(/Ordinary Hours - [Hh]igher rate\s+([\d.]+)\s+\$/);
-    const kmMatches = [...block.matchAll(/Cents per KM\s+(\d+)\s+\$/g)].map((m) => parseInt(m[1], 10));
+    /* The rate is captured as well as the units so a missing component can be
+       named. The pass/fail is on the line COUNT, though — that needs no
+       assumption about how Payroller formats a rate, and a formatting surprise
+       would otherwise quietly disable the whole check. */
+    const kmLines = [...block.matchAll(/Cents per KM\s+(\d+)\s+\$?\s*([\d.]+)?/g)]
+      .map((m) => ({ units: parseInt(m[1], 10), rate: m[2] ? parseFloat(m[2]) : null }));
+    const kmMatches = kmLines.map((l) => l.units);
     const km = kmMatches.length ? Math.max(...kmMatches) : 0;
     // Payroller prints one "Other - General" line per allowance RATE, so two
     // breaks at $20.82 and three at $27.56 arrive as two lines of 2 and 3, not
@@ -1352,7 +1358,7 @@ function parsePayrollerText(text) {
     }
     const otherAllowanceUnits = Object.values(otherByRate).reduce((a, n) => a + n, 0);
     const total = weekday + afternoon + night + saturday + sunday + publicHoliday + otTier1 + otTier2 + higherRate;
-    return { name, weekday, afternoon, night, saturday, sunday, publicHoliday, otTier1, otTier2, higherRate, total, km, otherAllowanceUnits };
+    return { name, weekday, afternoon, night, saturday, sunday, publicHoliday, otTier1, otTier2, higherRate, total, km, kmLines, otherAllowanceUnits };
   });
 }
 
@@ -1536,7 +1542,23 @@ function computeWeekBuckets(shiftsForWeek, holidaySet, { skipOvertime, rates, is
     buckets.weekday = wd; buckets.afternoon = aft; buckets.night = night;
   }
 
-  return { ...buckets, otTier1: Math.min(2, totalOT), otTier2: Math.max(0, totalOT - 2) + saturdayOT };
+  /* otSource exists only to be read back on screen. The two kinds of overtime are
+     paid at the same rates and Payroller prints one line per tier, so they have to
+     be summed into the tiers — but that makes a Saturday's own past-12 hours
+     indistinguishable from weekday overtime once they land in otTier2, and a week
+     with 2h of weekly OT and 0.4h of Saturday OT reads as a flat 2.40 with nothing
+     to say where it came from. These are NOT additional hours; they are the same
+     hours, labelled. */
+  return {
+    ...buckets,
+    otTier1: Math.min(2, totalOT),
+    otTier2: Math.max(0, totalOT - 2) + saturdayOT,
+    otSource: {
+      saturday: saturdayOT,
+      weekly: weeklyExcess >= dailyExcessSum ? totalOT : 0,
+      daily: weeklyExcess >= dailyExcessSum ? 0 : totalOT,
+    },
+  };
 }
 
 /* =========================================================================
@@ -1683,6 +1705,28 @@ function App() {
 
   const closeEnough = (a, b, tol = 0.02) => Math.abs((a || 0) - (b || 0)) <= tol;
 
+  /* How many "Cents per KM" lines a person's kilometres should have produced.
+     Below the threshold the same distance is split into a taxable component and
+     an exempt one, so Payroller prints TWO lines for it; above the threshold the
+     whole lot is exempt and prints as ONE. A week that crosses the threshold has
+     both halves at once and prints three.
+
+     Worth checking because a missing component is invisible in the totals: the
+     km figure still reconciles — the existing units comparison passes, since
+     both lines carry the same distance — while the person is quietly paid the
+     wrong amount for it. */
+  const expectedKmLineCount = (e) => {
+    if (!e || !e.weekKm || !e.kmInfo) return 0;
+    return (e.kmInfo.underKm > 0 ? 2 : 0) + (e.kmInfo.overKm > 0 ? 1 : 0);
+  };
+  const kmLineCountOk = (j, p) => {
+    const want = expectedKmLineCount(j);
+    // An older paste, or one this parser read before kmLines existed, has no
+    // array at all — don't fail a week over something that wasn't captured.
+    if (!p || !Array.isArray(p.kmLines)) return true;
+    return p.kmLines.length === want;
+  };
+
   const computePayrollerComparison = () => {
     const parsed = parsePayrollerText(payrollerPasteText);
     const rows = parsed.map((p) => {
@@ -1706,6 +1750,7 @@ function App() {
         closeEnough(j.buckets.sunday, p.sunday) && closeEnough(j.buckets.publicHoliday, p.publicHoliday) &&
         closeEnough(j.buckets.otTier1, p.otTier1) && closeEnough(j.buckets.otTier2, p.otTier2) &&
         closeEnough(j.totalHours + weekdayAllowance, p.total) && closeEnough(Math.round(j.weekKm), p.km, 0.5) &&
+        kmLineCountOk(j, p) &&
         closeEnough(jOther, p.otherAllowanceUnits, 0.5);
     };
 
@@ -2029,6 +2074,34 @@ function App() {
     [roster, aliases]
   );
 
+  /* Did this export cover the week you meant? Jibble's export screen remembers
+     the last range you used, so pulling the same week twice — or last month's —
+     is an easy mistake, and nothing downstream would catch it: the figures would
+     simply be a correct pay run for the wrong seven days.
+
+     Measured against the import's own last worked day rather than against a week
+     grid, because the payroll week's shape comes from the data (see "Missing
+     weeks in Km's History") and is not a weekday this code gets to assume. */
+  const importWeekCheck = useMemo(() => {
+    const dates = shifts.map((s) => s.dateISO).filter(Boolean).sort();
+    if (!dates.length) return null;
+    const from = dates[0], to = dates[dates.length - 1];
+    const now = new Date();
+    const pad = (n) => String(n).padStart(2, "0");
+    const today = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+    const span = formatWeekRange(from, to);
+    const already = committedSheets.some((s) => s.dateFrom === from && s.dateTo === to);
+    if (already) {
+      return { tone: "warn", label: span, detail: "already committed — committing it again would add its km to everyone's YTD a second time" };
+    }
+    const age = daysBetweenISO(to, today);
+    if (age == null) return { tone: "ok", label: span, detail: null };
+    if (age < 0) return { tone: "warn", label: span, detail: `runs ${-age} day${-age === 1 ? "" : "s"} into the future — check the export range` };
+    if (age === 0) return { tone: "warn", label: span, detail: "ends today, so the week isn't finished yet" };
+    if (age >= 14) return { tone: "warn", label: span, detail: `finished ${age} days ago — that's older than the week you'd normally be importing` };
+    return { tone: "ok", label: span, detail: `finished ${age} day${age === 1 ? "" : "s"} ago` };
+  }, [shifts, committedSheets]);
+
   const onFileChange = (e) => {
     const file = e.target.files && e.target.files[0];
     if (!file) return;
@@ -2349,8 +2422,11 @@ function App() {
         rawBuckets = { weekday: totalHours, afternoon: 0, night: 0, saturday: 0, sunday: 0, publicHoliday: 0, otTier1: 0, otTier2: 0 };
       }
       else rawBuckets = computeWeekBuckets(rShifts, holidaySet, { skipOvertime, rates: level, isOvernight });
+      // Lifted out before the numeric pass: it's a breakdown object, not an hours
+      // figure, and truncate2 on it would put a NaN in the committed sheet.
+      const { otSource, ...rawHourBuckets } = rawBuckets;
       const buckets = {};
-      for (const k of Object.keys(rawBuckets)) buckets[k] = truncate2(rawBuckets[k]);
+      for (const k of Object.keys(rawHourBuckets)) buckets[k] = truncate2(rawHourBuckets[k]);
       const hOv = hourOverride[person.id];
       if (hOv) {
         for (const k of Object.keys(hOv)) {
@@ -2375,7 +2451,7 @@ function App() {
       return {
         id: person.id, name: person.name, level: person.level, levelLabel: level.label, flatRateOnly: person.flatRateOnly,
         buckets, pay, totalHours: truncate2(totalHours), totalPay, weekKm, kmInfo, kmPay: kmInfo.pay,
-        breakInfo, sleepInfo, sleepovers: sleepInfo.count, sleepoverPay, allowancePay, isOvernight,
+        breakInfo, sleepInfo, sleepovers: sleepInfo.count, sleepoverPay, allowancePay, isOvernight, otSource,
         grandTotal: totalPay + kmInfo.pay + allowancePay, shifts: rShifts, hasShifts: rShifts.length > 0,
       };
     });
@@ -2554,6 +2630,26 @@ function App() {
     const delta = focusCount - safeFocusIndex;
     if (focusSlots && delta > 0) stepFocus(delta);
   }, [focusSlots, focusCount, safeFocusIndex, stepFocus]);
+
+  /* Straight from a name in the cross-check to that person's own card. A mismatch
+     there is read against their shift detail, which is the far end of the page and
+     fourteen arrow presses away otherwise.
+
+     Set directly rather than through stepFocus: this is a jump from elsewhere on
+     the page, not a step along the run, and the cross-check may be open in
+     "Show all" where there is no current index to animate from. */
+  const jumpToPerson = useCallback((personId) => {
+    const idx = perEmployee.findIndex((e) => e.id === personId);
+    if (idx < 0) return;
+    setFocusMode(true);
+    setFocusIndex(idx);
+    window.setTimeout(() => {
+      const card = document.getElementById("sec-import");
+      if (!card) return;
+      const top = card.getBoundingClientRect().top + window.scrollY - 12;
+      window.scrollTo({ top, behavior: "smooth" });
+    }, 60);
+  }, [perEmployee]);
 
   useEffect(() => {
     if (!focusMode) return;
@@ -2957,17 +3053,14 @@ function App() {
         .sb-dd-panel { animation: sb-dd-in 0.18s ease 0.03s both; }
         .sb-card { transition: border-color 0.2s ease; }
         a { color: ${T.accent}; }
-        /* The reminders and the Undo/theme controls are pinned to the two top corners
-           so the title can sit centred between them. Once there isn't room for all
-           three across, drop them back into normal flow rather than letting them
-           overlap the title. */
+        /* The Undo/theme controls are pinned to the top right so the title can sit
+           centred. Once there isn't room for both across, drop them back into normal
+           flow rather than letting them overlap the title. */
         @media (max-width: 1080px) {
-          .sb-headerreminders, .sb-headeractions {
+          .sb-headeractions {
             position: static !important; max-width: none !important; text-align: center !important;
-            justify-content: center;
+            justify-content: center; margin-top: 12px;
           }
-          .sb-headerreminders { margin-bottom: 10px; }
-          .sb-headeractions { margin-top: 12px; }
         }
         @media (max-width: 640px) {
           .sb-pagepad { padding: 12px !important; }
@@ -2998,13 +3091,6 @@ function App() {
               )}
             </div>
             <h1 className="sb-h1" style={{ fontFamily: "ui-serif, Georgia, serif", fontSize: 30, fontWeight: 600, margin: 0, color: HEADER_TEXT }}>Timesheet calculator</h1>
-          </div>
-          <div className="sb-headerreminders" style={{ position: "absolute", top: 0, left: 0, textAlign: "left", maxWidth: 300 }}>
-            <div style={{ fontWeight: 700, fontSize: 10, textTransform: "uppercase", letterSpacing: "0.07em", color: HEADER_EYEBROW, marginBottom: 3 }}>Reminders</div>
-            <div style={{ fontSize: 11.5, lineHeight: 1.65, color: "#C7D8EC" }}>
-              <div>Take 40% off pre-tax income for Brytnie (nearest $)</div>
-              <div>Total Jibble hrs = total payroller hrs (+/- 0.1)</div>
-            </div>
           </div>
           <div className="sb-headeractions" style={{ position: "absolute", top: 0, right: 0, display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
             <button onClick={undo} disabled={undoStack.length === 0} title="Undo (Ctrl+Z)" style={{ display: "flex", alignItems: "center", gap: 8, background: "rgba(255,255,255,0.06)", border: "1px solid rgba(255,255,255,0.16)", borderRadius: 999, padding: "6px 14px 6px 10px", cursor: undoStack.length === 0 ? "default" : "pointer", color: HEADER_TEXT, fontSize: 12.5, fontWeight: 600, opacity: undoStack.length === 0 ? 0.45 : 1 }}>
@@ -3062,8 +3148,6 @@ function App() {
             Needs a Jibble <strong>Time Entries</strong> export specifically — that's the one with shift notes, so km's,
             "1 break @ $x" claims, and "sleepover" mentions all get picked up automatically.
           </p>
-          {/* the reminders moved to the page header, where they're visible on every
-              tab instead of only on the import screen */}
           <div className="sb-btnrow" style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center", marginTop: 12 }}>
             <button className="sb-btn-hover" style={S.btnPrimary} onClick={() => fileInputRef.current?.click()}><Upload size={15} /> Upload Jibble Time Entries CSV</button>
             <input ref={fileInputRef} type="file" accept=".csv,text/csv" onChange={onFileChange} style={{ display: "none" }} />
@@ -3085,6 +3169,18 @@ function App() {
             </div>
           )}
           </>
+          )}
+
+          {/* Outside the block above on purpose. That one hides once a week is
+              loaded and one-at-a-time takes over, which is exactly when you most
+              need to be told which week you are looking at. */}
+          {importWeekCheck && (
+            <div style={{ marginTop: 10, display: "flex", alignItems: "center", justifyContent: "center", gap: 8, flexWrap: "wrap",
+                          fontSize: 12.5, color: importWeekCheck.tone === "warn" ? T.warn : T.textDim }}>
+              {importWeekCheck.tone === "warn" && <AlertTriangle size={14} style={{ flexShrink: 0 }} />}
+              <span style={{ fontWeight: 700 }}>{importWeekCheck.label}</span>
+              {importWeekCheck.detail && <span>— {importWeekCheck.detail}</span>}
+            </div>
           )}
 
           {reviewOpen && (
@@ -3364,7 +3460,10 @@ function App() {
                         <HourCell hours={e.buckets.sunday} rate={lvl.sunday} levelKey={e.level} field="sunday" updateLevelRate={updateLevelRate} employeeId={e.id} bucketKey="sunday" hourOverride={hourOverride} setHourOverride={setHourOverride} T={T} />
                         <HourCell hours={e.buckets.publicHoliday} rate={lvl.publicHoliday} levelKey={e.level} field="publicHoliday" updateLevelRate={updateLevelRate} employeeId={e.id} bucketKey="publicHoliday" hourOverride={hourOverride} setHourOverride={setHourOverride} T={T} />
                         <HourCell hours={e.buckets.otTier1} rate={lvl.otTier1} levelKey={e.level} field="otTier1" updateLevelRate={updateLevelRate} employeeId={e.id} bucketKey="otTier1" hourOverride={hourOverride} setHourOverride={setHourOverride} T={T} />
-                        <HourCell hours={e.buckets.otTier2} rate={lvl.otTier2} levelKey={e.level} field="otTier2" updateLevelRate={updateLevelRate} employeeId={e.id} bucketKey="otTier2" hourOverride={hourOverride} setHourOverride={setHourOverride} T={T} />
+                        <HourCell hours={e.buckets.otTier2} rate={lvl.otTier2} levelKey={e.level} field="otTier2" updateLevelRate={updateLevelRate} employeeId={e.id} bucketKey="otTier2" hourOverride={hourOverride} setHourOverride={setHourOverride} T={T}
+                          note={e.otSource && e.otSource.saturday > 0 && e.buckets.otTier2 > e.otSource.saturday + 0.001
+                            ? `${truncate2(e.buckets.otTier2 - e.otSource.saturday)} + ${truncate2(e.otSource.saturday)} Sat`
+                            : null} />
                         <td style={{ ...S.tdStyle, fontWeight: 600 }}>{e.totalHours.toFixed(2)}</td>
                         <td style={S.tdStyle}>
                           <ClickCopyEdit
@@ -3773,9 +3872,18 @@ function App() {
                               );
                             };
                             const jOther = (j.breakInfo.count1 || 0) + (j.breakInfo.count2 || 0) + (j.sleepovers || 0);
+                            const wantKmLines = expectedKmLineCount(j);
+                            const kmLinesOk = kmLineCountOk(j, p);
+                            const kmCellOk = kmLinesOk && closeEnough(Math.round(j.weekKm), p.km, 0.5);
                             return (
                               <tr key={j.id}>
-                                <td style={{ ...S.tdStyle, fontWeight: 600 }}>{j.name}</td>
+                                <td style={{ ...S.tdStyle, fontWeight: 600 }}>
+                                  <button className="sb-xcheckname" onClick={() => jumpToPerson(j.id)}
+                                    title={`Open ${j.name}'s own card`}
+                                    style={{ all: "unset", cursor: "pointer", fontWeight: 600, color: T.accent, borderBottom: `1px dotted ${T.accent}80` }}>
+                                    {j.name}
+                                  </button>
+                                </td>
                                 {cell(j.buckets.weekday, p.weekday, 2, allowance)}
                                 {cell(j.buckets.afternoon, p.afternoon)}
                                 {cell(j.buckets.night, p.night)}
@@ -3785,7 +3893,17 @@ function App() {
                                 {cell(j.buckets.otTier1, p.otTier1)}
                                 {cell(j.buckets.otTier2, p.otTier2)}
                                 {cell(j.totalHours, p.total, 2, allowance)}
-                                {cell(Math.round(j.weekKm), p.km, 0)}
+                                <td style={{ ...S.tdStyle, color: kmCellOk ? T.text : T.warn, fontWeight: kmCellOk ? 400 : 700 }}>
+                                  {Math.round(j.weekKm)} / {p.km}
+                                  {/* The units reconcile even when a rate component is
+                                      missing, because both lines carry the same distance —
+                                      so the line count is the only thing that shows it. */}
+                                  {!kmLinesOk && (
+                                    <div style={{ fontSize: 10, fontWeight: 700, marginTop: 2 }}>
+                                      {(p.kmLines || []).length} of {wantKmLines} rate line{wantKmLines === 1 ? "" : "s"}
+                                    </div>
+                                  )}
+                                </td>
                                 {cell(jOther, p.otherAllowanceUnits, 0)}
                               </tr>
                             );
@@ -4434,7 +4552,7 @@ function HighlightedNote({ note, T }) {
   return <>{nodes}</>;
 }
 
-function HourCell({ hours, rate, levelKey, field, updateLevelRate, employeeId, bucketKey, hourOverride, setHourOverride, T }) {
+function HourCell({ hours, rate, levelKey, field, updateLevelRate, employeeId, bucketKey, hourOverride, setHourOverride, T, note }) {
   const isOverridden = !!(employeeId && bucketKey && hourOverride?.[employeeId]?.[bucketKey] !== undefined && hourOverride[employeeId][bucketKey] !== "");
   return (
     <td style={{ padding: "8px 9px", borderBottom: `1px solid ${T.divider}`, color: T.text }}>
@@ -4460,6 +4578,9 @@ function HourCell({ hours, rate, levelKey, field, updateLevelRate, employeeId, b
         displayStyle={hours > 0 ? { fontSize: 12.5, color: T.accent, marginTop: 2, fontWeight: 600 } : { fontSize: 12.5, color: T.textFaint, marginTop: 2, fontWeight: 500 }}
         T={T}
       />
+      {/* Says what made up the figure above when it came from more than one place.
+          Not a separate quantity — the same hours, split by where they came from. */}
+      {note && <div style={{ fontSize: 10, color: T.textFaint, marginTop: 2, whiteSpace: "nowrap" }}>{note}</div>}
     </td>
   );
 }

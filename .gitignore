@@ -9,3 +9,6 @@ Thumbs.db
 index-test.html
 serve-test.ps1
 .claude/launch.json
+make-test.sh
+test-*.csv
+payroller-*.txt
