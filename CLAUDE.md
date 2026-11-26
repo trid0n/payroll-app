@@ -29,6 +29,9 @@ that move — see "How the port worked" below.
 - **Payroll**: Payroller. Hours are manually re-entered into Payroller from
   what this app calculates. The Payroller cross-check feature exists because
   that manual re-entry is where mistakes happen.
+- **The routine**: payroll is run on a **Sunday**, covering the
+  **Saturday-to-Friday week that finished on the Friday just gone**. So on
+  Sunday 29 Nov the week being paid is 21–27 Nov.
 - **Award**: SCHADS, casual SACS-classified employees, Victoria. Rates are
   updated roughly once a financial year from a Fair Work pay summary.
 
@@ -529,21 +532,36 @@ financial year, with a running total — the breakdown behind that one number.
   was deleted or a YTD was edited by hand after the fact — useful to know, which
   is part of why the column is there.
 
-### Did you import the right week? (`importWeekCheck`)
+### Did you import the right week? (`weekImportStatus`)
+
+**The actual routine: payroll is run on a Sunday, for the Saturday-to-Friday
+week that finished on the Friday just gone.** On Sunday 29 Nov that is 21–27 Nov.
 
 Jibble's export screen remembers the last range you used, so pulling the same
 week twice — or last month's — is easy, and nothing downstream would catch it:
 the figures would be a correct pay run for the wrong seven days. The import card
-therefore always names the week it just read, escalating to a warning when:
+therefore names the week it just read and says how it sits against the week that
+*ought* to be being done:
 
-- a committed sheet already covers that exact range (**re-importing it would add
-  its km to everyone's YTD a second time**),
-- its last day is in the future, or is today — the week hasn't finished,
-- its last day is 14+ days ago — older than the week you'd normally be importing.
+- already committed → **re-importing would add its km to everyone's YTD again**
+- a week or more behind → names the week you'd normally be doing instead
+- the current week → "that week isn't finished yet"
+- otherwise → "the week just gone"
 
-Measured against the import's **own last worked day**, not against a week grid.
-The payroll week's shape comes from the data, not from a weekday this code gets
-to assume — the same reason `missingWeekRuns` steps in 7s from a real sheet.
+`PAYROLL_WEEK_END_DOW` (Friday) is **the one place the week's start day is
+assumed rather than derived**, and it is only ever used to answer "which week
+should this import have covered". Never use it to place anything on a week grid
+— `missingWeekRuns` steps in 7s from a real sheet's own dates precisely so it
+can't be wrong about that, and a Monday assumption there was a real bug.
+
+Compared in **whole weeks**, not exact dates, because `dateFrom` is only the
+earliest day anyone actually worked: nobody clocking on until the Sunday, or
+nobody working the Friday, both still read as "the week just gone".
+
+The grace window falls out of this naturally — a week stays "just gone" from the
+Saturday it ended until the following Friday, and only reads as behind once the
+*next* week has finished. `weekImportStatus` is a pure function taking `todayISO`
+so this is testable on any date; the `useMemo` just feeds it the real one.
 
 It renders *outside* the `(!focusMode || shifts.length === 0)` block that wraps
 the upload controls. That block hides as soon as a week loads and one-at-a-time

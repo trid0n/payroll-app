@@ -971,6 +971,55 @@ function fyOfISO(iso) {
   return `${startYear}-${String(startYear + 1).slice(-2)}`;
 }
 
+/* Payroll is run on a Sunday, for the Saturday-to-Friday week that finished on
+   the Friday just gone — so on Sunday 29 Nov the week being paid is 21-27 Nov.
+
+   This is the one place the week's start day is assumed rather than derived, and
+   it is only ever used to answer "which week SHOULD this import have covered".
+   Never use it to place anything on a week grid: `missingWeekRuns` steps in 7s
+   from a real sheet's own dates precisely so it can't be wrong about that. */
+const PAYROLL_WEEK_END_DOW = 5; // Friday, 0 = Sunday
+
+// The last day of the most recently FINISHED payroll week. On the week-end day
+// itself that week isn't done yet, so it returns the one before.
+function lastCompletedWeekEnd(todayISO) {
+  const [y, m, d] = todayISO.split("-").map(Number);
+  const dow = new Date(y, m - 1, d).getDay();
+  const back = ((dow - PAYROLL_WEEK_END_DOW + 7) % 7) || 7;
+  return addDaysISO(todayISO, -back);
+}
+
+/* Is this the week you meant to export? Jibble's export screen remembers the
+   last range you used, so pulling the same week twice — or last month's — is an
+   easy mistake, and nothing downstream would catch it: the figures would be a
+   correct pay run for the wrong seven days.
+
+   Compared in whole weeks rather than exact dates, because dateFrom is only the
+   earliest day anyone actually worked. Nobody clocking on until the Sunday would
+   otherwise read as a week off the expected one. */
+function weekImportStatus(from, to, todayISO, alreadyCommitted) {
+  const span = formatWeekRange(from, to);
+  if (alreadyCommitted) {
+    return { tone: "warn", label: span, detail: "already committed — committing it again would add its km to everyone's YTD a second time" };
+  }
+  const expectedTo = lastCompletedWeekEnd(todayISO);
+  const expectedFrom = addDaysISO(expectedTo, -6);
+  const expectedSpan = formatWeekRange(expectedFrom, expectedTo);
+  const off = daysBetweenISO(from, expectedFrom);
+  if (off == null) return { tone: "ok", label: span, detail: null };
+  const weeksOff = Math.round(off / 7);
+  if (weeksOff === 0) return { tone: "ok", label: span, detail: "the week just gone" };
+  if (weeksOff < 0) {
+    const ahead = -weeksOff;
+    return { tone: "warn", label: span,
+      detail: ahead === 1
+        ? `that week isn't finished yet — you'd normally be doing ${expectedSpan}`
+        : `that's ${ahead} weeks ahead — you'd normally be doing ${expectedSpan}` };
+  }
+  return { tone: "warn", label: span,
+    detail: `${weeksOff === 1 ? "a week" : `${weeksOff} weeks`} behind — you'd normally be doing ${expectedSpan}` };
+}
+
 // "Sep 5 - Sep 11", for the week rows in Km's History. No year: the list runs in
 // date order, so it only ever repeated itself down the column.
 function formatWeekRange(fromISO, toISO) {
@@ -2085,21 +2134,12 @@ function App() {
   const importWeekCheck = useMemo(() => {
     const dates = shifts.map((s) => s.dateISO).filter(Boolean).sort();
     if (!dates.length) return null;
-    const from = dates[0], to = dates[dates.length - 1];
     const now = new Date();
     const pad = (n) => String(n).padStart(2, "0");
     const today = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
-    const span = formatWeekRange(from, to);
+    const from = dates[0], to = dates[dates.length - 1];
     const already = committedSheets.some((s) => s.dateFrom === from && s.dateTo === to);
-    if (already) {
-      return { tone: "warn", label: span, detail: "already committed — committing it again would add its km to everyone's YTD a second time" };
-    }
-    const age = daysBetweenISO(to, today);
-    if (age == null) return { tone: "ok", label: span, detail: null };
-    if (age < 0) return { tone: "warn", label: span, detail: `runs ${-age} day${-age === 1 ? "" : "s"} into the future — check the export range` };
-    if (age === 0) return { tone: "warn", label: span, detail: "ends today, so the week isn't finished yet" };
-    if (age >= 14) return { tone: "warn", label: span, detail: `finished ${age} days ago — that's older than the week you'd normally be importing` };
-    return { tone: "ok", label: span, detail: `finished ${age} day${age === 1 ? "" : "s"} ago` };
+    return weekImportStatus(from, to, today, already);
   }, [shifts, committedSheets]);
 
   const onFileChange = (e) => {
