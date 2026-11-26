@@ -3956,10 +3956,6 @@ function App() {
         <section id="sec-roster" className="sb-card" style={S.cardStyle}>
           <SectionHeader id="sec-roster" title="Employee Rates/km's" icon={Users} T={T} />
           <CollapseBody open>
-          <p style={{ fontSize: 13, color: T.textDim, marginTop: 6 }}>
-            Current level, the rates that apply, and where each person sits against the {kmSettings.threshold?.toLocaleString?.() || kmSettings.threshold}km
-            threshold (under = {money(kmSettings.underTaxable)}/km taxable + {money(kmSettings.underExempt)}/km exempt, over = {money(kmSettings.overExempt)}/km exempt).
-          </p>
           <div className="sb-table" style={{ overflowX: "auto", marginTop: 12 }}>
             <table style={S.tableStyle}>
               <thead>
@@ -3994,9 +3990,17 @@ function App() {
                             setExpandedKmPerson((prev) => ({ ...prev, [p.id]: !prev[p.id] }));
                             if (!kmOpen) revealAfterExpand(`kmperson-${p.id}`);
                           }}
-                          style={{ all: "unset", cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 5, color: T.accent, fontWeight: 600 }}>
+                          /* Fixed width, not shrink-to-fit. Cards centre their table
+                             cells, so a button sized to its own text put the chevron
+                             somewhere different on every row — "0 km" pushed it right,
+                             "4,787 km" pulled it left. Every cell in a column is the
+                             same width, so a constant-width box centred in one lands
+                             the chevron at the same place down the whole column. */
+                          style={{ all: "unset", cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 6, width: 92, color: T.accent, fontWeight: 600 }}>
                           <ChevronDown size={12} style={{ transform: kmOpen ? "rotate(180deg)" : "rotate(0deg)", transition: "transform 0.2s ease", flexShrink: 0 }} />
-                          {p.kmYTD?.toLocaleString?.() ?? p.kmYTD} km
+                          <span style={{ flex: 1, textAlign: "right", fontVariantNumeric: "tabular-nums" }}>
+                            {p.kmYTD?.toLocaleString?.() ?? p.kmYTD} km
+                          </span>
                         </button>
                       </td>
                       <td style={{ ...S.tdStyle, fontWeight: 600, color: over ? T.warn : T.good }}>{over ? `${money(kmSettings.overExempt)}/km exempt` : `${money(kmSettings.underTaxable)}+${money(kmSettings.underExempt)}/km`}</td>
@@ -4117,15 +4121,17 @@ function App() {
             </table>
           </div>
           <div style={{ fontSize: 11, color: T.textFaint, marginTop: 6 }}>Drag the ⠿ handle to reorder levels — a blue line shows where it'll land.</div>
-          <div className="sb-btnrow" style={{ display: "flex", gap: 8, marginTop: 10, alignItems: "center", flexWrap: "wrap" }}>
-            <input type="text" placeholder="New level name (e.g. Level 3.1)" value={newLevelName} onChange={(e) => setNewLevelName(e.target.value)} style={{ ...S.inputStyle, width: 200 }} />
+          <div className="sb-btnrow" style={{ display: "flex", gap: 8, marginTop: 10, alignItems: "center", justifyContent: "center", flexWrap: "wrap" }}>
+            {/* Wide enough for its own placeholder — at 200 the example level it is
+                telling you to copy was itself cut off. */}
+            <input type="text" placeholder="New level name (e.g. Level 3.1)" value={newLevelName} onChange={(e) => setNewLevelName(e.target.value)} style={{ ...S.inputStyle, width: 268 }} />
             <button className="sb-btn-hover" style={S.btnSecondary} onClick={() => { if (newLevelName.trim()) { addLevel(newLevelName); setNewLevelName(""); } }}><Plus size={14} /> Add level</button>
           </div>
 
-          <div style={{ display: "flex", gap: 28, flexWrap: "wrap", marginTop: 22 }}>
+          <div style={{ display: "flex", gap: 28, flexWrap: "wrap", justifyContent: "center", marginTop: 22 }}>
             <div>
               <div style={{ fontWeight: 600, fontSize: 13.5, marginBottom: 8 }}>Km reimbursement</div>
-              <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+              <div style={{ display: "flex", gap: 10, alignItems: "center", justifyContent: "center", flexWrap: "wrap" }}>
                 <LabeledRateInput label="Under threshold — taxable $/km" value={kmSettings.underTaxable} onChange={(v) => updateKmSetting("underTaxable", v)} wide T={T} />
                 <LabeledRateInput label="Under threshold — exempt $/km" value={kmSettings.underExempt} onChange={(v) => updateKmSetting("underExempt", v)} wide T={T} />
                 <LabeledRateInput label="Over threshold — exempt $/km" value={kmSettings.overExempt} onChange={(v) => updateKmSetting("overExempt", v)} wide T={T} />
@@ -4134,7 +4140,7 @@ function App() {
             </div>
             <div>
               <div style={{ fontWeight: 600, fontSize: 13.5, marginBottom: 8 }}>Allowances <span style={{ fontWeight: 400, color: T.textDim }}>(business-wide, every level)</span></div>
-              <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+              <div style={{ display: "flex", gap: 10, alignItems: "center", justifyContent: "center", flexWrap: "wrap" }}>
                 <LabeledRateInput label="1 unpaid break $" value={allowances.break1} onChange={(v) => updateAllowance("break1", v)} wide T={T} />
                 <LabeledRateInput label="2 unpaid breaks $" value={allowances.break2} onChange={(v) => updateAllowance("break2", v)} wide T={T} />
                 <LabeledRateInput label="Sleepover $/night" value={allowances.sleepover} onChange={(v) => updateAllowance("sleepover", v)} wide T={T} />
