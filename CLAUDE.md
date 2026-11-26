@@ -567,22 +567,38 @@ It renders *outside* the `(!focusMode || shifts.length === 0)` block that wraps
 the upload controls. That block hides as soon as a week loads and one-at-a-time
 takes over, which is exactly when you most need telling which week you're on.
 
-### The km rate lines (`expectedKmLineCount`, `kmLineCountOk`)
+### The km rate lines (`kmCheck`)
 
 Below the threshold the same distance is split into a taxable component and an
 exempt one, so Payroller prints **two** "Cents per KM" lines for it; above the
 threshold it's all exempt and prints as **one**; a week that crosses the
 threshold has both halves and prints three.
 
-A missing component is invisible in the totals — the existing units comparison
-still passes, because both lines carry the same distance — while the person is
-quietly paid the wrong amount. So the cross-check counts the lines.
+None of this shows up in the totals — every line carries the same distance, so
+the units comparison passes regardless — while the person is quietly paid the
+wrong amount. The lines themselves are the only tell.
 
-**The pass/fail is on the count, not the rate.** The rate is captured too, but
-only so a message can name what's missing; basing the check on it would mean a
-formatting surprise in how Payroller prints `$0.08` silently disabling the whole
-thing. A paste with no `kmLines` array at all passes rather than failing, so an
-older paste can't fail a week over something that was never captured.
+**This is how you know a threshold-crossing was actioned.** The app warns before
+committing that someone is about to cross and needs their rate changed in
+Payroller by hand; `kmCheck` is the other half, confirming from the payslip that
+it actually happened. Someone over the threshold whose lines still carry an
+under-threshold rate gets told so in those words.
+
+Two things are tested, in this order:
+
+1. **The count**, which needs no assumption about how a rate is formatted.
+2. **The rates**, against this person's expected set. This catches what the
+   count alone cannot: a single line at the *old* exempt rate is still a single
+   line, so the count passes and only the rate shows it's stale.
+
+A line whose rate didn't parse is skipped for step 2, never counted as wrong, so
+a formatting surprise degrades this to a count-only check instead of silently
+passing everything. A paste with no `kmLines` array at all passes rather than
+failing, so an older paste can't fail a week over something never captured.
+
+**The crossing-week expectation of three lines is unverified** — no real payslip
+from a week where someone crossed the threshold has been seen. If one turns up
+printing something else, that is the case to fix.
 
 ### Faith's implied hours in the cross-check
 

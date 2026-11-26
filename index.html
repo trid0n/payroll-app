@@ -1768,12 +1768,54 @@ function App() {
     if (!e || !e.weekKm || !e.kmInfo) return 0;
     return (e.kmInfo.underKm > 0 ? 2 : 0) + (e.kmInfo.overKm > 0 ? 1 : 0);
   };
-  const kmLineCountOk = (j, p) => {
+
+  /* Two things are checked, and the second is the point of the whole exercise.
+
+     The COUNT: below the threshold the same distance is split into a taxable and
+     an exempt component, so Payroller prints two lines for it; above it the whole
+     lot is exempt and prints one.
+
+     The RATES: this is the definitive answer to "did I remember to change their
+     km rate in Payroller when they went past the threshold". Someone over it
+     still carrying an under-threshold rate has not been updated — and that case
+     can slip past the count on its own, because a single line at the OLD exempt
+     rate is still a single line.
+
+     The count is tested first and on its own terms, so a surprise in how
+     Payroller formats a rate degrades this to a count-only check rather than
+     silently passing everything. A line whose rate didn't parse is skipped for
+     the rate comparison, never counted as wrong. */
+  const kmCheck = (j, p) => {
+    const pass = { ok: true, detail: null };
+    const lines = p && Array.isArray(p.kmLines) ? p.kmLines : null;
+    // An older paste, read before kmLines existed, has no array at all — don't
+    // fail a week over something that was never captured.
+    if (!lines) return pass;
     const want = expectedKmLineCount(j);
-    // An older paste, or one this parser read before kmLines existed, has no
-    // array at all — don't fail a week over something that wasn't captured.
-    if (!p || !Array.isArray(p.kmLines)) return true;
-    return p.kmLines.length === want;
+    if (want === 0) {
+      return lines.length === 0 ? pass
+        : { ok: false, detail: `${lines.length} km line${lines.length === 1 ? "" : "s"} in Payroller, none in Jibble` };
+    }
+    const over = j.kmInfo.overKm > 0, under = j.kmInfo.underKm > 0;
+    const thr = (kmSettings.threshold || 5000).toLocaleString();
+    const stale = `over ${thr} km but still on an under-threshold rate — their km rate hasn't been updated in Payroller`;
+    const near = (a, b) => a != null && b != null && Math.abs(a - b) < 0.005;
+    const isUnderRate = (r) => near(r, kmSettings.underTaxable) || near(r, kmSettings.underExempt);
+
+    if (lines.length !== want) {
+      if (over && !under && lines.some((l) => isUnderRate(l.rate))) return { ok: false, detail: stale };
+      return { ok: false, detail: `${lines.length} of ${want} rate line${want === 1 ? "" : "s"}` };
+    }
+
+    const wantRates = [];
+    if (under) wantRates.push(kmSettings.underTaxable, kmSettings.underExempt);
+    if (over) wantRates.push(kmSettings.overExempt);
+    const priced = lines.filter((l) => l.rate != null);
+    if (!priced.length) return pass;
+    const wrong = priced.filter((l) => !wantRates.some((w) => near(l.rate, w)));
+    if (!wrong.length) return pass;
+    if (over && !under && wrong.some((l) => isUnderRate(l.rate))) return { ok: false, detail: stale };
+    return { ok: false, detail: `km rate ${wrong.map((l) => money(l.rate)).join(", ")} isn't one of this person's rates` };
   };
 
   const computePayrollerComparison = () => {
@@ -1799,7 +1841,7 @@ function App() {
         closeEnough(j.buckets.sunday, p.sunday) && closeEnough(j.buckets.publicHoliday, p.publicHoliday) &&
         closeEnough(j.buckets.otTier1, p.otTier1) && closeEnough(j.buckets.otTier2, p.otTier2) &&
         closeEnough(j.totalHours + weekdayAllowance, p.total) && closeEnough(Math.round(j.weekKm), p.km, 0.5) &&
-        kmLineCountOk(j, p) &&
+        kmCheck(j, p).ok &&
         closeEnough(jOther, p.otherAllowanceUnits, 0.5);
     };
 
@@ -3912,9 +3954,8 @@ function App() {
                               );
                             };
                             const jOther = (j.breakInfo.count1 || 0) + (j.breakInfo.count2 || 0) + (j.sleepovers || 0);
-                            const wantKmLines = expectedKmLineCount(j);
-                            const kmLinesOk = kmLineCountOk(j, p);
-                            const kmCellOk = kmLinesOk && closeEnough(Math.round(j.weekKm), p.km, 0.5);
+                            const km = kmCheck(j, p);
+                            const kmCellOk = km.ok && closeEnough(Math.round(j.weekKm), p.km, 0.5);
                             return (
                               <tr key={j.id}>
                                 <td style={{ ...S.tdStyle, fontWeight: 600 }}>
@@ -3935,12 +3976,12 @@ function App() {
                                 {cell(j.totalHours, p.total, 2, allowance)}
                                 <td style={{ ...S.tdStyle, color: kmCellOk ? T.text : T.warn, fontWeight: kmCellOk ? 400 : 700 }}>
                                   {Math.round(j.weekKm)} / {p.km}
-                                  {/* The units reconcile even when a rate component is
-                                      missing, because both lines carry the same distance —
-                                      so the line count is the only thing that shows it. */}
-                                  {!kmLinesOk && (
-                                    <div style={{ fontSize: 10, fontWeight: 700, marginTop: 2 }}>
-                                      {(p.kmLines || []).length} of {wantKmLines} rate line{wantKmLines === 1 ? "" : "s"}
+                                  {/* The distance reconciles even when a rate component is
+                                      missing or stale, because every line carries the same
+                                      distance — the lines themselves are the only tell. */}
+                                  {km.detail && (
+                                    <div style={{ fontSize: 10, fontWeight: 700, marginTop: 2, maxWidth: 150, lineHeight: 1.35, whiteSpace: "normal" }}>
+                                      {km.detail}
                                     </div>
                                   )}
                                 </td>
