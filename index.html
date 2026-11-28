@@ -3940,27 +3940,16 @@ function App() {
 
               {/* Holds the same vertical space the figures table occupies, so stepping
                   onto someone who didn't work doesn't shrink the card out from under the
-                  arrows you're clicking. Dashed and muted rather than tinted: this is an
-                  ordinary, expected state, not a problem — the amber dashed rows in Km's
-                  History are the warning version of the same idiom. */}
-              {focusMode && !isCrossCheck && perEmployee[safeFocusIndex] && !perEmployee[safeFocusIndex].hasShifts && (() => {
-                const fe = perEmployee[safeFocusIndex];
-                return (
+                  arrows you're clicking. No border and nothing beyond the one line: this
+                  is an ordinary, expected state, and anything more reads as a notice
+                  demanding to be dealt with. */}
+              {focusMode && !isCrossCheck && perEmployee[safeFocusIndex] && !perEmployee[safeFocusIndex].hasShifts && (
                   <div style={{ minHeight: FOCUS_TABLE_MIN_HEIGHT, display: "flex", flexDirection: "column",
-                                alignItems: "center", justifyContent: "center", gap: 7,
-                                border: `1px dashed ${T.divider}`, borderRadius: 12, padding: "18px 16px" }}>
-                    <CalendarDays size={20} style={{ color: T.textFaint }} />
-                    <div style={{ fontSize: 14.5, fontWeight: 700, color: T.textDim }}>Didn't work this week</div>
-                    {/* textDim, not textFaint: this line carries their level and km YTD,
-                        which is information rather than decoration, and faint reads at
-                        3:1 in light mode. */}
-                    <div style={{ fontSize: 12, color: T.textDim }}>
-                      Nothing to enter into Payroller for {fe.name.split(" ")[0]} — {fe.levelLabel}
-                      {fe.weekKm === 0 && (fe.kmInfo?.startYTD > 0) ? `, km YTD stays at ${fe.kmInfo.startYTD.toLocaleString()}` : ""}
-                    </div>
+                                alignItems: "center", justifyContent: "center", gap: 9 }}>
+                    <CalendarDays size={19} style={{ color: T.textFaint }} />
+                    <div style={{ fontSize: 14, fontWeight: 600, color: T.textDim }}>Didn't work this week</div>
                   </div>
-                );
-              })()}
+              )}
 
               {focusMode && (() => {
                 const fe = perEmployee[safeFocusIndex];

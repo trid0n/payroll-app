@@ -744,9 +744,9 @@ so one key covers Jibble's "Melanie J Butler" style and Payroller's hyphenated
   clicking. `FOCUS_TABLE_MIN_HEIGHT` and `FOCUS_CHIP_ROW_MIN_HEIGHT` are both
   **measured, not guessed**; if the table ever grows a row, re-measure rather
   than nudging them. The didn't-work panel fills the space with something
-  deliberate — dashed and muted, not tinted, because this is an ordinary
-  expected state rather than a problem. The amber dashed rows in Km's History
-  are the warning version of the same idiom.
+  deliberate: a muted calendar icon and one line, no border. Anything more —
+  a dashed box, a second line of context — reads as a notice demanding to be
+  dealt with, which an ordinary expected state should not.
 - **`revealAfterExpand(elementId)`** — scrolls newly-revealed content into view
   340ms after the click, once CollapseBody's 0.3s animation has settled and the
   height is real. It never scrolls past the top of the element itself, so the
