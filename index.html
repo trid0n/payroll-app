@@ -3642,19 +3642,25 @@ function App() {
                             <tr key={e.id} className="sb-datarow">
                               <td style={{ ...S.tdStyle, fontWeight: 600 }}>{e.name}</td>
                               {[2, 3, 4, 5, 6, 7, 8, 9].map((n) => <td key={n} style={S.tdStyle} />)}
+                              {/* Both cells carry the spacer, not just the first. A worked
+                                  row's cells are two lines — the figure and its rate
+                                  beneath — so one is needed to stop the card changing
+                                  height as you arrow past (15px, measured; re-measure if
+                                  that line's type changes). Putting it in only one cell
+                                  made that cell taller than its neighbour, and
+                                  middle-aligned cells then sat the two figures on
+                                  different lines. */}
                               <td style={{ ...S.tdStyle, color: T.textFaint }}>
-                                <span style={{ display: "inline-flex", alignItems: "center", gap: 7 }}>
+                                <span style={{ display: "inline-flex", alignItems: "center", gap: 7, fontSize: 14 }}>
                                   <CalendarDays size={16} style={{ color: T.accent, flexShrink: 0 }} />
-                                  <span style={{ fontSize: 14 }}>0.00</span>
+                                  0.00
                                 </span>
-                                {/* A worked row's cells are two lines — the figure and its
-                                    rate beneath — so without a second line here the row is
-                                    shorter and the card still changes height as you arrow
-                                    past. Measured: 15px is exactly what the rate line
-                                    contributes. Re-measure if that line's type changes. */}
                                 <div style={{ height: NO_SHIFT_RATE_LINE_SPACER, visibility: "hidden" }} />
                               </td>
-                              <td style={{ ...S.tdStyle, color: T.textFaint, fontSize: 14 }}>0 km</td>
+                              <td style={{ ...S.tdStyle, color: T.textFaint }}>
+                                <span style={{ display: "inline-flex", alignItems: "center", fontSize: 14 }}>0 km</span>
+                                <div style={{ height: NO_SHIFT_RATE_LINE_SPACER, visibility: "hidden" }} />
+                              </td>
                               {[12, 13, 14].map((n) => <td key={n} style={S.tdStyle} />)}
                             </tr>
                           );
