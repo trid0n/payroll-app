@@ -3571,6 +3571,11 @@ function App() {
                   ".sb-focusmode > table{width:auto !important;margin:0 auto}",
                   ".sb-focusmode > table > thead > tr > th{text-align:center !important;padding:10px 20px !important;text-transform:uppercase;letter-spacing:.05em}",
                   ".sb-focusmode > table > tbody > tr.sb-datarow > td{text-align:center !important;padding:18px 20px !important}",
+                  /* A didn't-work row has only two columns in it, so the default
+                     spacing leaves them bunched in the middle of an otherwise empty
+                     table. Widened here rather than inline because the rule above is
+                     !important and an inline padding can't beat it. */
+                  ".sb-focusmode > table > tbody > tr.sb-noshiftrow > td{padding-left:36px !important;padding-right:36px !important}",
                   // one row, so the hover highlight is just noise
                   ".sb-focusmode > table > tbody > tr.sb-datarow:hover > td{background:transparent !important}",
                   // the only rule worth keeping is the one under the headings,
@@ -3639,7 +3644,7 @@ function App() {
                            data rather than as an absence. */
                         if (focusMode) {
                           return (
-                            <tr key={e.id} className="sb-datarow">
+                            <tr key={e.id} className="sb-datarow sb-noshiftrow">
                               <td style={{ ...S.tdStyle, fontWeight: 600 }}>{e.name}</td>
                               {[2, 3, 4, 5, 6, 7, 8, 9].map((n) => <td key={n} style={S.tdStyle} />)}
                               {/* Both cells carry the spacer, not just the first. A worked
@@ -3989,6 +3994,15 @@ function App() {
                         }}>
                         {open ? "Hide shift detail" : "Show shift detail"}
                       </button>
+                    )}
+                    {/* Said in words, because two zeros read as "nothing recorded" rather
+                        than "didn't work". It goes in the chip row because that row is
+                        already held open at the chip's height for someone who did work,
+                        so saying it here costs no extra space and the card stays put. */}
+                    {fe && !fe.hasShifts && (
+                      <div style={{ display: "flex", alignItems: "center", fontSize: 13, fontWeight: 600, color: T.textDim }}>
+                        Didn't work this week
+                      </div>
                     )}
                   </div>
                 );
