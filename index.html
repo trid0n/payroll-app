@@ -1743,6 +1743,11 @@ const T_DARK = {
   warn: "#F0A177", warnSoft: "#33221A", good: "#5B9BFF",
   missingPayroller: "#E2B84E", missingPayrollerSoft: "#332B18",
   missingJibble: "#E2708A", missingJibbleSoft: "#331F26",
+  /* Someone who simply didn't work. Its own colour because every other one is
+     spoken for: accent is the whole app's furniture so it blends, warn means
+     something needs actioning, and the two "missing" colours mean a person is in
+     one system and not the other. None of those is true here. */
+  absent: "#B48CF2", absentSoft: "#2A2140",
   inputBg: "#161F30", inputBorder: "#3A4C68", rowStripe: "rgba(255,255,255,0.035)", rowHover: "rgba(91,155,255,0.12)",
 };
 const T_LIGHT = {
@@ -1752,6 +1757,7 @@ const T_LIGHT = {
   warn: "#B5502E", warnSoft: "#FCEFE6", good: "#2A5FA8",
   missingPayroller: "#9A7A17", missingPayrollerSoft: "#FBF3DE",
   missingJibble: "#B23A56", missingJibbleSoft: "#FBEAEE",
+  absent: "#6B3FC4", absentSoft: "#F1EBFC",
   inputBg: "#FFFFFF", inputBorder: "#D3DCE8", rowStripe: "rgba(27,58,99,0.025)", rowHover: "rgba(42,95,168,0.06)",
 };
 
@@ -3998,15 +4004,15 @@ function App() {
                         so saying it here costs no extra space and the card stays put. */}
                     {/* A tinted badge rather than a line of text: it has to carry the
                         whole state on its own, since two zeros read as "nothing
-                        recorded". Accent, not warn — the same blue as the calendar icon
-                        beside the figures, because this is an ordinary week for them and
-                        not something to action. Deliberately flatter than the chips
+                        recorded". T.absent, which exists for exactly this: accent is the
+                        app's furniture and blends straight into it, and warn would read
+                        as something needing action. Deliberately flatter than the chips
                         either side of it, which are buttons and shouldn't be confused
                         with a label. Sized to sit inside the row's reserved height, so
                         the card still doesn't move. */}
                     {fe && !fe.hasShifts && (
                       <div style={{ display: "inline-flex", alignItems: "center", gap: 7,
-                                    background: T.accentSoft, color: T.accent,
+                                    background: T.absentSoft, color: T.absent,
                                     borderRadius: 999, padding: "5px 15px",
                                     fontSize: 12.5, fontWeight: 700, letterSpacing: "0.01em" }}>
                         <CalendarDays size={14} style={{ flexShrink: 0 }} />
