@@ -3656,10 +3656,7 @@ function App() {
                                   middle-aligned cells then sat the two figures on
                                   different lines. */}
                               <td style={{ ...S.tdStyle, color: T.textFaint }}>
-                                <span style={{ display: "inline-flex", alignItems: "center", gap: 7, fontSize: 14 }}>
-                                  <CalendarDays size={16} style={{ color: T.accent, flexShrink: 0 }} />
-                                  0.00
-                                </span>
+                                <span style={{ display: "inline-flex", alignItems: "center", fontSize: 14 }}>0.00</span>
                                 <div style={{ height: NO_SHIFT_RATE_LINE_SPACER, visibility: "hidden" }} />
                               </td>
                               <td style={{ ...S.tdStyle, color: T.textFaint }}>
@@ -3999,8 +3996,20 @@ function App() {
                         than "didn't work". It goes in the chip row because that row is
                         already held open at the chip's height for someone who did work,
                         so saying it here costs no extra space and the card stays put. */}
+                    {/* A tinted badge rather than a line of text: it has to carry the
+                        whole state on its own, since two zeros read as "nothing
+                        recorded". Accent, not warn — the same blue as the calendar icon
+                        beside the figures, because this is an ordinary week for them and
+                        not something to action. Deliberately flatter than the chips
+                        either side of it, which are buttons and shouldn't be confused
+                        with a label. Sized to sit inside the row's reserved height, so
+                        the card still doesn't move. */}
                     {fe && !fe.hasShifts && (
-                      <div style={{ display: "flex", alignItems: "center", fontSize: 13, fontWeight: 600, color: T.textDim }}>
+                      <div style={{ display: "inline-flex", alignItems: "center", gap: 7,
+                                    background: T.accentSoft, color: T.accent,
+                                    borderRadius: 999, padding: "5px 15px",
+                                    fontSize: 12.5, fontWeight: 700, letterSpacing: "0.01em" }}>
+                        <CalendarDays size={14} style={{ flexShrink: 0 }} />
                         Didn't work this week
                       </div>
                     )}
@@ -4901,9 +4910,11 @@ const KM_QUESTION_WIDTH = 440;
    didn't. Measured, not guessed. */
 const FOCUS_CHIP_ROW_MIN_HEIGHT = 30;
 
-// What the rate line under a worked figure contributes to the row height, so the
-// didn't-work row can match it. Measured, not guessed.
-const NO_SHIFT_RATE_LINE_SPACER = 15;
+// How much a didn't-work row needs beneath its figures to stand as tall as a
+// worked one, whose cells each carry a rate line under the figure. Measured
+// against the rendered card, not derived — re-measure if either row's contents
+// change rather than nudging it.
+const NO_SHIFT_RATE_LINE_SPACER = 16;
 
 function contextSnippet(note, pos, radius = 28) {
   const start = Math.max(0, pos - radius);
