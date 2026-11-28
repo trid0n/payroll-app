@@ -1363,7 +1363,53 @@ function matchNameToRoster(name, roster, aliases) {
 const FAITH_IMPLIED_HOURS = 2.5;
 function isFaithName(name) { return /faith/i.test(name || ""); }
 
-function parsePayrollerText(text) {
+/* Brytnie's tax is a flat 40% of her pre-tax pay, rounded to the nearest dollar,
+   rather than whatever a tax table would give. The figure can only be worked out
+   once the week is in Payroller — it depends on that week's gross — so the loop
+   is: enter the week, paste it here, read the figure off this, set her tax
+   template to it, re-enter and paste again to confirm.
+
+   So this is an instruction, not a pass/fail. It deliberately stays out of
+   `rowMatches`: on the first paste of a week her tax is *expected* to be wrong,
+   and failing the whole cross-check for it every single week would train you to
+   ignore a red banner. */
+const BRYTNIE_TAX_RATE = 0.4;
+function isBrytnieName(name) { return /br[iy]t?n?ie|brittany|britney/i.test(name || ""); }
+
+/* Sorts "Cents per KM" lines into the two components they can belong to.
+
+   The distinction matters because the lines relate to each other differently
+   depending on which component they're in. Below the threshold the taxable and
+   exempt lines are the SAME kilometres split by tax treatment, so the component's
+   distance is the largest of them and summing would double it. A week that
+   crosses the threshold has an under component AND an over component, and those
+   are genuinely different distances that must be added.
+
+   So: largest WITHIN a component, summed ACROSS components. Neither plain
+   Math.max nor plain summing is right for both, which is the trap here. */
+function kmLineGroups(lines, kmSettings) {
+  const near = (a, b) => a != null && b != null && Math.abs(a - b) < 0.005;
+  const under = [], over = [];
+  let unclassified = 0;
+  for (const l of lines || []) {
+    if (near(l.rate, kmSettings.overExempt)) over.push(l.units);
+    else if (near(l.rate, kmSettings.underTaxable) || near(l.rate, kmSettings.underExempt)) under.push(l.units);
+    else unclassified++;
+  }
+  return { under, over, unclassified };
+}
+
+// What Payroller actually paid km on. Falls back to the old largest-line reading
+// when any rate couldn't be placed, rather than inventing a total from a
+// grouping it can't trust.
+function kmTotalFromLines(lines, kmSettings) {
+  if (!lines || !lines.length) return 0;
+  const { under, over, unclassified } = kmLineGroups(lines, kmSettings);
+  if (unclassified > 0 || (!under.length && !over.length)) return Math.max(...lines.map((l) => l.units));
+  return (under.length ? Math.max(...under) : 0) + (over.length ? Math.max(...over) : 0);
+}
+
+function parsePayrollerText(text, kmSettings) {
   const blocks = text.split(/(?=Name:\s*[A-Za-z])/).filter((b) => /Period Starting/.test(b));
   return blocks.map((block) => {
     const nameMatch = block.match(/Name:\s*([A-Za-z .'\-]+?)\s*(?:Period Starting|Address:)/);
@@ -1384,8 +1430,7 @@ function parsePayrollerText(text) {
        would otherwise quietly disable the whole check. */
     const kmLines = [...block.matchAll(/Cents per KM\s+(\d+)\s+\$?\s*([\d.]+)?/g)]
       .map((m) => ({ units: parseInt(m[1], 10), rate: m[2] ? parseFloat(m[2]) : null }));
-    const kmMatches = kmLines.map((l) => l.units);
-    const km = kmMatches.length ? Math.max(...kmMatches) : 0;
+    const km = kmTotalFromLines(kmLines, kmSettings);
     // Payroller prints one "Other - General" line per allowance RATE, so two
     // breaks at $20.82 and three at $27.56 arrive as two lines of 2 and 3, not
     // one line of 5 — and a sleepover at $60.02 is a third. The Jibble side of
@@ -1396,9 +1441,10 @@ function parsePayrollerText(text) {
     // payslip that repeats a line would double it. Group by rate, keep the
     // largest count seen at each rate, then add the rates together.
     //
-    // Note this is the opposite of the km handling above, deliberately: the two
-    // "Cents per KM" lines are the SAME kilometres split into a taxable and an
-    // exempt component, so there the largest single line is the real figure.
+    // Note this is deliberately NOT the km handling above. There, lines within a
+    // component are the same kilometres split by tax treatment, so the component
+    // takes the largest and summing would double it — see kmLineGroups. Here each
+    // rate is a genuinely different allowance, so the rates are summed.
     const otherByRate = {};
     for (const m of block.matchAll(/Other - General\s+(\d+)\s+\$?\s*([\d.]+)/g)) {
       const units = parseInt(m[1], 10);
@@ -1407,7 +1453,30 @@ function parsePayrollerText(text) {
     }
     const otherAllowanceUnits = Object.values(otherByRate).reduce((a, n) => a + n, 0);
     const total = weekday + afternoon + night + saturday + sunday + publicHoliday + otTier1 + otTier2 + higherRate;
-    return { name, weekday, afternoon, night, saturday, sunday, publicHoliday, otTier1, otTier2, higherRate, total, km, kmLines, otherAllowanceUnits };
+    /* Gross and tax, for the one person whose deduction is a fixed percentage of
+       her pre-tax pay (see `brytnieTax`).
+
+       `grabMoney`, not `grab`: `grab` returns 0 when a pattern doesn't match,
+       which here would be indistinguishable from a real $0.00 and would have the
+       app confidently tell you to set a tax figure of nothing. It also strips
+       thousands separators, which parseFloat would otherwise truncate at —
+       "$1,234.56" reads as 1234.
+
+       NO REAL PAYROLLER PAYSLIP HAS BEEN SEEN, so these patterns are a spread of
+       the labels such a payslip plausibly uses rather than a known format. The
+       check reports not-found rather than passing over it, so a wrong guess
+       surfaces as "I couldn't read this" instead of silence. Narrow these the
+       moment a real paste shows the actual wording. */
+    const grabMoney = (re) => {
+      const m = block.match(re);
+      if (!m) return null;
+      const n = parseFloat(m[1].replace(/,/g, ""));
+      return isNaN(n) ? null : n;
+    };
+    const grossPay = grabMoney(/(?:Total Gross|Gross Earnings|Gross Pay|Gross)\s*:?\s*\$?\s*([\d,]+\.\d{2})/i);
+    const netPay = grabMoney(/(?:Net Pay|Net Payment|Take Home|Total Net|Net)\s*:?\s*\$?\s*([\d,]+\.\d{2})/i);
+    const taxPaid = grabMoney(/(?:PAYG Withholding|PAYG Tax|PAYG|Income Tax|Withholding Tax|Total Tax|Tax)\s*:?\s*\$?\s*-?\s*([\d,]+\.\d{2})/i);
+    return { name, weekday, afternoon, night, saturday, sunday, publicHoliday, otTier1, otTier2, higherRate, total, km, kmLines, otherAllowanceUnits, grossPay, netPay, taxPaid };
   });
 }
 
@@ -1813,13 +1882,25 @@ function App() {
     const priced = lines.filter((l) => l.rate != null);
     if (!priced.length) return pass;
     const wrong = priced.filter((l) => !wantRates.some((w) => near(l.rate, w)));
-    if (!wrong.length) return pass;
-    if (over && !under && wrong.some((l) => isUnderRate(l.rate))) return { ok: false, detail: stale };
-    return { ok: false, detail: `km rate ${wrong.map((l) => money(l.rate)).join(", ")} isn't one of this person's rates` };
+    if (wrong.length) {
+      if (over && !under && wrong.some((l) => isUnderRate(l.rate))) return { ok: false, detail: stale };
+      return { ok: false, detail: `km rate ${wrong.map((l) => money(l.rate)).join(", ")} isn't one of this person's rates` };
+    }
+
+    /* Lines within a component are the same kilometres split by tax treatment, so
+       they must carry the same distance. The totals can't show a disagreement —
+       the component takes the largest line, so a short one just disappears. */
+    const g = kmLineGroups(lines, kmSettings);
+    const split = [["taxable and exempt", g.under], ["exempt", g.over]]
+      .find(([, us]) => us.length > 1 && Math.max(...us) !== Math.min(...us));
+    if (split) {
+      return { ok: false, detail: `its ${split[0]} km lines disagree — ${split[1].join(" vs ")} km` };
+    }
+    return pass;
   };
 
   const computePayrollerComparison = () => {
-    const parsed = parsePayrollerText(payrollerPasteText);
+    const parsed = parsePayrollerText(payrollerPasteText, kmSettings);
     const rows = parsed.map((p) => {
       const matched = matchNameToRoster(p.name, roster, aliases);
       const jibble = matched ? activeEmployees.find((e) => e.id === matched.id) : null;
@@ -1865,9 +1946,47 @@ function App() {
       missingFromPayroller.length === 0 && otherUnmatched.length === 0;
     const faithAssumed = allMatch && (faithAbsentAssumed || faithAdjusted.length > 0);
 
+    /* What Brytnie's tax template should be set to for this week. Read off the
+       paste rather than recomputed from hours, so it uses Payroller's own gross
+       and this code never has to decide which components are taxable. */
+    // Nothing at all on a week she didn't work: she simply won't be in the paste,
+    // and a zero-gross row has no tax to set either.
+    const brytnieRow = rows.find((r) => isBrytnieName(r.payroller.name));
+    let brytnieTax = null;
+    if (brytnieRow) {
+      const { grossPay, netPay, taxPaid } = brytnieRow.payroller;
+      /* The 40% is of her PRE-TAX pay, and the payslip being pasted usually still
+         carries last week's flat tax deducted from this week's figures. So the
+         stale deduction has to be added back, not left to shrink the base —
+         otherwise each week's figure is 40% of the week before's net and the
+         number walks downwards every time.
+
+         An explicit gross line is used when there is one; failing that the net is
+         grossed back up by whatever tax is on the slip. With no tax line at all
+         the net IS the gross, which is why `|| 0` is right here rather than a
+         bail-out. */
+      let preTax = null, workedOut = null;
+      if (grossPay != null) {
+        preTax = grossPay;
+        workedOut = `gross ${money(grossPay)}`;
+      } else if (netPay != null) {
+        preTax = netPay + (taxPaid || 0);
+        workedOut = taxPaid ? `${money(netPay)} net + ${money(taxPaid)} tax added back` : `${money(netPay)}, no tax on the slip`;
+      }
+      if (preTax == null) {
+        brytnieTax = { state: "unreadable", name: brytnieRow.payroller.name };
+      } else if (preTax > 0) {
+        const target = Math.round(preTax * BRYTNIE_TAX_RATE);
+        brytnieTax = {
+          state: taxPaid != null && Math.abs(taxPaid - target) < 0.5 ? "correct" : "set",
+          name: brytnieRow.payroller.name, preTax, target, current: taxPaid, workedOut,
+        };
+      }
+    }
+
     setPayrollerComparison({
       rows, missingFromPayroller, payrollerGrandTotal, allMatch,
-      faithAssumed, faithAdjustedIds, faithAbsentAssumed,
+      faithAssumed, faithAdjustedIds, faithAbsentAssumed, brytnieTax,
     });
   };
 
@@ -3886,6 +4005,60 @@ function App() {
                         </div>
                       </div>
                     )}
+                    {/* An instruction, not a verdict — on the first paste of a week her
+                        tax is expected to be wrong, which is the whole point of it. */}
+                    {payrollerComparison.brytnieTax && (() => {
+                      const b = payrollerComparison.brytnieTax;
+                      if (b.state === "correct") {
+                        return (
+                          <div style={{ marginBottom: 14, display: "flex", alignItems: "center", justifyContent: "center", gap: 10, background: T.accentSoft, border: `1px solid ${T.good}55`, borderRadius: 10, padding: "10px 14px" }}>
+                            <CheckCircle2 size={17} style={{ color: T.good, flexShrink: 0 }} />
+                            <div style={{ fontSize: 12.5, color: T.textDim }}>
+                              <strong style={{ color: T.good }}>{b.name}'s tax is right</strong> — {money(b.current)} is {Math.round(BRYTNIE_TAX_RATE * 100)}% of {money(b.preTax)} pre-tax.
+                            </div>
+                          </div>
+                        );
+                      }
+                      if (b.state === "unreadable") {
+                        return (
+                          <div style={{ marginBottom: 14, display: "flex", alignItems: "center", justifyContent: "center", gap: 10, background: T.warnSoft, border: `1px solid ${T.warn}55`, borderRadius: 10, padding: "10px 14px" }}>
+                            <AlertTriangle size={17} style={{ color: T.warn, flexShrink: 0 }} />
+                            <div style={{ fontSize: 12.5, color: T.textDim, maxWidth: 560, textAlign: "left" }}>
+                              <strong style={{ color: T.warn }}>Couldn't read {b.name}'s gross pay</strong> from the paste, so there's no
+                              {" "}{Math.round(BRYTNIE_TAX_RATE * 100)}% figure to give you. Her payslip's gross line isn't labelled the way this expects —
+                              paste one over and the pattern can be corrected.
+                            </div>
+                          </div>
+                        );
+                      }
+                      return (
+                        <div style={{ marginBottom: 14, background: T.warnSoft, border: `1px solid ${T.warn}55`, borderRadius: 10, padding: "12px 16px", textAlign: "center" }}>
+                          <div style={{ fontSize: 12.5, color: T.textDim }}>
+                            Set <strong style={{ color: T.text }}>{b.name}'s</strong> tax template to
+                          </div>
+                          <div style={{ fontSize: 26, fontWeight: 700, color: T.warn, lineHeight: 1.25, fontVariantNumeric: "tabular-nums" }}>
+                            {money(b.target)}
+                          </div>
+                          {/* Her template still carries LAST week's figure at this point, so
+                              that is deliberately not shown as a number to compare against.
+                              What IS shown is how the pre-tax base was arrived at — the
+                              labels on a Payroller payslip are an assumption here, and a
+                              misread line has to be visible rather than silently producing
+                              a figure that gets typed into a payroll system. */}
+                          <div style={{ fontSize: 11.5, color: T.textFaint }}>
+                            {Math.round(BRYTNIE_TAX_RATE * 100)}% of {money(b.preTax)} pre-tax, to the nearest dollar
+                          </div>
+                          {b.workedOut && (
+                            <div style={{ fontSize: 11, color: T.textFaint, marginTop: 2, fontStyle: "italic" }}>
+                              read from the paste as {b.workedOut}
+                            </div>
+                          )}
+                          <div style={{ fontSize: 11.5, color: T.textDim, marginTop: 6 }}>
+                            Change it, re-enter the week, then paste again to confirm.
+                          </div>
+                        </div>
+                      );
+                    })()}
                     <div style={{ display: "flex", gap: 24, flexWrap: "wrap", marginBottom: 12, justifyContent: "center" }}>
                       <SummaryStat label="Jibble grand total" value={grandTotalHours.toFixed(2)} T={T} />
                       <SummaryStat label="Payroller grand total" value={payrollerComparison.payrollerGrandTotal.toFixed(2)} T={T} />

@@ -596,9 +596,61 @@ a formatting surprise degrades this to a count-only check instead of silently
 passing everything. A paste with no `kmLines` array at all passes rather than
 failing, so an older paste can't fail a week over something never captured.
 
+3. **That the lines agree.** Within a component they're the same kilometres, so
+   they must carry the same distance. The totals can't show a disagreement —
+   the component takes the largest line, so a short one just disappears.
+
+**Largest WITHIN a component, summed ACROSS components** (`kmLineGroups`,
+`kmTotalFromLines`). The under-threshold taxable and exempt lines are one
+distance split by tax treatment, so summing them would double it; a crossing
+week's under and over portions are genuinely different distances, so taking the
+largest would lose one. Plain `Math.max` reported a 40-under + 10-over week as
+40km rather than 50. Neither plain max nor plain summing is right for both —
+that's the trap, and it's why the "Other - General" handling nearby looks
+contradictory but isn't.
+
+If a rate can't be placed against the configured ones, the total falls back to
+the old largest-line reading rather than inventing a figure from a grouping it
+can't trust.
+
 **The crossing-week expectation of three lines is unverified** — no real payslip
 from a week where someone crossed the threshold has been seen. If one turns up
 printing something else, that is the case to fix.
+
+### Brytnie's 40% tax (`brytnieTax`)
+
+Her tax is a flat **40% of pre-tax pay, to the nearest dollar**, not whatever a
+tax table gives. The figure depends on that week's gross, so it can only be
+worked out once the week is in Payroller. The loop is:
+
+1. enter the week in Payroller, paste the payslips here
+2. read the figure off the panel above the comparison table
+3. set her tax template to it, re-enter, paste again
+4. the panel turns green and confirms
+
+**It is an instruction, not a pass/fail, and deliberately stays out of
+`rowMatches`.** On the first paste of every week her tax is *expected* to be
+wrong — failing the whole cross-check for it each time would train you to ignore
+a red banner.
+
+**The stale deduction has to be added back.** The payslip being pasted usually
+still carries *last week's* flat amount, deducted from this week's figures. If
+the net were used as the base, each week's figure would be 40% of the week
+before's net and the number would walk downwards forever. So: an explicit gross
+line is used when there is one; failing that the net is grossed back up by
+whatever tax is on the slip. With no tax line at all the net *is* the gross.
+
+**Nothing renders on a week she didn't work** — she simply won't be in the paste
+— or on a zero-gross row.
+
+**The payslip labels are guesses.** No real Payroller payslip has been seen; the
+gross/net/tax patterns are a spread of plausible labels. Two things guard that:
+`grabMoney` returns `null` rather than `grab`'s `0`, so "not found" can't
+masquerade as a real $0.00 and have the app confidently name a tax figure of
+nothing; and the panel prints how it arrived at the base ("read from the paste
+as $250.00 net + $150.00 tax added back"), so a misread line is visible instead
+of silently producing a number that gets typed into a payroll system. **Narrow
+these patterns the moment a real paste shows the actual wording.**
 
 ### Faith's implied hours in the cross-check
 
@@ -876,14 +928,11 @@ children one at a time and watch `document.documentElement.scrollHeight`.
   that doesn't map to any standard award category.
 - Payslips from before ~July 2026 use an older rate table; the rate card only
   reflects what's current, not history.
-- **Brytnie's 40% tax deduction is not checked yet.** The header reminders
-  (including "take 40% off pre-tax income for Brytnie") were removed at Liam's
-  request, with the intention that the cross-check verify it instead. It
-  doesn't: `parsePayrollerText` reads hour lines, km and allowances, and nothing
-  in the repo shows how Payroller prints a tax or gross line, so there is no
-  format to match against. **Do not guess a regex for it** — a label that never
-  matches means the check silently never fires, which is worse than its absence.
-  Get a real payslip paste first.
+- **Brytnie's 40% tax figure is computed from guessed payslip labels.** See
+  "Brytnie's 40% tax" above. The loop works and is tested, but the gross/net/tax
+  patterns were written without ever seeing a real Payroller payslip. The panel
+  shows its working so a misread is visible rather than silent — narrow the
+  patterns as soon as a real paste is available.
 - The Payroller cross-check's "Other units" column is breaks + sleepovers
   *combined*, so it still can't tell you which type a mismatch belongs to.
 

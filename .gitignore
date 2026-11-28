@@ -12,3 +12,4 @@ serve-test.ps1
 make-test.sh
 test-*.csv
 payroller-*.txt
+pay-*.txt
