@@ -535,6 +535,7 @@ const ExternalLink = (p) => <Icon {...p}><path d="M15 3h6v6" /><path d="M10 14 2
 const Landmark = (p) => <Icon {...p}><line x1="3" y1="22" x2="21" y2="22" /><line x1="6" y1="18" x2="6" y2="11" /><line x1="10" y1="18" x2="10" y2="11" /><line x1="14" y1="18" x2="14" y2="11" /><line x1="18" y1="18" x2="18" y2="11" /><polygon points="12 2 21 8 3 8" /></Icon>;
 const Plus = (p) => <Icon {...p}><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></Icon>;
 const Undo2 = (p) => <Icon {...p}><path d="M9 14 4 9l5-5" /><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5v0a5.5 5.5 0 0 1-5.5 5.5H11" /></Icon>;
+const CalendarDays = (p) => <Icon {...p}><rect x="3" y="4" width="18" height="18" rx="2" /><line x1="16" y1="2" x2="16" y2="6" /><line x1="8" y1="2" x2="8" y2="6" /><line x1="3" y1="10" x2="21" y2="10" /></Icon>;
 const AlertTriangle = (p) => <Icon {...p}><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z" /><line x1="12" y1="9" x2="12" y2="13" /><line x1="12" y1="17" x2="12.01" y2="17" /></Icon>;
 
 
@@ -3937,17 +3938,37 @@ function App() {
                 </table>
               </div>
 
-              {focusMode && perEmployee[safeFocusIndex] && !perEmployee[safeFocusIndex].hasShifts && (
-                <div style={{ textAlign: "center", padding: "28px 0 4px", fontSize: 14, color: T.textFaint }}>
-                  No shifts this week
-                </div>
-              )}
+              {/* Holds the same vertical space the figures table occupies, so stepping
+                  onto someone who didn't work doesn't shrink the card out from under the
+                  arrows you're clicking. Dashed and muted rather than tinted: this is an
+                  ordinary, expected state, not a problem — the amber dashed rows in Km's
+                  History are the warning version of the same idiom. */}
+              {focusMode && !isCrossCheck && perEmployee[safeFocusIndex] && !perEmployee[safeFocusIndex].hasShifts && (() => {
+                const fe = perEmployee[safeFocusIndex];
+                return (
+                  <div style={{ minHeight: FOCUS_TABLE_MIN_HEIGHT, display: "flex", flexDirection: "column",
+                                alignItems: "center", justifyContent: "center", gap: 7,
+                                border: `1px dashed ${T.divider}`, borderRadius: 12, padding: "18px 16px" }}>
+                    <CalendarDays size={20} style={{ color: T.textFaint }} />
+                    <div style={{ fontSize: 14.5, fontWeight: 700, color: T.textDim }}>Didn't work this week</div>
+                    {/* textDim, not textFaint: this line carries their level and km YTD,
+                        which is information rather than decoration, and faint reads at
+                        3:1 in light mode. */}
+                    <div style={{ fontSize: 12, color: T.textDim }}>
+                      Nothing to enter into Payroller for {fe.name.split(" ")[0]} — {fe.levelLabel}
+                      {fe.weekKm === 0 && (fe.kmInfo?.startYTD > 0) ? `, km YTD stays at ${fe.kmInfo.startYTD.toLocaleString()}` : ""}
+                    </div>
+                  </div>
+                );
+              })()}
 
               {focusMode && (() => {
                 const fe = perEmployee[safeFocusIndex];
                 const open = fe ? !!expandedShiftDetail[fe.id] : false;
+                // minHeight: holds its height with no button in it. Otherwise the card
+                // loses another 30px on someone who didn't work, on top of the table.
                 return (
-                  <div style={{ display: "flex", justifyContent: "center", gap: 10, marginTop: 18, flexWrap: "wrap" }}>
+                  <div style={{ display: "flex", justifyContent: "center", gap: 10, marginTop: 18, flexWrap: "wrap", minHeight: FOCUS_CHIP_ROW_MIN_HEIGHT }}>
                     {fe && fe.hasShifts && (
                       <button className="sb-focuschip" style={focusChip}
                         onClick={() => {
@@ -4848,6 +4869,14 @@ function shortText(s, len) { return s.length > len ? s.slice(0, len - 3) + "…"
 // radius. The km questions size their note box to this rather than to their own
 // text, which is what keeps every card's Yes/No in the same place.
 const KM_QUESTION_WIDTH = 440;
+
+/* The height one-at-a-time's figures table occupies for someone who DID work:
+   header plus a single row, which is constant however many shifts they had,
+   since the detail below it starts collapsed. The didn't-work panel matches it
+   so the card is the same size either way. Measured, not guessed — if the table
+   ever grows a row, re-measure rather than nudging this. */
+const FOCUS_TABLE_MIN_HEIGHT = 108;
+const FOCUS_CHIP_ROW_MIN_HEIGHT = 30;   // the "Show shift detail" chip
 
 function contextSnippet(note, pos, radius = 28) {
   const start = Math.max(0, pos - radius);

@@ -90,6 +90,12 @@ If the app ever fails to start after an edit, the first thing to check is
 whether the edit is valid JSX — a syntax error surfaces as the "Could not start
 the app" screen with the Babel message in it, not as a silent failure.
 
+**A `{/* comment */}` cannot be the first thing inside a `return (`.** It is an
+expression, so the element after it makes two, and Babel reports
+`Unexpected token, expected ","` pointing at the element rather than at the
+comment. Put it *inside* the element, or use a `//` line above the `return`.
+This has cost a build more than once.
+
 ---
 
 ## File map
@@ -732,6 +738,15 @@ so one key covers Jibble's "Melanie J Butler" style and Payroller's hyphenated
   `open` is true means the content appears at the same instant the animation
   starts and there is no animation at all. That is why `kmWeeksByPerson` is a
   memo over everyone rather than a per-row call gated on the open flag.
+- **One-at-a-time holds its height.** A person who didn't work used to collapse
+  the card by 87px — 108 for the figures table and another 30 for the
+  "Show shift detail" chip row — so the card resized under the arrows you were
+  clicking. `FOCUS_TABLE_MIN_HEIGHT` and `FOCUS_CHIP_ROW_MIN_HEIGHT` are both
+  **measured, not guessed**; if the table ever grows a row, re-measure rather
+  than nudging them. The didn't-work panel fills the space with something
+  deliberate — dashed and muted, not tinted, because this is an ordinary
+  expected state rather than a problem. The amber dashed rows in Km's History
+  are the warning version of the same idiom.
 - **`revealAfterExpand(elementId)`** — scrolls newly-revealed content into view
   340ms after the click, once CollapseBody's 0.3s animation has settled and the
   height is real. It never scrolls past the top of the element itself, so the
