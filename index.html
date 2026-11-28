@@ -2694,7 +2694,11 @@ function App() {
   const focusHiddenCols = (() => {
     if (!focusMode) return [];
     const e = perEmployee[safeFocusIndex];
-    if (!e || !e.hasShifts) return [];
+    if (!e) return [];
+    // Didn't work: show the two columns that still mean something — the header
+    // and rule stay put, and the row below reads 0.00 / 0 km rather than the
+    // table vanishing and the card changing shape underneath you.
+    if (!e.hasShifts) return [1, 2, 3, 4, 5, 6, 7, 8, 9, 12, 13, 14];
     const b = e.buckets || {};
     const km = weeklyKmFor(e.id);
     const kmPending = kmCandidatesFor(e.id).some((c) => !approvedKmCandidates[c.id]);
@@ -3592,12 +3596,7 @@ function App() {
                   // clipped only while it moves, so no scrollbar flashes in from the right
                   ".sb-table.sb-animating{overflow:hidden !important}",
                   "@media (prefers-reduced-motion:reduce){.sb-out-next,.sb-out-prev,.sb-in-next,.sb-in-prev,.sb-focusmode > table{animation:none}}",
-                ].concat(
-                  // nothing to show for this person: a header of empty columns and a
-                  // "No shifts" message is worse than a plain sentence
-                  perEmployee[safeFocusIndex] && !perEmployee[safeFocusIndex].hasShifts
-                    ? [".sb-focusmode > table{display:none}"] : []
-                ).concat(focusHiddenCols.map((n) =>
+                ].concat(focusHiddenCols.map((n) =>
                   `.sb-focusmode > table > thead > tr > th:nth-child(${n}),` +
                   `.sb-focusmode > table > tbody > tr.sb-datarow > td:nth-child(${n}){display:none}`
                 )).join("\n")}</style>
@@ -3629,6 +3628,37 @@ function App() {
                     {visibleEmployees.map((e) => {
                       const lvl = levels[e.level] || levels.l21;
                       if (!e.hasShifts) {
+                        /* One-at-a-time keeps the real table — header, rule and all — so
+                           the card doesn't change shape as you arrow past someone who
+                           didn't work. That means a full set of cells rather than one
+                           colSpan, because the column-hiding CSS matches on nth-child and
+                           a merged cell would put every later column out of step.
+
+                           The list view keeps the merged cell: there the row sits among
+                           other people's figures, where a line of zeros would read as
+                           data rather than as an absence. */
+                        if (focusMode) {
+                          return (
+                            <tr key={e.id} className="sb-datarow">
+                              <td style={{ ...S.tdStyle, fontWeight: 600 }}>{e.name}</td>
+                              {[2, 3, 4, 5, 6, 7, 8, 9].map((n) => <td key={n} style={S.tdStyle} />)}
+                              <td style={{ ...S.tdStyle, color: T.textFaint }}>
+                                <span style={{ display: "inline-flex", alignItems: "center", gap: 7 }}>
+                                  <CalendarDays size={16} style={{ color: T.accent, flexShrink: 0 }} />
+                                  <span style={{ fontSize: 14 }}>0.00</span>
+                                </span>
+                                {/* A worked row's cells are two lines — the figure and its
+                                    rate beneath — so without a second line here the row is
+                                    shorter and the card still changes height as you arrow
+                                    past. Measured: 15px is exactly what the rate line
+                                    contributes. Re-measure if that line's type changes. */}
+                                <div style={{ height: NO_SHIFT_RATE_LINE_SPACER, visibility: "hidden" }} />
+                              </td>
+                              <td style={{ ...S.tdStyle, color: T.textFaint, fontSize: 14 }}>0 km</td>
+                              {[12, 13, 14].map((n) => <td key={n} style={S.tdStyle} />)}
+                            </tr>
+                          );
+                        }
                         return (
                           <tr key={e.id} style={{ opacity: 0.45 }}>
                             <td style={{ ...S.tdStyle, fontWeight: 600 }}>
@@ -3937,19 +3967,6 @@ function App() {
                   </tbody>
                 </table>
               </div>
-
-              {/* Holds the same vertical space the figures table occupies, so stepping
-                  onto someone who didn't work doesn't shrink the card out from under the
-                  arrows you're clicking. No border and nothing beyond the one line: this
-                  is an ordinary, expected state, and anything more reads as a notice
-                  demanding to be dealt with. */}
-              {focusMode && !isCrossCheck && perEmployee[safeFocusIndex] && !perEmployee[safeFocusIndex].hasShifts && (
-                  <div style={{ minHeight: FOCUS_TABLE_MIN_HEIGHT, display: "flex", flexDirection: "column",
-                                alignItems: "center", justifyContent: "center", gap: 9 }}>
-                    <CalendarDays size={19} style={{ color: T.textFaint }} />
-                    <div style={{ fontSize: 14, fontWeight: 600, color: T.textDim }}>Didn't work this week</div>
-                  </div>
-              )}
 
               {focusMode && (() => {
                 const fe = perEmployee[safeFocusIndex];
@@ -4859,13 +4876,14 @@ function shortText(s, len) { return s.length > len ? s.slice(0, len - 3) + "…"
 // text, which is what keeps every card's Yes/No in the same place.
 const KM_QUESTION_WIDTH = 440;
 
-/* The height one-at-a-time's figures table occupies for someone who DID work:
-   header plus a single row, which is constant however many shifts they had,
-   since the detail below it starts collapsed. The didn't-work panel matches it
-   so the card is the same size either way. Measured, not guessed — if the table
-   ever grows a row, re-measure rather than nudging this. */
-const FOCUS_TABLE_MIN_HEIGHT = 108;
-const FOCUS_CHIP_ROW_MIN_HEIGHT = 30;   // the "Show shift detail" chip
+/* The "Show shift detail" chip only renders for someone who DID work, so its row
+   would otherwise collapse and shrink the card as you arrow past someone who
+   didn't. Measured, not guessed. */
+const FOCUS_CHIP_ROW_MIN_HEIGHT = 30;
+
+// What the rate line under a worked figure contributes to the row height, so the
+// didn't-work row can match it. Measured, not guessed.
+const NO_SHIFT_RATE_LINE_SPACER = 15;
 
 function contextSnippet(note, pos, radius = 28) {
   const start = Math.max(0, pos - radius);
