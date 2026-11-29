@@ -2736,10 +2736,11 @@ function App() {
      way through — its comparison table scrolls sideways inside it instead.
 
      Still full width for the import controls and the question gate, which have
-     nothing to do with the run, and for the shift detail: that is a six-column
-     table, so opening it widens the card and closing it narrows it back. */
-  const focusNarrow = focusMode && shifts.length > 0 && !reviewOpen
-    && !(perEmployee[safeFocusIndex] && expandedShiftDetail[perEmployee[safeFocusIndex].id]);
+     nothing to do with the run. The shift detail used to widen it too — it was
+     the same six-column table "Show all" uses — but it has its own layout here
+     now, the same width as the ledger, so the card holds one width from the
+     first person to the commit. */
+  const focusNarrow = focusMode && shifts.length > 0 && !reviewOpen;
 
   const nothingImported = shifts.length === 0;
 
@@ -3755,7 +3756,7 @@ function App() {
                 return (
                   <div id="focus-shift-detail">
                     <CollapseBody open={!!expandedShiftDetail[fe.id]}>
-                      <ShiftDetail e={fe} holidaySet={holidaySet} levels={levels} weekKmAuto={weeklyKmAutoFor(fe.id)} T={T} S={S} />
+                      <ShiftDetail compact e={fe} holidaySet={holidaySet} levels={levels} weekKmAuto={weeklyKmAutoFor(fe.id)} T={T} S={S} />
                     </CollapseBody>
                   </div>
                 );
@@ -4837,7 +4838,167 @@ function HighlightedNote({ note, T }) {
    in so one-at-a-time can render it too: there the figures are a ledger, not a
    table, and a <tr> cannot live outside one. Identical output in both places —
    the only edit was turning the surrounding JSX into a component. */
-function ShiftDetail({ e, holidaySet, levels, weekKmAuto, T, S }) {
+/* The grouping, the window split and the two overtime checks the day-total line
+   reports, in one place. The detail is a table in "Show all" and a stack of day
+   blocks in one-at-a-time, and the two must not be able to say different things
+   about the same day. These are the same checks computeWeekBuckets applies,
+   against the same hours — read off the split, not off the group's starting day,
+   because a segment that runs for days carries several day types at once and
+   keying on the first one claimed Saturday and Sunday hours were weekday
+   overtime. */
+function shiftDetailDays(e, holidaySet, levels) {
+  const card = levels[e.level] || levels.l21;
+  const sorted = e.shifts.slice().sort((a, b) => (a.dateISO || "").localeCompare(b.dateISO || ""));
+  const groups = [];
+  let curDate = null, curGroup = null;
+  for (const s of sorted) {
+    if (s.dateISO !== curDate) { curGroup = { dateISO: s.dateISO, shifts: [] }; groups.push(curGroup); curDate = s.dateISO; }
+    curGroup.shifts.push(s);
+  }
+  return groups.map((g, gi) => {
+    const rows = g.shifts.map((s) => ({
+      s,
+      parts: splitSegmentByWindow(s, holidaySet, card, e.isOvernight(s)),
+      overnight: e.isOvernight(s),
+      nights: midnightsCrossed(s),
+      spanDays: s.endDateISO ? (daysBetweenISO(s.dateISO, s.endDateISO) || 0) : 0,
+    }));
+    /* Paid hours, not recorded hours. The two are the same for every ordinary
+       shift — the windows cover the whole segment — but an overnight drops its
+       unpaid midnight-to-8am block, and it is the paid figure the overtime rule
+       is actually applied to. */
+    const dayTotal = rows.reduce((a, r) => a + r.parts.reduce((b, p) => b + p.hours, 0), 0);
+    const first = g.shifts[0];
+    const isPH = !!(first.dateISO && holidaySet.has(first.dateISO));
+    const isPenaltyDay = first.day === "Saturday" || first.day === "Sunday" || isPH;
+    const byType = {};
+    for (const r of rows) for (const p of r.parts) byType[p.dayType] = (byType[p.dayType] || 0) + p.hours;
+    const eligible = (byType.weekday || 0) + (byType.afternoon || 0) + (byType.night || 0);
+    const satHours = byType.saturday || 0;
+    const otPhrases = [];
+    if (eligible > 10) otPhrases.push(`${(eligible - 10).toFixed(2)}h over 10hrs → overtime`);
+    if (satHours > 12) otPhrases.push(`${(satHours - 12).toFixed(2)}h over 12hrs → over-2hrs OT rate`);
+    let plainNote = null;
+    if (!otPhrases.length) {
+      if (satHours > 0) plainNote = "no OT until past 12 hours on a Saturday";
+      else if (eligible === 0 && ((byType.sunday || 0) + (byType.publicHoliday || 0)) > 0)
+        plainNote = `${byType.publicHoliday ? "public holiday" : "Sunday"} — no daily overtime rule, paid in full`;
+    }
+    return { key: g.dateISO || gi, rows, dayTotal, first, isPH, isPenaltyDay, otPhrases, plainNote };
+  });
+}
+
+/* One-at-a-time's version of the detail. The table needs 526px of fixed columns
+   before the notes get any width at all, so opening it used to throw the card
+   from 560 to full width — a six-column table's worth of furniture for what is
+   usually three shifts. A day is a block instead: the times and the hours on one
+   line, everything secondary under them in dimmer text, and the whole thing the
+   same width as the ledger it opens beneath, so the card never changes size.
+   The header tint is the day type, which is also what tells one day from the
+   next — penalty days read at a glance instead of being a 6px dot in a column. */
+function ShiftDetailDay({ d, T, S }) {
+  const headTint = d.isPH ? T.warnSoft : d.isPenaltyDay ? T.accentSoft : "transparent";
+  const headInk = d.isPH ? T.warn : d.isPenaltyDay ? T.accent : T.text;
+  return (
+    <div style={{ border: `1px solid ${T.divider}`, borderRadius: 12, overflow: "hidden", textAlign: "left" }}>
+      <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 8,
+                    padding: "7px 13px", background: headTint }}>
+        <span style={{ fontSize: 12.5, fontWeight: 700, color: headInk }}>
+          {formatDateSmart(d.first.dateISO, d.first.day)}
+        </span>
+        {d.isPenaltyDay && (
+          <span style={{ fontSize: 10, fontWeight: 700, letterSpacing: "0.04em", textTransform: "uppercase", color: headInk, opacity: 0.8 }}>
+            {d.isPH ? "Public holiday" : d.first.day}
+          </span>
+        )}
+      </div>
+      {d.rows.map((r, i) => (
+        <div key={i} style={{ padding: "9px 13px", borderTop: `1px solid ${T.divider}` }}>
+          <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 10 }}>
+            <span style={{ fontSize: 12.5, color: T.text, fontVariantNumeric: "tabular-nums lining-nums" }}>
+              {r.s.firstInMin != null ? minutesToTimeStr(r.s.firstInMin) : "—"}
+              <span style={{ color: T.textFaint, margin: "0 5px" }}>→</span>
+              {r.s.lastOutMin != null ? minutesToTimeStr(r.s.lastOutMin) : "—"}
+              {/* A clock-out is only a time of day, so a shift that ran for days
+                  looks identical to one that ended the same morning. That is
+                  exactly how a missed clock-out hides. */}
+              {r.spanDays > 0 && <span style={{ color: T.textFaint, fontSize: 10, marginLeft: 4 }}>+{r.spanDays}d</span>}
+            </span>
+            <span style={{ fontSize: 13, fontWeight: 700, color: T.text, fontVariantNumeric: "tabular-nums lining-nums", flexShrink: 0 }}>
+              {r.s.hours.toFixed(2)}h
+            </span>
+          </div>
+          <div style={{ fontSize: 11.5, color: T.textDim, marginTop: 4 }}>
+            {r.parts.map((p, pi) => (
+              <span key={pi}>
+                {pi > 0 && <span style={{ color: T.textFaint, margin: "0 4px" }}>+</span>}
+                <strong style={{ color: T.text, fontWeight: 600 }}>{p.hours.toFixed(2)}h</strong>{" "}
+                <span>{DAY_TYPE_SHORT[p.dayType] || p.dayType}</span>
+              </span>
+            ))}
+          </div>
+          {/* Without this the row reads as an arithmetic error: the hours beside
+              the times won't add up to the split, and nothing else says why. */}
+          {r.overnight && (
+            <div style={{ color: T.textFaint, fontSize: 11, marginTop: 3 }}>
+              {r.nights > 1 ? `${r.nights} overnight stays` : "overnight stay"} — 12am–8am not paid hourly
+              {r.nights > 1 ? " on each night" : ""}
+            </div>
+          )}
+          {(r.s.notes || []).filter((n) => n && n.trim()).map((n, ni) => (
+            <div key={ni} style={{ ...S.quoteStyle, maxWidth: "none", marginTop: 4 }}>
+              <HighlightedNote note={n} T={T} />
+            </div>
+          ))}
+        </div>
+      ))}
+      {/* Dropped on an ordinary single-shift day, where it only repeats the
+          figure on the line above it. It earns its place when there is more
+          than one shift, when an overnight means the paid total isn't the
+          recorded one, or when there is something to say about overtime. */}
+      {(d.rows.length > 1 || d.otPhrases.length > 0 || d.plainNote
+        || Math.abs(d.dayTotal - d.rows.reduce((a, r) => a + r.s.hours, 0)) > 0.005) && (
+        <div style={{ padding: "7px 13px", borderTop: `1px solid ${T.divider}`,
+                      display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
+          <span style={{ fontSize: 11.5, fontWeight: 700, color: T.text }}>Day total</span>
+          <span style={{ fontSize: 12.5, fontWeight: 700, color: T.text, fontVariantNumeric: "tabular-nums lining-nums" }}>
+            {d.dayTotal.toFixed(2)}h
+          </span>
+          {(d.otPhrases.length > 0 || d.plainNote) && (
+            <div style={{ flexBasis: "100%", fontSize: 11, color: T.textDim, marginTop: 3 }}>
+              {d.otPhrases.map((p) => (
+                <span key={p} style={{ background: T.warnSoft, color: T.warn, borderRadius: 3, padding: "1px 5px", marginRight: 6, fontWeight: 700 }}>{p}</span>
+              ))}
+              {d.plainNote}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ShiftDetail({ e, holidaySet, levels, weekKmAuto, T, S, compact }) {
+  const days = shiftDetailDays(e, holidaySet, levels);
+  const chips = (
+    <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 6, flexWrap: "wrap", marginTop: 12 }}>
+      {weekKmAuto > 0 && <span style={S.chipStyle}>{weekKmAuto}km</span>}
+      {e.breakInfo.count > 0 && <span style={S.chipStyle}>{e.breakInfo.count} break{e.breakInfo.count === 1 ? "" : "s"}</span>}
+      {e.sleepInfo.autoCount > 0 && <span style={S.chipStyle}>{e.sleepInfo.autoCount} sleepover{e.sleepInfo.autoCount === 1 ? "" : "s"}</span>}
+    </div>
+  );
+
+  if (compact) {
+    return (
+      <div style={{ maxWidth: LEDGER_WIDTH, margin: "0 auto", padding: "14px 0 4px" }}>
+        <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+          {days.map((d) => <ShiftDetailDay key={d.key} d={d} T={T} S={S} />)}
+        </div>
+        {chips}
+      </div>
+    );
+  }
+
   return (
     <>
                             {/* No box at all. Tinting it and recessing it were both still
@@ -4860,30 +5021,12 @@ function ShiftDetail({ e, holidaySet, levels, weekKmAuto, T, S }) {
                                   </thead>
                                   <tbody>
                                     {(() => {
-                                      const sorted = e.shifts.slice().sort((a, b) => (a.dateISO || "").localeCompare(b.dateISO || ""));
-                                      const groups = [];
-                                      let curDate = null, curGroup = null;
-                                      for (const s of sorted) {
-                                        if (s.dateISO !== curDate) { curGroup = { dateISO: s.dateISO, shifts: [] }; groups.push(curGroup); curDate = s.dateISO; }
-                                        curGroup.shifts.push(s);
-                                      }
-                                      return groups.map((g, gi) => {
-                                        const partsByShift = g.shifts.map((s) => splitSegmentByWindow(s, holidaySet, levels[e.level] || levels.l21, e.isOvernight(s)));
-                                        /* Paid hours, not recorded hours. The two are the same for every
-                                           ordinary shift — the windows cover the whole segment — but an
-                                           overnight drops its unpaid midnight-to-8am block, and it is the
-                                           paid figure the overtime rule below is actually applied to. */
-                                        const dayTotal = partsByShift.reduce((a, parts) => a + parts.reduce((b, p) => b + p.hours, 0), 0);
-                                        const first = g.shifts[0];
-                                        const isPH = first.dateISO && holidaySet.has(first.dateISO);
-                                        const isPenaltyDay = first.day === "Saturday" || first.day === "Sunday" || isPH;
+                                      return days.map((g) => {
+                                        const { dayTotal, first, isPH, isPenaltyDay } = g;
                                         return (
-                                          <React.Fragment key={g.dateISO || gi}>
-                                            {g.shifts.map((s, i) => {
-                                              const parts = partsByShift[i];
-                                              const overnight = e.isOvernight(s);
-                                              const nights = midnightsCrossed(s);
-                                              const spanDays = s.endDateISO ? (daysBetweenISO(s.dateISO, s.endDateISO) || 0) : 0;
+                                          <React.Fragment key={g.key}>
+                                            {g.rows.map((r, i) => {
+                                              const { s, parts, overnight, nights, spanDays } = r;
                                               const dotColor = isPH ? T.warn : isPenaltyDay ? T.accent : "transparent";
                                               return (
                                                 <tr key={i}>
@@ -4934,24 +5077,7 @@ function ShiftDetail({ e, holidaySet, levels, weekKmAuto, T, S }) {
                                             <tr className="sb-daytotal">
                                               <td colSpan={6} style={{ padding: "5px 9px 9px", fontSize: 11.5, color: T.textDim, borderTop: `1px solid ${T.divider}` }}>
                                                 {(() => {
-                                                  /* Read the thresholds off the split, not off the group's starting
-                                                     day. A segment that runs for days carries several day types at
-                                                     once, and keying on the first one claimed Saturday and Sunday
-                                                     hours were weekday overtime. These are the same two checks
-                                                     computeWeekBuckets applies, against the same hours. */
-                                                  const byType = {};
-                                                  for (const ps of partsByShift) for (const p of ps) byType[p.dayType] = (byType[p.dayType] || 0) + p.hours;
-                                                  const eligible = (byType.weekday || 0) + (byType.afternoon || 0) + (byType.night || 0);
-                                                  const satHours = byType.saturday || 0;
-                                                  const otPhrases = [];
-                                                  if (eligible > 10) otPhrases.push(`${(eligible - 10).toFixed(2)}h over 10hrs → overtime`);
-                                                  if (satHours > 12) otPhrases.push(`${(satHours - 12).toFixed(2)}h over 12hrs → over-2hrs OT rate`);
-                                                  let plainNote = null;
-                                                  if (!otPhrases.length) {
-                                                    if (satHours > 0) plainNote = "no OT until past 12 hours on a Saturday";
-                                                    else if (eligible === 0 && ((byType.sunday || 0) + (byType.publicHoliday || 0)) > 0)
-                                                      plainNote = `${byType.publicHoliday ? "public holiday" : "Sunday"} — no daily overtime rule, paid in full`;
-                                                  }
+                                                  const { otPhrases, plainNote } = g;
                                                   return (
                                                     <>
                                                       <strong style={{ color: T.text, fontWeight: 700 }}>Day total {dayTotal.toFixed(2)}h</strong>

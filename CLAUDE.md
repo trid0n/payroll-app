@@ -840,10 +840,36 @@ so one key covers Jibble's "Melanie J Butler" style and Payroller's hyphenated
   own element.
 - **`ShiftDetail`** — the expanded per-shift breakdown, lifted out of the table
   row it used to live in so one-at-a-time can render it too (there the figures
-  are a ledger, and a `<tr>` cannot live outside a table). Identical output in
-  both places; the only edit was turning the surrounding JSX into a component.
-  In focus mode it is wrapped in `#focus-shift-detail`, which is what
-  `revealShiftDetail` now scrolls to.
+  are a ledger, and a `<tr>` cannot live outside a table). In focus mode it is
+  wrapped in `#focus-shift-detail`, which is what `revealShiftDetail` scrolls
+  to.
+
+  **It has two layouts.** "Show all" keeps the six-column table. One-at-a-time
+  (`compact`) renders a stack of day blocks instead, for the same reason the
+  figures there became a ledger: the table needs 526px of fixed columns before
+  the notes get any width at all, so opening it threw the card from 560 to full
+  width — a six-column table's worth of furniture for what is usually three
+  shifts. Liam's words were that it "widens way more than it needs to" and
+  "looks a little busy and hard to distinguish between days".
+
+  A day block is: a header strip carrying the date, tinted by day type; one
+  line per shift with the times left and the recorded hours right; the rate
+  split, the overnight note and the shift's notes under it in dimmer text; then
+  the day total. The block is `LEDGER_WIDTH`, so the detail and the ledger it
+  opens beneath are the same width and the card never changes size — which is
+  why `focusNarrow` no longer has a shift-detail exception.
+
+  - **The tint is the day type**, so Saturday, Sunday and public holidays read
+    at a glance rather than being a 6px dot in a column. Nothing else in the
+    block is tinted (the day-total row deliberately isn't), or the signal stops
+    meaning anything.
+  - **The day-total row is dropped on an ordinary single-shift day**, where it
+    only repeats the figure on the line above it. It stays when there is more
+    than one shift, when an overnight means the paid total isn't the recorded
+    one, or when there is something to say about overtime.
+  - **Both layouts read `shiftDetailDays()`** — the grouping, the window split
+    and the two overtime checks behind the day-total line. Keep it that way:
+    two renderings of the same day must not be able to disagree about it.
 - **`revealAfterExpand(elementId)`** — scrolls newly-revealed content into view
   340ms after the click, once CollapseBody's 0.3s animation has settled and the
   height is real. It never scrolls past the top of the element itself, so the
