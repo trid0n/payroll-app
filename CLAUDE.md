@@ -780,7 +780,11 @@ so one key covers Jibble's "Melanie J Butler" style and Payroller's hyphenated
     the slot grows the host within a frame and removing it shrinks it back.
 
     **The pre-import card is the button and nothing else** — card width, and
-    only as tall as the button needs (97px). It reserved a person-card's height
+    only as tall as the button needs (81px), the button centred in it. That
+    wrapper carries a `marginTop: -16` in one-at-a-time, cancelling
+    CollapseBody's separation from a section heading that isn't there; without
+    it the button sits 16px below the middle of its own card, which is exactly
+    visible once the card is this small. It reserved a person-card's height
     for a while, on the idea that the card shouldn't change size on import; the
     card changes size for every person anyway now, and reserving half a screen
     around one button read as a box waiting for something that never arrived.
@@ -803,11 +807,40 @@ so one key covers Jibble's "Melanie J Butler" style and Payroller's hyphenated
     screen (`focusNarrow`). The cross-check card is narrowed with it, at Liam's
     request, so the card is one width the whole way through the run — its
     comparison table scrolls sideways inside it instead. Still full width for
-    the import controls and the question gate, and for the shift detail: that
-    is a six-column table, so opening it widens the card and closing it
-    narrows it back. `width: "100%"` has
-    to go with the max-width or the card shrink-wraps its content in the flex
-    column and changes size as you arrow past someone who didn't work.
+    the question gate, whose rows are wider than this, and for the import
+    controls once a week is loaded, since by then they sit above a table of
+    everyone. `width: "100%"` has to go with the max-width or the card
+    shrink-wraps its content in the flex column and changes size as you arrow
+    past someone who didn't work.
+
+    **The wide end is `"100%"`, not `undefined`.** It was `undefined` for a
+    long time, which meant the `transition: max-width` beside it had never once
+    run: a transition from a length to `none` has nothing to interpolate, so
+    the width always snapped while the rule sat there looking like it worked.
+    (Same family of bug as the focus arrows' dead `:hover`. When a transition
+    "isn't smooth", check that both ends are actually animatable values before
+    touching the timing.)
+  - **Switching between the run and the table is a FLIP on the card**
+    (`switchFocusMode` + the layout effect beside it). The two layouts share no
+    elements, so there is nothing to animate between — instead the height going
+    in is captured on the click, the height coming out is measured after the
+    new content has laid out, and the card is pinned to the first and released
+    to the second a frame later. Liam asked for it to "expand gradually and
+    smartly".
+
+    - **The target is measured with transitions off.** Measured mid-transition
+      the table is read while still squeezed into 560px, which came out 71px
+      taller than it ends up — the card glided to the wrong height and dropped
+      the difference when released.
+    - **Height and overflow are set straight on the element, not through state.**
+      React only clears style properties it set itself, so a re-render during
+      the animation — FocusSlide measuring, a figure edited — can't wipe the
+      height out from under the transition.
+    - **It is released to `auto` when it lands.** Left pinned it would fight
+      everything inside that manages its own height: CollapseBody opening the
+      shift detail, FocusSlide resizing between people.
+    - Expect a pause before the motion starts when the table is large — that is
+      React rendering fourteen people, not the animation.
   - **`.sb-card { text-align: center }` applies to everything in a card**, so
     the ledger's labels say `textAlign: "left"` explicitly.
   - **The figures are set in the UI sans, not the serif the name above them

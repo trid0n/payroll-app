@@ -2744,6 +2744,72 @@ function App() {
   const nothingImported = shifts.length === 0;
   const focusNarrow = (focusMode && shifts.length > 0 && !reviewOpen) || nothingImported;
 
+  /* Switching between the run and the table swaps the whole card's contents, so
+     the width was already gliding while the height jumped underneath it. There
+     is nothing to animate between — the two layouts share no elements — so this
+     is a plain FLIP on the card: the height going in is captured before the
+     switch, the height coming out is measured after it has laid out, and the
+     card is pinned to the first and released to the second a frame later.
+
+     The height goes back to `auto` once it lands, deliberately. Leaving it
+     pinned would fight everything inside that manages its own height —
+     CollapseBody opening the shift detail, FocusSlide resizing between people. */
+  const MODE_SWITCH_MS = 340;
+  const cardRef = useRef(null);
+  const modeFrom = useRef(null);
+  const modeTimer = useRef(null);
+  const switchFocusMode = useCallback((next) => {
+    setFocusMode((cur) => {
+      if (cur !== next && cardRef.current) {
+        const r = cardRef.current.getBoundingClientRect();
+        modeFrom.current = { h: r.height, w: r.width };
+      }
+      return next;
+    });
+  }, []);
+  useLayoutEffect(() => {
+    const from = modeFrom.current;
+    modeFrom.current = null;
+    const el = cardRef.current;
+    if (!from || !el) return;
+
+    /* Height and overflow are driven straight on the element rather than through
+       state, so React never writes them: it only clears style properties it set
+       itself, so an unrelated re-render mid-animation (FocusSlide measuring, a
+       figure edited) can't wipe the height out from under the transition. */
+    const savedTransition = el.style.transition;
+    const finalMaxWidth = el.style.maxWidth;   // React has already written the destination
+
+    /* Measured with transitions off, so the new layout is sized at the width it
+       is going to end up at. Measured mid-transition instead, the table is read
+       while still squeezed into 560px, which is 71px taller than it ends up —
+       the card would glide to the wrong height and drop the difference when it
+       was released. */
+    el.style.transition = "none";
+    const to = el.offsetHeight;
+    if (Math.abs(to - from.h) < 2) { el.style.transition = savedTransition; return; }
+
+    // Back to the starting size, still with nothing transitioning...
+    el.style.maxWidth = `${from.w}px`;
+    el.style.height = `${from.h}px`;
+    el.style.overflow = "hidden";
+    void el.offsetHeight;
+    // ...and now let both run to the destination.
+    el.style.transition = savedTransition;
+    el.style.maxWidth = finalMaxWidth;
+    el.style.height = `${to}px`;
+
+    clearTimeout(modeTimer.current);
+    modeTimer.current = setTimeout(() => {
+      /* Released to auto, deliberately. Left pinned it would fight everything
+         inside that manages its own height — CollapseBody opening the shift
+         detail, FocusSlide resizing between people. */
+      el.style.height = "";
+      el.style.overflow = "";
+    }, MODE_SWITCH_MS + 40);
+  }, [focusMode]);
+  useEffect(() => () => clearTimeout(modeTimer.current), []);
+
   // Shared so the ledger host and the cross-check host hand their height to each
   // other across the swap — see FocusSlide.
   const slotHeightRef = useRef(null);
@@ -3325,15 +3391,19 @@ function App() {
 
         {/* Import CSV */}
         {activeTab === "sec-import" && (
-        <section id="sec-import" className="sb-card"
+        <section id="sec-import" className="sb-card" ref={cardRef}
           style={{ ...S.cardStyle,
                    /* width alongside the max-width, or the card shrink-wraps its
                       content in the flex column it sits in and changes size as you
                       arrow past someone who didn't work — that panel is narrower
                       than the ledger. */
                    width: "100%",
-                   maxWidth: focusNarrow ? FOCUS_CARD_WIDTH : undefined,
-                   margin: "0 auto", transition: "max-width 0.3s cubic-bezier(.4,0,.2,1)" }}>
+                   /* "100%", not undefined: a transition from a length to `none` has nothing to
+                      interpolate, so the width had always snapped while the rule sat there
+                      looking like it worked. The parent caps it at 1392 either way. */
+                   maxWidth: focusNarrow ? FOCUS_CARD_WIDTH : "100%",
+                   margin: "0 auto",
+                   transition: `max-width ${MODE_SWITCH_MS}ms cubic-bezier(.4,0,.2,1), height ${MODE_SWITCH_MS}ms cubic-bezier(.4,0,.2,1)` }}>
           {!focusMode && <SectionHeader id="sec-import" title="Import & check this week" icon={FileSpreadsheet} T={T} />}
           <CollapseBody open>
           {/* One-at-a-time is for reading one person's figures into Payroller, so
@@ -3349,7 +3419,11 @@ function App() {
               person anyway now, and reserving half a screen around one button read
               as a box waiting for something that never arrived. */}
           <div style={nothingImported
-            ? { display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 14 }
+            ? { display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 14,
+                /* cancels CollapseBody's 16px separation from a section heading,
+                   which isn't there in one-at-a-time — without this the button
+                   sits 16px below the middle of its own card */
+                marginTop: focusMode ? -16 : 0 }
             : undefined}>
             <div className="sb-btnrow" style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center", justifyContent: "center", marginTop: nothingImported ? 0 : 12 }}>
               <button className="sb-btn-hover" style={S.btnPrimary} onClick={() => fileInputRef.current?.click()}><Upload size={15} /> Upload Jibble Time Entries CSV</button>
@@ -3502,7 +3576,7 @@ function App() {
                 }}>
                   {activeEmployees.every((e) => expandedShiftDetail[e.id]) ? "Collapse all notes" : "Expand all notes"}
                 </button>
-                <button className="sb-btn-hover" style={S.btnGhost} onClick={() => setFocusMode(true)}>
+                <button className="sb-btn-hover" style={S.btnGhost} onClick={() => switchFocusMode(true)}>
                   One at a time
                 </button>
               </div>
@@ -3539,7 +3613,7 @@ function App() {
                           </button>
                         </div>
                       </div>
-                      <button className="sb-focuschip" style={{ ...focusChip, whiteSpace: "nowrap" }} onClick={() => setFocusMode(false)}>Show all</button>
+                      <button className="sb-focuschip" style={{ ...focusChip, whiteSpace: "nowrap" }} onClick={() => switchFocusMode(false)}>Show all</button>
                     </div>
                     {/* The name used to sit tight under the chips, which read as a
                         label on it rather than as controls of their own — worse once
