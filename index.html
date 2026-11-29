@@ -1775,7 +1775,7 @@ function makeStyles(T) {
        figure is the same height and the decimal points line up.
        `width: 100%` makes them sit flush right inside ClickCopyEdit's fixed,
        centring box. */
-    ledgerFigure: { fontSize: 16.5, fontWeight: 650, color: T.text, width: "100%", textAlign: "right", fontVariantNumeric: "tabular-nums lining-nums", letterSpacing: "-0.01em" },
+    ledgerFigure: { fontSize: 15, fontWeight: 650, color: T.text, width: "100%", textAlign: "right", fontVariantNumeric: "tabular-nums lining-nums", letterSpacing: "-0.01em" },
     ledgerRate: { fontSize: 11.5, fontWeight: 600, width: "100%", textAlign: "right", fontVariantNumeric: "tabular-nums" },
     monthCardStyle: { background: T.accentSoft, border: `1px solid ${T.divider}`, borderRadius: 12, padding: "10px 12px" },
     monthHeaderStyle: { fontSize: 11, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.06em", color: T.textDim, marginBottom: 6, borderBottom: `1px solid ${T.divider}`, paddingBottom: 4 },
@@ -3376,7 +3376,7 @@ function App() {
               loaded and one-at-a-time takes over, which is exactly when you most
               need to be told which week you are looking at. */}
           {importWeekCheck && (
-            <div style={{ marginTop: 10, display: "flex", alignItems: "center", justifyContent: "center", gap: 8, flexWrap: "wrap",
+            <div style={{ marginTop: focusMode ? 0 : 10, display: "flex", alignItems: "center", justifyContent: "center", gap: 8, flexWrap: "wrap",
                           fontSize: 12.5, color: importWeekCheck.tone === "warn" ? T.warn : T.textDim }}>
               {importWeekCheck.tone === "warn" && <AlertTriangle size={14} style={{ flexShrink: 0 }} />}
               <span style={{ fontWeight: 700 }}>{importWeekCheck.label}</span>
@@ -3514,10 +3514,10 @@ function App() {
                    taken effect. Everything about them lives in the CSS block below. */
                 return (
                   <div>
-                    {/* Clear of the week line above it — they sat close enough to
-                        read as one block, and the week line is a statement while
-                        these are controls. */}
-                    <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 16 }}>
+                    {/* Centred under the week line, and clear of it — pushed to the
+                        right they read as a corner widget, and sitting tight under
+                        that line they read as part of the sentence. */}
+                    <div style={{ display: "flex", justifyContent: "center", gap: 8, marginTop: 16 }}>
                       {/* Hidden on the cross-check card itself — there is nothing left
                           to skip past once you are already there. */}
                       {!isCrossCheck && (
@@ -3611,7 +3611,12 @@ function App() {
                            so the state is said in words. Amber at Liam's request — note
                            it is the only use of warn in the app that isn't something
                            needing action, so don't read a problem into it. */
-                        <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 14, color: T.textFaint }}>
+                        /* Raised out of the dead centre of the host: the margin is
+                           below it, and the host centres what it is given, so the
+                           panel lands up where a ledger's first rows would be
+                           rather than halfway down an otherwise empty card. */
+                        <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 14,
+                                      color: T.textFaint, marginBottom: NO_SHIFT_PANEL_LIFT * 2 }}>
                           <CalendarDays size={30} style={{ opacity: 0.55 }} />
                           <div style={{ display: "inline-flex", alignItems: "center", gap: 7,
                                         background: T.warnSoft, color: T.warn, borderRadius: 999,
@@ -3632,11 +3637,11 @@ function App() {
                       const crosses = fe.kmInfo.startYTD < threshold && fe.kmInfo.endYTD >= threshold;
                       const over = fe.kmInfo.startYTD >= threshold;
                       const rows = [];
-                      LEDGER_BUCKETS.forEach(([bucketKey, label, field]) => {
+                      LEDGER_BUCKETS.forEach(([bucketKey, label, field, copyWord]) => {
                         if (!fe.buckets[bucketKey]) return;
                         const isOverridden = hourOverride?.[fe.id]?.[bucketKey] !== undefined && hourOverride[fe.id][bucketKey] !== "";
                         rows.push(
-                          <LedgerRow key={bucketKey} label={label} first={!rows.length} T={T}
+                          <LedgerRow key={bucketKey} label={label} copyLabel={copyWord} first={!rows.length} T={T}
                             sub={bucketKey === "otTier2" && fe.otSource && fe.otSource.saturday > 0 && fe.buckets.otTier2 > fe.otSource.saturday + 0.001
                               ? `${truncate2(fe.buckets.otTier2 - fe.otSource.saturday)} weekly + ${truncate2(fe.otSource.saturday)} Saturday`
                               : null}
@@ -3653,7 +3658,7 @@ function App() {
                       });
                       if (fe.totalHours) rows.push(
                         <LedgerRow key="total" label="Total hours" tint first={!rows.length} T={T}>
-                          <span style={{ ...S.ledgerFigure, fontSize: 18.5, fontWeight: 700 }}>{fe.totalHours.toFixed(2)}</span>
+                          <span style={{ ...S.ledgerFigure, fontSize: 16.5, fontWeight: 700 }}>{fe.totalHours.toFixed(2)}</span>
                         </LedgerRow>
                       );
                       /* Breaks and sleepovers get their own named lines here rather than
@@ -3983,7 +3988,16 @@ function App() {
                   last person — the cross-check is the thing you do once everyone has
                   been read across, so it sits at the end of the run. */}
               {(!focusMode || isCrossCheck) && (
-              <div style={{ marginTop: focusMode ? 4 : 22, paddingTop: focusMode ? 0 : 18, borderTop: focusMode ? "none" : `1px solid ${T.divider}` }}>
+              /* Same min-height as the ledger host, so the last card of the run is
+                 the same size as the fourteen before it. Both cards carry one
+                 FOCUS_LEDGER_MIN_HEIGHT block and one chip row, so matching the
+                 top margin is enough — the order they sit in doesn't change the
+                 total. Content stays at the top of it rather than centred: this
+                 is a form, and a paste box that drifts down the card as results
+                 appear is worse than a little space beneath it. */
+              <div style={focusMode
+                ? { marginTop: 20, minHeight: FOCUS_LEDGER_MIN_HEIGHT }
+                : { marginTop: 22, paddingTop: 18, borderTop: `1px solid ${T.divider}` }}>
                 {!focusMode && <div style={{ fontWeight: 700, fontSize: 13, color: T.text, marginBottom: 4 }}>Cross-check against Payroller</div>}
                 <p style={{ fontSize: 12.5, color: T.textDim, marginTop: 4 }}>
                   Once you've entered this week into Payroller, select all the payslips there, copy, and paste the text below — it'll check hours, rates, breaks and km's against what Jibble gave you, and total everything up so you can compare against the Jibble figure above.
@@ -5027,28 +5041,41 @@ const FOCUS_CARD_WIDTH = 560;
    ClickCopyEdit is given as its width, so swapping one into its editor can't
    jolt the layout. */
 const LEDGER_FIGURE_WIDTH = 86;
+// How far up from the host's centre the didn't-work panel sits. Applied as
+// twice this much bottom margin, since centring splits it either side.
+const NO_SHIFT_PANEL_LIFT = 95;
 const LEDGER_RATE_WIDTH = 70;
-// bucket key -> [label, the rate field on the level that pays it]
+/* bucket key -> [label, the rate field on the level that pays it, the word the
+   label copies]. The copy word is what the table's CopyableHeader used to put on
+   the clipboard from the column heading, so the labels here go on copying the
+   same strings — they are what gets typed into Payroller as the line name. */
 const LEDGER_BUCKETS = [
-  ["weekday", "Hourly", "hourly"],
-  ["afternoon", "Afternoon", "afternoon"],
-  ["night", "Night", "night"],
-  ["saturday", "Saturday", "saturday"],
-  ["sunday", "Sunday", "sunday"],
-  ["publicHoliday", "Public holiday", "publicHoliday"],
-  ["otTier1", "Overtime <2hrs", "otTier1"],
-  ["otTier2", "Overtime 2hrs+", "otTier2"],
+  ["weekday", "Hourly", "hourly", "Hourly"],
+  ["afternoon", "Afternoon", "afternoon", "Afternoon"],
+  ["night", "Night", "night", "Night"],
+  ["saturday", "Saturday", "saturday", "Saturday"],
+  ["sunday", "Sunday", "sunday", "Sunday"],
+  ["publicHoliday", "Public holiday", "publicHoliday", "Public Holiday"],
+  ["otTier1", "Overtime <2hrs", "otTier1", "Overtime under 2hrs"],
+  ["otTier2", "Overtime 2hrs+", "otTier2", "Overtime over 2hrs"],
 ];
 
 /* `first` rather than :last-child for the rule, so the top row has no line above
    it and the container's own radius isn't cut by one. */
-function LedgerRow({ label, sub, rate, children, footer, tint, first, T }) {
+function LedgerRow({ label, copyLabel, sub, rate, children, footer, tint, first, T }) {
+  const labelStyle = { fontSize: 12.5, fontWeight: tint ? 700 : 600, color: tint ? T.text : T.textDim };
   return (
     <div style={{ borderTop: first ? "none" : `1px solid ${T.divider}`, background: tint ? T.accentSoft : "transparent" }}>
       <div style={{ display: "flex", alignItems: "baseline", gap: 12, padding: "11px 16px" }}>
         {/* .sb-card centres everything in a card, so the label says left explicitly. */}
-        <div style={{ flex: 1, minWidth: 0, textAlign: "left", fontSize: 12.5, fontWeight: tint ? 700 : 600, color: tint ? T.text : T.textDim }}>
-          {label}
+        <div style={{ flex: 1, minWidth: 0, textAlign: "left", ...labelStyle }}>
+          {/* Click-to-copy on the rate names, which is what CopyableHeader gave the
+              table's column headings — they get typed into Payroller as the line
+              name. Not editable: the label is what the bucket is called. */}
+          {copyLabel
+            ? <ClickCopyEdit value={label} displayText={label} copyText={copyLabel} editable={false}
+                onCommit={() => {}} displayStyle={labelStyle} T={T} />
+            : label}
           {sub && <span style={{ display: "block", fontSize: 10, color: T.textFaint, fontWeight: 400, marginTop: 3 }}>{sub}</span>}
         </div>
         <div style={{ width: LEDGER_RATE_WIDTH, flexShrink: 0, display: "flex", justifyContent: "flex-end" }}>{rate}</div>

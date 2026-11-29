@@ -752,8 +752,10 @@ so one key covers Jibble's "Melanie J Butler" style and Payroller's hyphenated
 
   - **The card holds its size.** The row count varies (three lines for a quiet
     week, a dozen with breaks and sleepovers), so the host is
-    `FOCUS_LEDGER_MIN_HEIGHT` with the ledger centred in it. Verified at 779px
-    for all fourteen people including the didn't-work ones. It is a
+    `FOCUS_LEDGER_MIN_HEIGHT` with the ledger centred in it. The cross-check
+    card carries the same min-height, so all fifteen slots of the run measure
+    769px — both cards hold one such block and one chip row, so matching the
+    top margin is enough and the order they sit in doesn't matter. It is a
     *min*-height: a freak week grows the card rather than being clipped.
   - **The card narrows to `FOCUS_CARD_WIDTH`** while that is all that's on
     screen (`focusNarrow`). The cross-check card is narrowed with it, at Liam's
@@ -776,6 +778,12 @@ so one key covers Jibble's "Melanie J Butler" style and Payroller's hyphenated
     the break and sleepover counts, the sleepover rate and km, exactly as the
     table had them. Total hours is plain text, also as before. Each is given
     the column's own fixed width so switching into the editor can't jolt it.
+  - **The rate labels copy too**, which is what `CopyableHeader` gave the
+    table's column headings — they get typed into Payroller as the line name.
+    The fourth element of each `LEDGER_BUCKETS` entry is the word that goes on
+    the clipboard, and it is deliberately the header's old string, not the
+    label: "Overtime 2hrs+" reads better in the ledger but "Overtime over
+    2hrs" is what Payroller wants.
   - The didn't-work panel sits where the figures would be: a muted calendar
     icon and the amber badge, nothing else. A dashed box or a second line of
     context reads as a notice demanding to be dealt with, which an ordinary
