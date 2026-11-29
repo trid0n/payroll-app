@@ -738,15 +738,53 @@ so one key covers Jibble's "Melanie J Butler" style and Payroller's hyphenated
   `open` is true means the content appears at the same instant the animation
   starts and there is no animation at all. That is why `kmWeeksByPerson` is a
   memo over everyone rather than a per-row call gated on the open flag.
-- **One-at-a-time holds its height.** A person who didn't work used to collapse
-  the card by 87px — 108 for the figures table and another 30 for the
-  "Show shift detail" chip row — so the card resized under the arrows you were
-  clicking. `FOCUS_TABLE_MIN_HEIGHT` and `FOCUS_CHIP_ROW_MIN_HEIGHT` are both
-  **measured, not guessed**; if the table ever grows a row, re-measure rather
-  than nudging them. The didn't-work panel fills the space with something
-  deliberate: a muted calendar icon and one line, no border. Anything more —
-  a dashed box, a second line of context — reads as a notice demanding to be
-  dealt with, which an ordinary expected state should not.
+- **One-at-a-time is a ledger, not the table** (`LedgerRow`). One line per rate
+  — label, rate, hours — read top to bottom in the order a Payroller payslip
+  prints them, which is the thing it gets read against. Breaks and sleepovers
+  get their own named lines there rather than three mostly-empty columns.
+
+  It replaced a single `<tr>` of the fourteen-column table with the empty
+  columns hidden by nth-child CSS. That meant the table's furniture — header
+  rule, cell padding, a Name column repeating the heading above it — was
+  carrying one row, and every figure needed a measured spacer to keep two cells
+  the same height. **Don't put the table back for one person.** "Show all" is
+  the table and is untouched.
+
+  - **The card holds its size.** The row count varies (three lines for a quiet
+    week, a dozen with breaks and sleepovers), so the host is
+    `FOCUS_LEDGER_MIN_HEIGHT` with the ledger centred in it. Verified at 763px
+    for all fourteen people including the didn't-work ones. It is a
+    *min*-height: a freak week grows the card rather than being clipped.
+  - **The card narrows to `FOCUS_CARD_WIDTH`** while that is all that's on
+    screen (`focusNarrow`). The import controls, the question gate, the
+    cross-check and the shift detail all need the full width, so opening the
+    detail widens the card and closing it narrows it back. `width: "100%"` has
+    to go with the max-width or the card shrink-wraps its content in the flex
+    column and changes size as you arrow past someone who didn't work.
+  - **`.sb-card { text-align: center }` applies to everything in a card**, so
+    the ledger's labels say `textAlign: "left"` explicitly.
+  - **Each figure is still a `ClickCopyEdit`** — both rates, both hour figures,
+    the break and sleepover counts, the sleepover rate and km, exactly as the
+    table had them. Total hours is plain text, also as before. Each is given
+    the column's own fixed width so switching into the editor can't jolt it.
+  - The didn't-work panel sits where the figures would be: a muted calendar
+    icon and the amber badge, nothing else. A dashed box or a second line of
+    context reads as a notice demanding to be dealt with, which an ordinary
+    expected state should not.
+- **The focus arrows carry no inline style.** They were reset with
+  `all: "unset"` plus an inline colour — and an inline declaration beats any
+  stylesheet rule, so the `:hover` rule sitting right next to them had never
+  once taken effect. Everything about them now lives in the `.sb-focusnav`
+  CSS: a soft disc, a hairline ring and a low glow fade in together, and the
+  chevron slides 2px the way it is about to take you. The glyph is nudged on
+  its own `.sb-navglyph` wrapper, because the chevron itself carries an inline
+  `rotate` that a class cannot override.
+- **`ShiftDetail`** — the expanded per-shift breakdown, lifted out of the table
+  row it used to live in so one-at-a-time can render it too (there the figures
+  are a ledger, and a `<tr>` cannot live outside a table). Identical output in
+  both places; the only edit was turning the surrounding JSX into a component.
+  In focus mode it is wrapped in `#focus-shift-detail`, which is what
+  `revealShiftDetail` now scrolls to.
 - **`revealAfterExpand(elementId)`** — scrolls newly-revealed content into view
   340ms after the click, once CollapseBody's 0.3s animation has settled and the
   height is real. It never scrolls past the top of the element itself, so the

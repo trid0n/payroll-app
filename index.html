@@ -1768,6 +1768,12 @@ function makeStyles(T) {
     tdStyle: { padding: "8px 9px", borderBottom: `1px solid ${T.divider}`, color: T.text },
     badgeStyle: { marginLeft: 8, fontSize: 10, background: T.warnSoft, color: T.warn, borderRadius: 999, padding: "2px 7px", fontWeight: 600 },
     chipStyle: { fontSize: 10.5, background: T.accentSoft, color: T.textDim, borderRadius: 999, padding: "3px 8px", fontWeight: 600 },
+    /* The ledger's figures. Serif to match the name above them, and `width:100%`
+       so they sit flush right inside ClickCopyEdit's fixed, centring box — the
+       decimal points then line up down the column, which is the whole point of
+       reading it against a payslip. */
+    ledgerFigure: { fontFamily: "ui-serif, Georgia, serif", fontSize: 19, fontWeight: 600, color: T.text, width: "100%", textAlign: "right", fontVariantNumeric: "tabular-nums" },
+    ledgerRate: { fontSize: 11.5, fontWeight: 600, width: "100%", textAlign: "right", fontVariantNumeric: "tabular-nums" },
     monthCardStyle: { background: T.accentSoft, border: `1px solid ${T.divider}`, borderRadius: 12, padding: "10px 12px" },
     monthHeaderStyle: { fontSize: 11, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.06em", color: T.textDim, marginBottom: 6, borderBottom: `1px solid ${T.divider}`, paddingBottom: 4 },
     holidayRowStyle: { display: "flex", justifyContent: "space-between", alignItems: "center", padding: "2px 0" },
@@ -2683,43 +2689,14 @@ function App() {
   // "Show all" while parked on the cross-check card left the index on that slot,
   // which hid the whole list table and left just the totals and the cross-check.
   const isCrossCheck = focusMode && focusCount > 0 && safeFocusIndex === focusCount;
-  const visibleEmployees = focusMode
-    ? (perEmployee[safeFocusIndex] ? [perEmployee[safeFocusIndex]] : [])
-    : perEmployee;
-  /* Columns the focused person has nothing in, so the row reads as just the
-     rates they actually worked. These are the table's own column positions —
-     if a column is ever added or reordered, this list moves with it. Hiding is
-     done in CSS against `tr.sb-datarow` specifically, so the "No shifts this
-     week" row and the shift-detail row, which both use colSpan, are untouched. */
-  const focusHiddenCols = (() => {
-    if (!focusMode) return [];
-    const e = perEmployee[safeFocusIndex];
-    if (!e) return [];
-    // Didn't work: show the two columns that still mean something — the header
-    // and rule stay put, and the row below reads 0.00 / 0 km rather than the
-    // table vanishing and the card changing shape underneath you.
-    if (!e.hasShifts) return [1, 2, 3, 4, 5, 6, 7, 8, 9, 12, 13, 14];
-    const b = e.buckets || {};
-    const km = weeklyKmFor(e.id);
-    const kmPending = kmCandidatesFor(e.id).some((c) => !approvedKmCandidates[c.id]);
-    const ov = breakOverride[e.id] || {};
-    const c1 = ov.count1 !== undefined && ov.count1 !== "" ? parseInt(ov.count1, 10) || 0 : e.breakInfo.count1;
-    const c2 = ov.count2 !== undefined && ov.count2 !== "" ? parseInt(ov.count2, 10) || 0 : e.breakInfo.count2;
-    const so = sleepoverOverride[e.id];
-    const sl = so !== undefined && so !== "" ? parseInt(so, 10) || 0 : e.sleepovers;
-    return [
-      // The name is the big heading above the table now, so the Name column would
-      // only repeat it. Only dropped when they have shifts: the "No shifts this
-      // week" row still renders its own name cell, and hiding the header without
-      // hiding that cell would put the columns out of step.
-      [1, true],
-      [2, !b.weekday], [3, !b.afternoon], [4, !b.night], [5, !b.saturday],
-      [6, !b.sunday], [7, !b.publicHoliday], [8, !b.otTier1], [9, !b.otTier2],
-      [10, !e.totalHours],
-      [11, !km && !kmPending],   // keep it if a km figure is waiting to be approved
-      [12, !c1], [13, !c2], [14, !sl],
-    ].filter((pair) => pair[1]).map((pair) => pair[0]);
-  })();
+  /* One-at-a-time no longer renders the table at all — it renders a ledger, one
+     line per rate. The table stays exactly as it was for "Show all".
+
+     What that replaced: the row was a single <tr> of a fourteen-column table
+     with the columns the person had nothing in hidden by nth-child CSS, which
+     meant the table's furniture (header rule, cell padding, a Name column
+     repeating the heading above it) was carrying one row, and every figure had
+     to be padded to keep two cells the same height. */
 
   /* ---- km questions, asked up front ----
      A bare number in a shift note might be km or might be a golf score, so the
@@ -2750,6 +2727,14 @@ function App() {
   const overnightReviewOpen = shifts.length > 0 && pendingOvernightQuestions.length > 0;
   const reviewOpen = kmReviewOpen || overnightReviewOpen;
 
+  /* One-at-a-time is one person's ledger, ~430px wide, which sits marooned in a
+     card the width of the page. Narrowed only while that is all that's on
+     screen: the import controls, the question gate and the cross-check all need
+     the full width, and so does the shift detail — it is a six-column table, so
+     opening it widens the card again and closing it narrows it back. */
+  const focusNarrow = focusMode && shifts.length > 0 && !reviewOpen && !isCrossCheck
+    && !(perEmployee[safeFocusIndex] && expandedShiftDetail[perEmployee[safeFocusIndex].id]);
+
   const focusChip = {
     all: "unset", cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 6,
     fontSize: 12, fontWeight: 600, color: T.textDim, background: T.accentSoft,
@@ -2762,7 +2747,7 @@ function App() {
   const revealShiftDetail = useCallback(() => {
     window.setTimeout(() => {
       const card = document.getElementById("sec-import");
-      const detail = card && card.querySelector(".sb-focusmode > table > tbody > tr:last-child");
+      const detail = document.getElementById("focus-shift-detail");
       if (!card || !detail) return;
       const cardTop = card.getBoundingClientRect().top + window.scrollY - 12;
       const needed = detail.getBoundingClientRect().bottom + window.scrollY - window.innerHeight + 20;
@@ -2802,10 +2787,6 @@ function App() {
   const clearFocusTimers = () => { focusTimers.current.forEach(clearTimeout); focusTimers.current = []; };
   useEffect(() => () => clearFocusTimers(), []);
 
-  // A transform still counts towards scrollable overflow, so moving the table
-  // sideways briefly extends the scroll area of its overflow-x:auto wrapper and
-  // flashes a scrollbar. Clip for as long as anything is moving.
-  const focusAnimating = focusPhase !== "idle";
   const focusAnimClass =
     focusPhase === "out" ? (focusDir < 0 ? "sb-out-prev" : "sb-out-next")
     : focusPhase === "in" ? (focusDir < 0 ? "sb-in-prev" : "sb-in-next")
@@ -3340,7 +3321,15 @@ function App() {
 
         {/* Import CSV */}
         {activeTab === "sec-import" && (
-        <section id="sec-import" className="sb-card" style={S.cardStyle}>
+        <section id="sec-import" className="sb-card"
+          style={{ ...S.cardStyle,
+                   /* width alongside the max-width, or the card shrink-wraps its
+                      content in the flex column it sits in and changes size as you
+                      arrow past someone who didn't work — that panel is narrower
+                      than the ledger. */
+                   width: "100%",
+                   maxWidth: focusNarrow ? FOCUS_CARD_WIDTH : undefined,
+                   margin: "0 auto", transition: "max-width 0.3s cubic-bezier(.4,0,.2,1)" }}>
           {!focusMode && <SectionHeader id="sec-import" title="Import & check this week" icon={FileSpreadsheet} T={T} />}
           <CollapseBody open>
           {/* One-at-a-time is for reading one person's figures into Payroller, so
@@ -3513,14 +3502,10 @@ function App() {
 
               {focusMode && focusCount > 0 && (() => {
                 const fe = perEmployee[safeFocusIndex];
-                // No border, no fill — just the chevron. The row is a fixed width with
-                // the name flexing in the middle, so the arrows stay at the same two
-                // points on screen no matter how long the name is.
-                const arrow = {
-                  all: "unset", cursor: "pointer", width: 40, height: 40, borderRadius: "50%",
-                  color: T.textFaint, display: "flex", alignItems: "center", justifyContent: "center",
-                  flexShrink: 0, boxSizing: "border-box",
-                };
+                /* The arrows carry no inline style at all. They used to be reset with
+                   `all: unset` plus an inline colour, and an inline declaration beats
+                   any stylesheet rule — so the :hover rule next to them had never once
+                   taken effect. Everything about them lives in the CSS block below. */
                 return (
                   <div>
                     <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
@@ -3534,9 +3519,12 @@ function App() {
                       )}
                       <button className="sb-focuschip" style={focusChip} onClick={() => setFocusMode(false)}>Show all</button>
                     </div>
-                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, maxWidth: 480, margin: "-4px auto 0" }}>
-                      <button className="sb-focusnav" style={arrow} onClick={() => stepFocus(-1)} aria-label="Previous person">
-                        <ChevronDown size={20} style={{ transform: "rotate(90deg)" }} />
+                    {/* The name used to sit tight under the chips, which read as a
+                        label on it rather than as controls of their own — worse once
+                        the card narrowed and they were nearly touching. */}
+                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, maxWidth: 480, margin: "18px auto 0" }}>
+                      <button className="sb-focusnav sb-focusnav-prev" onClick={() => stepFocus(-1)} aria-label="Previous person">
+                        <span className="sb-navglyph"><ChevronDown size={20} style={{ transform: "rotate(90deg)" }} /></span>
                       </button>
                       {/* clips the incoming name so it travels in from the edge
                           rather than appearing part-way across */}
@@ -3554,36 +3542,37 @@ function App() {
                           </div>
                         </div>
                       </div>
-                      <button className="sb-focusnav" style={arrow} onClick={() => stepFocus(1)} aria-label="Next person">
-                        <ChevronDown size={20} style={{ transform: "rotate(-90deg)" }} />
+                      <button className="sb-focusnav sb-focusnav-next" onClick={() => stepFocus(1)} aria-label="Next person">
+                        <span className="sb-navglyph"><ChevronDown size={20} style={{ transform: "rotate(-90deg)" }} /></span>
                       </button>
                     </div>
                   </div>
                 );
               })()}
 
-              {/* Direct-child selectors only. The expanded shift detail is a table
-                  nested inside this one, and a descendant selector hides its
-                  Out / Raw hrs / Notes columns too. */}
               {focusMode && (
                 <style>{[
-                  // shrink to whatever columns are left and sit in the middle
-                  ".sb-focusmode > table{width:auto !important;margin:0 auto}",
-                  ".sb-focusmode > table > thead > tr > th{text-align:center !important;padding:10px 20px !important;text-transform:uppercase;letter-spacing:.05em}",
-                  ".sb-focusmode > table > tbody > tr.sb-datarow > td{text-align:center !important;padding:18px 20px !important}",
-                  /* A didn't-work row has only two columns in it, so the default
-                     spacing leaves them bunched in the middle of an otherwise empty
-                     table. Widened here rather than inline because the rule above is
-                     !important and an inline padding can't beat it. */
-                  ".sb-focusmode > table > tbody > tr.sb-noshiftrow > td{padding-left:36px !important;padding-right:36px !important}",
-                  // one row, so the hover highlight is just noise
-                  ".sb-focusmode > table > tbody > tr.sb-datarow:hover > td{background:transparent !important}",
-                  // the only rule worth keeping is the one under the headings,
-                  // separating the rate names from the hours
-                  ".sb-focusmode > table > tbody > tr.sb-datarow > td{border-bottom:none !important}",
-                  `.sb-focusnav,.sb-focuschip{transition:border-color .15s ease,color .15s ease}`,
-                  `.sb-focusnav:hover,.sb-focuschip:hover{border-color:${T.accent};color:${T.accent}}`,
-                  ".sb-focusnav:active,.sb-focuschip:active{transform:scale(0.96)}",
+                  `.sb-focuschip{transition:border-color .15s ease,color .15s ease}`,
+                  `.sb-focuschip:hover{border-color:${T.accent};color:${T.accent}}`,
+                  ".sb-focuschip:active{transform:scale(0.96)}",
+                  /* The arrows are the one control you use on every single card, and
+                     with no border or fill of their own they had nothing to light up.
+                     Three things move together on hover: a soft disc fades in behind
+                     the chevron, a hairline ring and a low glow draw it forward, and
+                     the glyph itself slides 2px the way it is about to take you. The
+                     glyph is nudged on its own wrapper because the chevron carries an
+                     inline `rotate`, which a class cannot override. */
+                  `.sb-focusnav{appearance:none;-webkit-appearance:none;background:transparent;border:none;` +
+                    `margin:0;padding:0;font:inherit;cursor:pointer;box-sizing:border-box;flex-shrink:0;` +
+                    `width:40px;height:40px;border-radius:50%;display:flex;align-items:center;justify-content:center;` +
+                    `color:${T.textFaint};` +
+                    `transition:color .22s cubic-bezier(.4,0,.2,1),background-color .22s cubic-bezier(.4,0,.2,1),box-shadow .22s cubic-bezier(.4,0,.2,1),transform .22s cubic-bezier(.4,0,.2,1)}`,
+                  `.sb-navglyph{display:flex;transition:transform .24s cubic-bezier(.34,1.25,.64,1)}`,
+                  `.sb-focusnav:hover{color:${T.accent};background-color:${T.accentSoft};box-shadow:0 0 0 1px ${T.accent}3D,0 6px 18px -6px ${T.accent}59}`,
+                  `.sb-focusnav-prev:hover .sb-navglyph{transform:translateX(-2px)}`,
+                  `.sb-focusnav-next:hover .sb-navglyph{transform:translateX(2px)}`,
+                  `.sb-focusnav:active{transform:scale(0.96)}`,
+                  `.sb-focusnav:focus-visible{color:${T.accent};background-color:${T.accentSoft};box-shadow:0 0 0 2px ${T.accent}}`,
                   // Leaving accelerates away; arriving decelerates in. `forwards` holds
                   // the outgoing content off-screen until the index swaps under it.
                   "@keyframes sbOutLeft{from{transform:translateX(0)}to{transform:translateX(-105%)}}",
@@ -3594,24 +3583,165 @@ function App() {
                   `.sb-out-prev{animation:sbOutRight ${FOCUS_OUT_MS}ms cubic-bezier(.4,0,1,1) forwards}`,
                   `.sb-in-next{animation:sbInRight ${FOCUS_IN_MS}ms cubic-bezier(0,0,.2,1)}`,
                   `.sb-in-prev{animation:sbInLeft ${FOCUS_IN_MS}ms cubic-bezier(0,0,.2,1)}`,
-                  `.sb-focusmode.sb-out-next > table{animation:sbOutLeft ${FOCUS_OUT_MS}ms cubic-bezier(.4,0,1,1) forwards}`,
-                  `.sb-focusmode.sb-out-prev > table{animation:sbOutRight ${FOCUS_OUT_MS}ms cubic-bezier(.4,0,1,1) forwards}`,
-                  `.sb-focusmode.sb-in-next > table{animation:sbInRight ${FOCUS_IN_MS}ms cubic-bezier(0,0,.2,1)}`,
-                  `.sb-focusmode.sb-in-prev > table{animation:sbInLeft ${FOCUS_IN_MS}ms cubic-bezier(0,0,.2,1)}`,
-                  // clipped only while it moves, so no scrollbar flashes in from the right
-                  ".sb-table.sb-animating{overflow:hidden !important}",
-                  "@media (prefers-reduced-motion:reduce){.sb-out-next,.sb-out-prev,.sb-in-next,.sb-in-prev,.sb-focusmode > table{animation:none}}",
-                ].concat(focusHiddenCols.map((n) =>
-                  `.sb-focusmode > table > thead > tr > th:nth-child(${n}),` +
-                  `.sb-focusmode > table > tbody > tr.sb-datarow > td:nth-child(${n}){display:none}`
-                )).join("\n")}</style>
+                  "@media (prefers-reduced-motion:reduce){.sb-out-next,.sb-out-prev,.sb-in-next,.sb-in-prev{animation:none}.sb-navglyph{transition:none}}",
+                ].join("\n")}</style>
               )}
 
-              <div key={focusMode ? `ft-${safeFocusIndex}` : "ft-list"}
-                className={focusMode
-                  ? `sb-table sb-focusmode ${focusAnimClass}${focusAnimating ? " sb-animating" : ""}`
-                  : "sb-table"}
-                style={{ overflowX: "auto", marginTop: 18, display: isCrossCheck ? "none" : undefined }}>
+              {/* One-at-a-time: a ledger, not a table. The host is a fixed height
+                  with the ledger centred in it, so a three-line week and a ten-line
+                  one leave the card exactly the same size — min-height rather than
+                  height, so a freak week grows it instead of being clipped. The
+                  overflow clips the slide, which is 105% of this element's own
+                  width, so the content leaves the card rather than the ledger. */}
+              {focusMode && !isCrossCheck && (
+                <div style={{ minHeight: FOCUS_LEDGER_MIN_HEIGHT, marginTop: 20, overflow: "hidden",
+                              display: "flex", alignItems: "center", justifyContent: "center" }}>
+                  <div key={`fl-${safeFocusIndex}`} className={focusAnimClass} style={{ width: "100%" }}>
+                    {(() => {
+                      const fe = perEmployee[safeFocusIndex];
+                      if (!fe) return null;
+                      if (!fe.hasShifts) return (
+                        /* Two zeros read as "nothing recorded", not as "didn't work",
+                           so the state is said in words. Amber at Liam's request — note
+                           it is the only use of warn in the app that isn't something
+                           needing action, so don't read a problem into it. */
+                        <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 14, color: T.textFaint }}>
+                          <CalendarDays size={30} style={{ opacity: 0.55 }} />
+                          <div style={{ display: "inline-flex", alignItems: "center", gap: 7,
+                                        background: T.warnSoft, color: T.warn, borderRadius: 999,
+                                        padding: "5px 15px", fontSize: 12.5, fontWeight: 700, letterSpacing: "0.01em" }}>
+                            <CalendarDays size={14} style={{ flexShrink: 0 }} />
+                            Didn't work this week
+                          </div>
+                        </div>
+                      );
+                      const lvl = levels[fe.level] || levels.l21;
+                      const ov = breakOverride[fe.id] || {};
+                      const c1 = ov.count1 !== undefined && ov.count1 !== "" ? parseInt(ov.count1, 10) || 0 : fe.breakInfo.count1;
+                      const c2 = ov.count2 !== undefined && ov.count2 !== "" ? parseInt(ov.count2, 10) || 0 : fe.breakInfo.count2;
+                      const soRaw = sleepoverOverride[fe.id];
+                      const sc = soRaw !== undefined && soRaw !== "" ? parseInt(soRaw, 10) || 0 : fe.sleepInfo.autoCount;
+                      const km = weeklyKmFor(fe.id);
+                      const threshold = kmSettings.threshold || 5000;
+                      const crosses = fe.kmInfo.startYTD < threshold && fe.kmInfo.endYTD >= threshold;
+                      const over = fe.kmInfo.startYTD >= threshold;
+                      const rows = [];
+                      LEDGER_BUCKETS.forEach(([bucketKey, label, field]) => {
+                        if (!fe.buckets[bucketKey]) return;
+                        const isOverridden = hourOverride?.[fe.id]?.[bucketKey] !== undefined && hourOverride[fe.id][bucketKey] !== "";
+                        rows.push(
+                          <LedgerRow key={bucketKey} label={label} first={!rows.length} T={T}
+                            sub={bucketKey === "otTier2" && fe.otSource && fe.otSource.saturday > 0 && fe.buckets.otTier2 > fe.otSource.saturday + 0.001
+                              ? `${truncate2(fe.buckets.otTier2 - fe.otSource.saturday)} weekly + ${truncate2(fe.otSource.saturday)} Saturday`
+                              : null}
+                            rate={<ClickCopyEdit value={lvl[field]} displayText={money(lvl[field])} copyText={lvl[field]}
+                              onCommit={(v) => updateLevelRate(fe.level, field, parseFloat(v) || 0)}
+                              inputType="number" inputStep="0.01" width={LEDGER_RATE_WIDTH}
+                              displayStyle={{ ...S.ledgerRate, color: T.accent }} T={T} />}>
+                            <ClickCopyEdit value={fe.buckets[bucketKey]} displayText={fmtHrs(fe.buckets[bucketKey])} copyText={fe.buckets[bucketKey]}
+                              onCommit={(v) => setHourOverride((prev) => ({ ...prev, [fe.id]: { ...prev[fe.id], [bucketKey]: v } }))}
+                              inputType="number" inputStep="0.01" width={LEDGER_FIGURE_WIDTH}
+                              displayStyle={{ ...S.ledgerFigure, color: isOverridden ? T.accent : T.text }} T={T} />
+                          </LedgerRow>
+                        );
+                      });
+                      if (fe.totalHours) rows.push(
+                        <LedgerRow key="total" label="Total hours" tint first={!rows.length} T={T}>
+                          <span style={{ ...S.ledgerFigure, fontSize: 22 }}>{fe.totalHours.toFixed(2)}</span>
+                        </LedgerRow>
+                      );
+                      /* Breaks and sleepovers get their own named lines here rather than
+                         three more mostly-empty columns, and the rate sits in the same
+                         column the hourly rates do, so everything re-keyed into Payroller
+                         is copied from one place. */
+                      [[c1, "break1", "Breaks"], [c2, "break2", "Breaks"]].forEach(([count, field, label], i) => {
+                        if (!count) return;
+                        rows.push(
+                          <LedgerRow key={field} label={label} sub={`${money(allowances[field])} each`} first={!rows.length} T={T}>
+                            <ClickCopyEdit value={count} displayText={String(count)} copyText={count} onCommit={() => {}}
+                              width={LEDGER_FIGURE_WIDTH} displayStyle={{ ...S.ledgerFigure, color: T.warn }} T={T}
+                              renderEditor={({ commit }) => (
+                                <StepperInput autoFocus onBlur={commit} value={String(count)}
+                                  onChange={(v) => setBreakOverride((prev) => ({
+                                    ...prev,
+                                    [fe.id]: i === 0
+                                      ? { count1: parseInt(v, 10) || 0, count2: prev[fe.id]?.count2 ?? fe.breakInfo.count2 }
+                                      : { count1: prev[fe.id]?.count1 ?? fe.breakInfo.count1, count2: parseInt(v, 10) || 0 },
+                                  }))}
+                                  T={T} width={LEDGER_FIGURE_WIDTH} />
+                              )} />
+                          </LedgerRow>
+                        );
+                      });
+                      if (sc) rows.push(
+                        <LedgerRow key="sleep" label="Sleepovers" first={!rows.length} T={T}
+                          rate={<ClickCopyEdit value={allowances.sleepover} displayText={money(allowances.sleepover)} copyText={allowances.sleepover}
+                            onCommit={(v) => updateAllowance("sleepover", v)} inputType="number" inputStep="0.01"
+                            width={LEDGER_RATE_WIDTH} displayStyle={{ ...S.ledgerRate, color: T.accent }} T={T} />}
+                          footer={fe.sleepInfo.quotes.length > 0 ? (
+                            <div style={{ ...S.quoteStyle, maxWidth: "none", marginTop: 6 }}>
+                              {expandedSleepNotes[fe.id] ? (
+                                <>
+                                  {fe.sleepInfo.quotes.map((q, i) => <div key={i} style={{ marginBottom: 3 }}>❝{q}❞</div>)}
+                                  <button className="sb-btn-hover" onClick={() => setExpandedSleepNotes((prev) => ({ ...prev, [fe.id]: false }))} style={{ ...S.btnGhost, fontSize: 10.5 }}>Show less</button>
+                                </>
+                              ) : (
+                                <>
+                                  <div>❝{shortText(fe.sleepInfo.quotes[0], 90)}❞</div>
+                                  {(fe.sleepInfo.quotes.length > 1 || fe.sleepInfo.quotes[0].length > 90) && (
+                                    <button className="sb-btn-hover" onClick={() => setExpandedSleepNotes((prev) => ({ ...prev, [fe.id]: true }))} style={{ ...S.btnGhost, fontSize: 10.5 }}>
+                                      {fe.sleepInfo.quotes.length > 1 ? `+${fe.sleepInfo.quotes.length - 1} more — show all` : "Show full note"}
+                                    </button>
+                                  )}
+                                </>
+                              )}
+                            </div>
+                          ) : null}>
+                          <ClickCopyEdit value={sc} displayText={String(sc)} copyText={sc} onCommit={() => {}}
+                            width={LEDGER_FIGURE_WIDTH} displayStyle={{ ...S.ledgerFigure, color: T.warn }} T={T}
+                            renderEditor={({ commit }) => (
+                              <StepperInput autoFocus onBlur={commit} value={soRaw ?? ""} placeholder={String(fe.sleepInfo.autoCount)}
+                                onChange={(v) => setSleepoverOverride((prev) => ({ ...prev, [fe.id]: v }))}
+                                T={T} width={LEDGER_FIGURE_WIDTH} />
+                            )} />
+                        </LedgerRow>
+                      );
+                      rows.push(
+                        <LedgerRow key="km" label="Km this week" first={!rows.length} T={T}
+                          sub={crosses
+                            ? <span style={{ color: T.warn, fontWeight: 700 }}>⚠ crosses 5,000km — update Payroller rate</span>
+                            : <span style={{ display: "inline-block", background: T.warnSoft, color: T.warn, borderRadius: 4, padding: "1px 5px", fontWeight: 700 }}>{over ? "99¢/km" : "8¢+91¢/km"}</span>}>
+                          <ClickCopyEdit value={km} displayText={String(km)} copyText={km}
+                            onCommit={(v) => setWeeklyKmOverride((prev) => ({ ...prev, [fe.id]: v }))}
+                            inputType="number" inputStep="1" width={LEDGER_FIGURE_WIDTH}
+                            displayStyle={S.ledgerFigure} T={T} />
+                        </LedgerRow>
+                      );
+                      return (
+                        <div style={{ maxWidth: LEDGER_WIDTH, margin: "0 auto", border: `1px solid ${T.divider}`, borderRadius: 14 }}>
+                          {rows}
+                        </div>
+                      );
+                    })()}
+                  </div>
+                </div>
+              )}
+
+              {/* The detail opens under the ledger, where it did under the table. */}
+              {focusMode && !isCrossCheck && (() => {
+                const fe = perEmployee[safeFocusIndex];
+                if (!fe || !fe.hasShifts) return null;
+                return (
+                  <div id="focus-shift-detail">
+                    <CollapseBody open={!!expandedShiftDetail[fe.id]}>
+                      <ShiftDetail e={fe} holidaySet={holidaySet} levels={levels} weekKmAuto={weeklyKmAutoFor(fe.id)} T={T} S={S} />
+                    </CollapseBody>
+                  </div>
+                );
+              })()}
+
+              {!focusMode && (
+              <div className="sb-table" style={{ overflowX: "auto", marginTop: 18 }}>
                 <table style={S.tableStyle}>
                   <thead>
                     <tr>
@@ -3630,43 +3760,9 @@ function App() {
                     </tr>
                   </thead>
                   <tbody>
-                    {visibleEmployees.map((e) => {
+                    {perEmployee.map((e) => {
                       const lvl = levels[e.level] || levels.l21;
                       if (!e.hasShifts) {
-                        /* One-at-a-time keeps the real table — header, rule and all — so
-                           the card doesn't change shape as you arrow past someone who
-                           didn't work. That means a full set of cells rather than one
-                           colSpan, because the column-hiding CSS matches on nth-child and
-                           a merged cell would put every later column out of step.
-
-                           The list view keeps the merged cell: there the row sits among
-                           other people's figures, where a line of zeros would read as
-                           data rather than as an absence. */
-                        if (focusMode) {
-                          return (
-                            <tr key={e.id} className="sb-datarow sb-noshiftrow">
-                              <td style={{ ...S.tdStyle, fontWeight: 600 }}>{e.name}</td>
-                              {[2, 3, 4, 5, 6, 7, 8, 9].map((n) => <td key={n} style={S.tdStyle} />)}
-                              {/* Both cells carry the spacer, not just the first. A worked
-                                  row's cells are two lines — the figure and its rate
-                                  beneath — so one is needed to stop the card changing
-                                  height as you arrow past (15px, measured; re-measure if
-                                  that line's type changes). Putting it in only one cell
-                                  made that cell taller than its neighbour, and
-                                  middle-aligned cells then sat the two figures on
-                                  different lines. */}
-                              <td style={{ ...S.tdStyle, color: T.textFaint }}>
-                                <span style={{ display: "inline-flex", alignItems: "center", fontSize: 14 }}>0.00</span>
-                                <div style={{ height: NO_SHIFT_RATE_LINE_SPACER, visibility: "hidden" }} />
-                              </td>
-                              <td style={{ ...S.tdStyle, color: T.textFaint }}>
-                                <span style={{ display: "inline-flex", alignItems: "center", fontSize: 14 }}>0 km</span>
-                                <div style={{ height: NO_SHIFT_RATE_LINE_SPACER, visibility: "hidden" }} />
-                              </td>
-                              {[12, 13, 14].map((n) => <td key={n} style={S.tdStyle} />)}
-                            </tr>
-                          );
-                        }
                         return (
                           <tr key={e.id} style={{ opacity: 0.45 }}>
                             <td style={{ ...S.tdStyle, fontWeight: 600 }}>
@@ -3829,143 +3925,7 @@ function App() {
                       <tr className="sb-detailrow">
                         <td colSpan={14} style={{ padding: 0 }}>
                           <CollapseBody open={detailOpen}>
-                            {/* No box at all. Tinting it and recessing it were both still
-                                a container inside a container, which is what looked wrong
-                                to begin with. The detail is part of the card it opens in,
-                                so it sits straight on it: the table's own rules and the
-                                day-total tint carry the structure. */}
-                            <div style={{ padding: "2px 2px 12px", margin: "0 4px" }}>
-                              <div className="sb-table" style={{ overflowX: "auto" }}>
-                                <table className="sb-detailtable" style={{ ...S.tableStyle, tableLayout: "fixed" }}>
-                                  <colgroup>
-                                    <col style={{ width: 118 }} /><col style={{ width: 76 }} /><col style={{ width: 76 }} />
-                                    <col style={{ width: 66 }} /><col style={{ width: 190 }} /><col />
-                                  </colgroup>
-                                  <thead>
-                                    <tr>
-                                      <th style={S.thStyle}>Date</th><th style={S.thStyle}>In</th><th style={S.thStyle}>Out</th>
-                                      <th style={{ ...S.thStyle, textAlign: "right" }}>Raw hrs</th><th style={S.thStyle}>Rate split (pre-OT)</th><th style={S.thStyle}>Notes</th>
-                                    </tr>
-                                  </thead>
-                                  <tbody>
-                                    {(() => {
-                                      const sorted = e.shifts.slice().sort((a, b) => (a.dateISO || "").localeCompare(b.dateISO || ""));
-                                      const groups = [];
-                                      let curDate = null, curGroup = null;
-                                      for (const s of sorted) {
-                                        if (s.dateISO !== curDate) { curGroup = { dateISO: s.dateISO, shifts: [] }; groups.push(curGroup); curDate = s.dateISO; }
-                                        curGroup.shifts.push(s);
-                                      }
-                                      return groups.map((g, gi) => {
-                                        const partsByShift = g.shifts.map((s) => splitSegmentByWindow(s, holidaySet, levels[e.level] || levels.l21, e.isOvernight(s)));
-                                        /* Paid hours, not recorded hours. The two are the same for every
-                                           ordinary shift — the windows cover the whole segment — but an
-                                           overnight drops its unpaid midnight-to-8am block, and it is the
-                                           paid figure the overtime rule below is actually applied to. */
-                                        const dayTotal = partsByShift.reduce((a, parts) => a + parts.reduce((b, p) => b + p.hours, 0), 0);
-                                        const first = g.shifts[0];
-                                        const isPH = first.dateISO && holidaySet.has(first.dateISO);
-                                        const isPenaltyDay = first.day === "Saturday" || first.day === "Sunday" || isPH;
-                                        return (
-                                          <React.Fragment key={g.dateISO || gi}>
-                                            {g.shifts.map((s, i) => {
-                                              const parts = partsByShift[i];
-                                              const overnight = e.isOvernight(s);
-                                              const nights = midnightsCrossed(s);
-                                              const spanDays = s.endDateISO ? (daysBetweenISO(s.dateISO, s.endDateISO) || 0) : 0;
-                                              const dotColor = isPH ? T.warn : isPenaltyDay ? T.accent : "transparent";
-                                              return (
-                                                <tr key={i}>
-                                                  <td style={S.tdStyle}>
-                                                    {i === 0 && (
-                                                      <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-                                                        {isPenaltyDay && <span style={{ width: 6, height: 6, borderRadius: "50%", background: dotColor, flexShrink: 0 }} />}
-                                                        <span style={{ fontWeight: 600 }}>{formatDateSmart(s.dateISO, s.day)}</span>
-                                                        {isPenaltyDay && <span style={{ fontSize: 10, color: T.textFaint }}>{isPH ? "PH" : s.day}</span>}
-                                                      </span>
-                                                    )}
-                                                  </td>
-                                                  <td style={S.tdStyle}>{s.firstInMin != null ? minutesToTimeStr(s.firstInMin) : "—"}</td>
-                                                  <td style={S.tdStyle}>
-                                                    {s.lastOutMin != null ? minutesToTimeStr(s.lastOutMin) : "—"}
-                                                    {/* A clock-out is only a time of day, so a shift that ran for
-                                                        days looks identical to one that ended the same morning.
-                                                        That is exactly how a missed clock-out hides. */}
-                                                    {spanDays > 0 && (
-                                                      <span style={{ color: T.textFaint, fontSize: 10, marginLeft: 4 }}>+{spanDays}d</span>
-                                                    )}
-                                                  </td>
-                                                  <td style={{ ...S.tdStyle, textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{s.hours.toFixed(2)}</td>
-                                                  <td style={{ ...S.tdStyle, fontSize: 12 }}>
-                                                    {parts.map((p, pi) => (
-                                                      <span key={pi}>
-                                                        {pi > 0 && <span style={{ color: T.textFaint, margin: "0 4px" }}>+</span>}
-                                                        <strong style={{ color: T.text }}>{p.hours.toFixed(2)}h</strong>{" "}
-                                                        <span style={{ color: T.textDim }}>{DAY_TYPE_SHORT[p.dayType] || p.dayType}</span>
-                                                      </span>
-                                                    ))}
-                                                    {/* Without this the row reads as an arithmetic error: the raw
-                                                        hours beside it won't add up to the split, and nothing else
-                                                        on screen says why. */}
-                                                    {overnight && (
-                                                      <div style={{ color: T.textFaint, fontSize: 11, marginTop: 3 }}>
-                                                        {nights > 1 ? `${nights} overnight stays` : "overnight stay"} — 12am–8am not paid hourly
-                                                        {nights > 1 ? " on each night" : ""}
-                                                      </div>
-                                                    )}
-                                                  </td>
-                                                  <td style={{ ...S.tdStyle, fontSize: 11.5 }}>
-                                                    {(s.notes || []).length ? s.notes.map((n, ni) => <div key={ni} style={{ marginBottom: ni < s.notes.length - 1 ? 3 : 0 }}><HighlightedNote note={n} T={T} /></div>) : "—"}
-                                                  </td>
-                                                </tr>
-                                              );
-                                            })}
-                                            <tr className="sb-daytotal">
-                                              <td colSpan={6} style={{ padding: "5px 9px 9px", fontSize: 11.5, color: T.textDim, borderTop: `1px solid ${T.divider}` }}>
-                                                {(() => {
-                                                  /* Read the thresholds off the split, not off the group's starting
-                                                     day. A segment that runs for days carries several day types at
-                                                     once, and keying on the first one claimed Saturday and Sunday
-                                                     hours were weekday overtime. These are the same two checks
-                                                     computeWeekBuckets applies, against the same hours. */
-                                                  const byType = {};
-                                                  for (const ps of partsByShift) for (const p of ps) byType[p.dayType] = (byType[p.dayType] || 0) + p.hours;
-                                                  const eligible = (byType.weekday || 0) + (byType.afternoon || 0) + (byType.night || 0);
-                                                  const satHours = byType.saturday || 0;
-                                                  const otPhrases = [];
-                                                  if (eligible > 10) otPhrases.push(`${(eligible - 10).toFixed(2)}h over 10hrs → overtime`);
-                                                  if (satHours > 12) otPhrases.push(`${(satHours - 12).toFixed(2)}h over 12hrs → over-2hrs OT rate`);
-                                                  let plainNote = null;
-                                                  if (!otPhrases.length) {
-                                                    if (satHours > 0) plainNote = "no OT until past 12 hours on a Saturday";
-                                                    else if (eligible === 0 && ((byType.sunday || 0) + (byType.publicHoliday || 0)) > 0)
-                                                      plainNote = `${byType.publicHoliday ? "public holiday" : "Sunday"} — no daily overtime rule, paid in full`;
-                                                  }
-                                                  return (
-                                                    <>
-                                                      <strong style={{ color: T.text, fontWeight: 700 }}>Day total {dayTotal.toFixed(2)}h</strong>
-                                                      {otPhrases.map((p) => (
-                                                        <span key={p} style={{ background: T.warnSoft, color: T.warn, borderRadius: 3, padding: "1px 5px", marginLeft: 7, fontWeight: 700 }}>{p}</span>
-                                                      ))}
-                                                      {plainNote && <span style={{ marginLeft: 7 }}>— {plainNote}</span>}
-                                                    </>
-                                                  );
-                                                })()}
-                                              </td>
-                                            </tr>
-                                          </React.Fragment>
-                                        );
-                                      });
-                                    })()}
-                                  </tbody>
-                                </table>
-                              </div>
-                              <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 6, flexWrap: "wrap", marginTop: 12 }}>
-                                {weekKmAuto > 0 && <span style={S.chipStyle}>{weekKmAuto}km</span>}
-                                {e.breakInfo.count > 0 && <span style={S.chipStyle}>{e.breakInfo.count} break{e.breakInfo.count === 1 ? "" : "s"}</span>}
-                                {e.sleepInfo.autoCount > 0 && <span style={S.chipStyle}>{e.sleepInfo.autoCount} sleepover{e.sleepInfo.autoCount === 1 ? "" : "s"}</span>}
-                              </div>
-                            </div>
+                            <ShiftDetail e={e} holidaySet={holidaySet} levels={levels} weekKmAuto={weekKmAuto} T={T} S={S} />
                           </CollapseBody>
                         </td>
                       </tr>
@@ -3975,6 +3935,7 @@ function App() {
                   </tbody>
                 </table>
               </div>
+              )}
 
               {focusMode && (() => {
                 const fe = perEmployee[safeFocusIndex];
@@ -3992,27 +3953,8 @@ function App() {
                         {open ? "Hide shift detail" : "Show shift detail"}
                       </button>
                     )}
-                    {/* Said in words, because two zeros read as "nothing recorded" rather
-                        than "didn't work". It goes in the chip row because that row is
-                        already held open at the chip's height for someone who did work,
-                        so saying it here costs no extra space and the card stays put. */}
-                    {/* A tinted badge rather than a line of text: it has to carry the
-                        whole state on its own, since two zeros read as "nothing
-                        recorded". Amber at Liam's request after accent blended into the
-                        app's furniture — note it is the only use of warn that isn't
-                        something needing action, so don't read a problem into it.
-                        Deliberately flatter than the chips either side of it, which are
-                        buttons and shouldn't be confused with a label. Sized to sit
-                        inside the row's reserved height, so the card doesn't move. */}
-                    {fe && !fe.hasShifts && (
-                      <div style={{ display: "inline-flex", alignItems: "center", gap: 7,
-                                    background: T.warnSoft, color: T.warn,
-                                    borderRadius: 999, padding: "5px 15px",
-                                    fontSize: 12.5, fontWeight: 700, letterSpacing: "0.01em" }}>
-                        <CalendarDays size={14} style={{ flexShrink: 0 }} />
-                        Didn't work this week
-                      </div>
-                    )}
+                    {/* The didn't-work badge sits in the middle of the ledger host now,
+                        where the figures would be, rather than down here. */}
                   </div>
                 );
               })()}
@@ -4862,6 +4804,154 @@ function HighlightedNote({ note, T }) {
   return <>{nodes}</>;
 }
 
+/* The expanded per-shift breakdown. Lifted out of the table row it used to live
+   in so one-at-a-time can render it too: there the figures are a ledger, not a
+   table, and a <tr> cannot live outside one. Identical output in both places —
+   the only edit was turning the surrounding JSX into a component. */
+function ShiftDetail({ e, holidaySet, levels, weekKmAuto, T, S }) {
+  return (
+    <>
+                            {/* No box at all. Tinting it and recessing it were both still
+                                a container inside a container, which is what looked wrong
+                                to begin with. The detail is part of the card it opens in,
+                                so it sits straight on it: the table's own rules and the
+                                day-total tint carry the structure. */}
+                            <div style={{ padding: "2px 2px 12px", margin: "0 4px" }}>
+                              <div className="sb-table" style={{ overflowX: "auto" }}>
+                                <table className="sb-detailtable" style={{ ...S.tableStyle, tableLayout: "fixed" }}>
+                                  <colgroup>
+                                    <col style={{ width: 118 }} /><col style={{ width: 76 }} /><col style={{ width: 76 }} />
+                                    <col style={{ width: 66 }} /><col style={{ width: 190 }} /><col />
+                                  </colgroup>
+                                  <thead>
+                                    <tr>
+                                      <th style={S.thStyle}>Date</th><th style={S.thStyle}>In</th><th style={S.thStyle}>Out</th>
+                                      <th style={{ ...S.thStyle, textAlign: "right" }}>Raw hrs</th><th style={S.thStyle}>Rate split (pre-OT)</th><th style={S.thStyle}>Notes</th>
+                                    </tr>
+                                  </thead>
+                                  <tbody>
+                                    {(() => {
+                                      const sorted = e.shifts.slice().sort((a, b) => (a.dateISO || "").localeCompare(b.dateISO || ""));
+                                      const groups = [];
+                                      let curDate = null, curGroup = null;
+                                      for (const s of sorted) {
+                                        if (s.dateISO !== curDate) { curGroup = { dateISO: s.dateISO, shifts: [] }; groups.push(curGroup); curDate = s.dateISO; }
+                                        curGroup.shifts.push(s);
+                                      }
+                                      return groups.map((g, gi) => {
+                                        const partsByShift = g.shifts.map((s) => splitSegmentByWindow(s, holidaySet, levels[e.level] || levels.l21, e.isOvernight(s)));
+                                        /* Paid hours, not recorded hours. The two are the same for every
+                                           ordinary shift — the windows cover the whole segment — but an
+                                           overnight drops its unpaid midnight-to-8am block, and it is the
+                                           paid figure the overtime rule below is actually applied to. */
+                                        const dayTotal = partsByShift.reduce((a, parts) => a + parts.reduce((b, p) => b + p.hours, 0), 0);
+                                        const first = g.shifts[0];
+                                        const isPH = first.dateISO && holidaySet.has(first.dateISO);
+                                        const isPenaltyDay = first.day === "Saturday" || first.day === "Sunday" || isPH;
+                                        return (
+                                          <React.Fragment key={g.dateISO || gi}>
+                                            {g.shifts.map((s, i) => {
+                                              const parts = partsByShift[i];
+                                              const overnight = e.isOvernight(s);
+                                              const nights = midnightsCrossed(s);
+                                              const spanDays = s.endDateISO ? (daysBetweenISO(s.dateISO, s.endDateISO) || 0) : 0;
+                                              const dotColor = isPH ? T.warn : isPenaltyDay ? T.accent : "transparent";
+                                              return (
+                                                <tr key={i}>
+                                                  <td style={S.tdStyle}>
+                                                    {i === 0 && (
+                                                      <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                                                        {isPenaltyDay && <span style={{ width: 6, height: 6, borderRadius: "50%", background: dotColor, flexShrink: 0 }} />}
+                                                        <span style={{ fontWeight: 600 }}>{formatDateSmart(s.dateISO, s.day)}</span>
+                                                        {isPenaltyDay && <span style={{ fontSize: 10, color: T.textFaint }}>{isPH ? "PH" : s.day}</span>}
+                                                      </span>
+                                                    )}
+                                                  </td>
+                                                  <td style={S.tdStyle}>{s.firstInMin != null ? minutesToTimeStr(s.firstInMin) : "—"}</td>
+                                                  <td style={S.tdStyle}>
+                                                    {s.lastOutMin != null ? minutesToTimeStr(s.lastOutMin) : "—"}
+                                                    {/* A clock-out is only a time of day, so a shift that ran for
+                                                        days looks identical to one that ended the same morning.
+                                                        That is exactly how a missed clock-out hides. */}
+                                                    {spanDays > 0 && (
+                                                      <span style={{ color: T.textFaint, fontSize: 10, marginLeft: 4 }}>+{spanDays}d</span>
+                                                    )}
+                                                  </td>
+                                                  <td style={{ ...S.tdStyle, textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{s.hours.toFixed(2)}</td>
+                                                  <td style={{ ...S.tdStyle, fontSize: 12 }}>
+                                                    {parts.map((p, pi) => (
+                                                      <span key={pi}>
+                                                        {pi > 0 && <span style={{ color: T.textFaint, margin: "0 4px" }}>+</span>}
+                                                        <strong style={{ color: T.text }}>{p.hours.toFixed(2)}h</strong>{" "}
+                                                        <span style={{ color: T.textDim }}>{DAY_TYPE_SHORT[p.dayType] || p.dayType}</span>
+                                                      </span>
+                                                    ))}
+                                                    {/* Without this the row reads as an arithmetic error: the raw
+                                                        hours beside it won't add up to the split, and nothing else
+                                                        on screen says why. */}
+                                                    {overnight && (
+                                                      <div style={{ color: T.textFaint, fontSize: 11, marginTop: 3 }}>
+                                                        {nights > 1 ? `${nights} overnight stays` : "overnight stay"} — 12am–8am not paid hourly
+                                                        {nights > 1 ? " on each night" : ""}
+                                                      </div>
+                                                    )}
+                                                  </td>
+                                                  <td style={{ ...S.tdStyle, fontSize: 11.5 }}>
+                                                    {(s.notes || []).length ? s.notes.map((n, ni) => <div key={ni} style={{ marginBottom: ni < s.notes.length - 1 ? 3 : 0 }}><HighlightedNote note={n} T={T} /></div>) : "—"}
+                                                  </td>
+                                                </tr>
+                                              );
+                                            })}
+                                            <tr className="sb-daytotal">
+                                              <td colSpan={6} style={{ padding: "5px 9px 9px", fontSize: 11.5, color: T.textDim, borderTop: `1px solid ${T.divider}` }}>
+                                                {(() => {
+                                                  /* Read the thresholds off the split, not off the group's starting
+                                                     day. A segment that runs for days carries several day types at
+                                                     once, and keying on the first one claimed Saturday and Sunday
+                                                     hours were weekday overtime. These are the same two checks
+                                                     computeWeekBuckets applies, against the same hours. */
+                                                  const byType = {};
+                                                  for (const ps of partsByShift) for (const p of ps) byType[p.dayType] = (byType[p.dayType] || 0) + p.hours;
+                                                  const eligible = (byType.weekday || 0) + (byType.afternoon || 0) + (byType.night || 0);
+                                                  const satHours = byType.saturday || 0;
+                                                  const otPhrases = [];
+                                                  if (eligible > 10) otPhrases.push(`${(eligible - 10).toFixed(2)}h over 10hrs → overtime`);
+                                                  if (satHours > 12) otPhrases.push(`${(satHours - 12).toFixed(2)}h over 12hrs → over-2hrs OT rate`);
+                                                  let plainNote = null;
+                                                  if (!otPhrases.length) {
+                                                    if (satHours > 0) plainNote = "no OT until past 12 hours on a Saturday";
+                                                    else if (eligible === 0 && ((byType.sunday || 0) + (byType.publicHoliday || 0)) > 0)
+                                                      plainNote = `${byType.publicHoliday ? "public holiday" : "Sunday"} — no daily overtime rule, paid in full`;
+                                                  }
+                                                  return (
+                                                    <>
+                                                      <strong style={{ color: T.text, fontWeight: 700 }}>Day total {dayTotal.toFixed(2)}h</strong>
+                                                      {otPhrases.map((p) => (
+                                                        <span key={p} style={{ background: T.warnSoft, color: T.warn, borderRadius: 3, padding: "1px 5px", marginLeft: 7, fontWeight: 700 }}>{p}</span>
+                                                      ))}
+                                                      {plainNote && <span style={{ marginLeft: 7 }}>— {plainNote}</span>}
+                                                    </>
+                                                  );
+                                                })()}
+                                              </td>
+                                            </tr>
+                                          </React.Fragment>
+                                        );
+                                      });
+                                    })()}
+                                  </tbody>
+                                </table>
+                              </div>
+                              <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 6, flexWrap: "wrap", marginTop: 12 }}>
+                                {weekKmAuto > 0 && <span style={S.chipStyle}>{weekKmAuto}km</span>}
+                                {e.breakInfo.count > 0 && <span style={S.chipStyle}>{e.breakInfo.count} break{e.breakInfo.count === 1 ? "" : "s"}</span>}
+                                {e.sleepInfo.autoCount > 0 && <span style={S.chipStyle}>{e.sleepInfo.autoCount} sleepover{e.sleepInfo.autoCount === 1 ? "" : "s"}</span>}
+                              </div>
+                            </div>
+    </>
+  );
+}
+
 function HourCell({ hours, rate, levelKey, field, updateLevelRate, employeeId, bucketKey, hourOverride, setHourOverride, T, note }) {
   const isOverridden = !!(employeeId && bucketKey && hourOverride?.[employeeId]?.[bucketKey] !== undefined && hourOverride[employeeId][bucketKey] !== "");
   return (
@@ -4910,11 +5000,58 @@ const KM_QUESTION_WIDTH = 440;
    didn't. Measured, not guessed. */
 const FOCUS_CHIP_ROW_MIN_HEIGHT = 30;
 
-// How much a didn't-work row needs beneath its figures to stand as tall as a
-// worked one, whose cells each carry a rate line under the figure. Measured
-// against the rendered card, not derived — re-measure if either row's contents
-// change rather than nudging it.
-const NO_SHIFT_RATE_LINE_SPACER = 16;
+/* ---- the one-at-a-time ledger ----
+
+   One line per rate, read top to bottom, in the order a Payroller payslip
+   prints them — which is the thing it gets read against. It replaced a single
+   row of the fourteen-column table, with the empty columns hidden by CSS.
+
+   The row count varies (three lines for a quiet week, a dozen for one with
+   breaks and sleepovers), so the host that holds it is a fixed minimum height
+   with the ledger centred inside: the card is then the same size for everyone,
+   which is what the old table gave for free by only ever having one row.
+   Measured against the longest realistic ledger — eight rate lines, the total,
+   two break lines, sleepovers and km. A week past that grows the card rather
+   than being clipped, because it is a min-height, not a height. */
+const FOCUS_LEDGER_MIN_HEIGHT = 500;
+const LEDGER_WIDTH = 430;
+const FOCUS_CARD_WIDTH = 560;
+/* The figure and rate columns are fixed so every row's number lands in the same
+   place and the right edges line up down the card. They are also what each
+   ClickCopyEdit is given as its width, so swapping one into its editor can't
+   jolt the layout. */
+const LEDGER_FIGURE_WIDTH = 86;
+const LEDGER_RATE_WIDTH = 70;
+// bucket key -> [label, the rate field on the level that pays it]
+const LEDGER_BUCKETS = [
+  ["weekday", "Hourly", "hourly"],
+  ["afternoon", "Afternoon", "afternoon"],
+  ["night", "Night", "night"],
+  ["saturday", "Saturday", "saturday"],
+  ["sunday", "Sunday", "sunday"],
+  ["publicHoliday", "Public holiday", "publicHoliday"],
+  ["otTier1", "Overtime <2hrs", "otTier1"],
+  ["otTier2", "Overtime 2hrs+", "otTier2"],
+];
+
+/* `first` rather than :last-child for the rule, so the top row has no line above
+   it and the container's own radius isn't cut by one. */
+function LedgerRow({ label, sub, rate, children, footer, tint, first, T }) {
+  return (
+    <div style={{ borderTop: first ? "none" : `1px solid ${T.divider}`, background: tint ? T.accentSoft : "transparent" }}>
+      <div style={{ display: "flex", alignItems: "baseline", gap: 12, padding: "11px 16px" }}>
+        {/* .sb-card centres everything in a card, so the label says left explicitly. */}
+        <div style={{ flex: 1, minWidth: 0, textAlign: "left", fontSize: 12.5, fontWeight: tint ? 700 : 600, color: tint ? T.text : T.textDim }}>
+          {label}
+          {sub && <span style={{ display: "block", fontSize: 10, color: T.textFaint, fontWeight: 400, marginTop: 3 }}>{sub}</span>}
+        </div>
+        <div style={{ width: LEDGER_RATE_WIDTH, flexShrink: 0, display: "flex", justifyContent: "flex-end" }}>{rate}</div>
+        <div style={{ width: LEDGER_FIGURE_WIDTH, flexShrink: 0, display: "flex", justifyContent: "flex-end" }}>{children}</div>
+      </div>
+      {footer && <div style={{ padding: "0 16px 11px", textAlign: "left" }}>{footer}</div>}
+    </div>
+  );
+}
 
 function contextSnippet(note, pos, radius = 28) {
   const start = Math.max(0, pos - radius);
