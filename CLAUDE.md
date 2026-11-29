@@ -779,15 +779,17 @@ so one key covers Jibble's "Melanie J Butler" style and Payroller's hyphenated
     would clip the thing that grew. Verified both ways: a 120px probe added to
     the slot grows the host within a frame and removing it shrinks it back.
 
-    **The pre-import card has its own `FOCUS_EMPTY_MIN_HEIGHT`**, with the
-    upload button centred in it, because with nothing imported the card carries
-    none of the furniture the run's cards have above the ledger — no week line,
-    no chip row, no name — so its box has to stand in for all of it or the card
-    reads as a stub. It is matched against a typical card by eye; there is no
-    longer one height they all share. The "needs a *Time Entries* export
-    specifically" note that used to sit above the button is gone at Liam's
-    request; the button's own label still says Time Entries, and why that
-    export and not the other is in "Business context" above.
+    **The pre-import card is the button and nothing else** — card width, and
+    only as tall as the button needs (97px). It reserved a person-card's height
+    for a while, on the idea that the card shouldn't change size on import; the
+    card changes size for every person anyway now, and reserving half a screen
+    around one button read as a box waiting for something that never arrived.
+    Liam asked for it "much smaller… maybe we do away with the container
+    altogether" — the small card was the answer, since a button alone on the
+    page has nothing holding it. The "needs a *Time Entries* export
+    specifically" note that used to sit above it is gone at his request too;
+    the button's own label still says Time Entries, and why that export and not
+    the other is in "Business context" above.
   - **"Skip to commit" collapses rather than unmounting** on the cross-check
     card, so "Show all" slides across into the middle instead of jumping there.
     It is the `1fr`→`0fr` grid trick `CollapseBody` uses, turned on its side:
@@ -844,20 +846,22 @@ so one key covers Jibble's "Melanie J Butler" style and Payroller's hyphenated
   wrapped in `#focus-shift-detail`, which is what `revealShiftDetail` scrolls
   to.
 
-  **It has two layouts.** "Show all" keeps the six-column table. One-at-a-time
-  (`compact`) renders a stack of day blocks instead, for the same reason the
-  figures there became a ledger: the table needs 526px of fixed columns before
-  the notes get any width at all, so opening it threw the card from 560 to full
-  width — a six-column table's worth of furniture for what is usually three
-  shifts. Liam's words were that it "widens way more than it needs to" and
-  "looks a little busy and hard to distinguish between days".
+  **It is a stack of day blocks, in both places.** It used to be a six-column
+  table, which needs 526px of fixed columns before the notes get any width at
+  all — so opening it in one-at-a-time threw the card from 560 to full width, a
+  table's worth of furniture for what is usually three shifts. Liam's words
+  were that it "widens way more than it needs to" and "looks a little busy and
+  hard to distinguish between days". The blocks landed first in one-at-a-time
+  and he then asked for "Show all" to match, so the table is gone entirely.
 
   A day block is: a header strip carrying the date, tinted by day type; one
   line per shift with the times left and the recorded hours right; the rate
   split, the overnight note and the shift's notes under it in dimmer text; then
-  the day total. The block is `LEDGER_WIDTH`, so the detail and the ledger it
-  opens beneath are the same width and the card never changes size — which is
-  why `focusNarrow` no longer has a shift-detail exception.
+  the day total. The only difference between the two places is width —
+  `LEDGER_WIDTH` in the card, so the detail and the ledger it opens beneath
+  line up and the card never changes size (which is why `focusNarrow` has no
+  shift-detail exception), and `SHIFT_DETAIL_WIDE` in "Show all", where there
+  is no ledger to line up with.
 
   - **The tint is the day type**, so Saturday, Sunday and public holidays read
     at a glance rather than being a 6px dot in a column. Nothing else in the
@@ -867,9 +871,11 @@ so one key covers Jibble's "Melanie J Butler" style and Payroller's hyphenated
     only repeats the figure on the line above it. It stays when there is more
     than one shift, when an overnight means the paid total isn't the recorded
     one, or when there is something to say about overtime.
-  - **Both layouts read `shiftDetailDays()`** — the grouping, the window split
-    and the two overtime checks behind the day-total line. Keep it that way:
-    two renderings of the same day must not be able to disagree about it.
+  - **The day grouping, the window split and the two overtime checks behind the
+    day-total line live in `shiftDetailDays()`.** They were extracted while
+    there were still two layouts, so the two couldn't disagree about a day.
+    Worth keeping separate anyway — it is the one place the detail's arithmetic
+    can be read without the markup around it.
 - **`revealAfterExpand(elementId)`** — scrolls newly-revealed content into view
   340ms after the click, once CollapseBody's 0.3s animation has settled and the
   height is real. It never scrolls past the top of the element itself, so the
