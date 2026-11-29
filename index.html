@@ -1776,7 +1776,7 @@ function makeStyles(T) {
        `width: 100%` makes them sit flush right inside ClickCopyEdit's fixed,
        centring box. */
     ledgerFigure: { fontSize: 15, fontWeight: 650, color: T.text, width: "100%", textAlign: "right", fontVariantNumeric: "tabular-nums lining-nums", letterSpacing: "-0.01em" },
-    ledgerRate: { fontSize: 11.5, fontWeight: 600, width: "100%", textAlign: "right", fontVariantNumeric: "tabular-nums" },
+    ledgerRate: { fontSize: 11.5, fontWeight: 600, width: "100%", textAlign: "center", fontVariantNumeric: "tabular-nums" },
     monthCardStyle: { background: T.accentSoft, border: `1px solid ${T.divider}`, borderRadius: 12, padding: "10px 12px" },
     monthHeaderStyle: { fontSize: 11, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.06em", color: T.textDim, marginBottom: 6, borderBottom: `1px solid ${T.divider}`, paddingBottom: 4 },
     holidayRowStyle: { display: "flex", justifyContent: "space-between", alignItems: "center", padding: "2px 0" },
@@ -2741,6 +2741,8 @@ function App() {
   const focusNarrow = focusMode && shifts.length > 0 && !reviewOpen
     && !(perEmployee[safeFocusIndex] && expandedShiftDetail[perEmployee[safeFocusIndex].id]);
 
+  const nothingImported = shifts.length === 0;
+
   const focusChip = {
     all: "unset", cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 6,
     fontSize: 12, fontWeight: 600, color: T.textDim, background: T.accentSoft,
@@ -3345,16 +3347,19 @@ function App() {
               default now, and hiding these before then leaves no way to import. */}
           {(!focusMode || shifts.length === 0) && (
           <>
-          <p style={{ fontSize: 13, color: T.textDim, marginTop: 6 }}>
-            Needs a Jibble <strong>Time Entries</strong> export specifically — that's the one with shift notes, so km's,
-            "1 break @ $x" claims, and "sleepover" mentions all get picked up automatically.
-          </p>
-          <div className="sb-btnrow" style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center", marginTop: 12 }}>
-            <button className="sb-btn-hover" style={S.btnPrimary} onClick={() => fileInputRef.current?.click()}><Upload size={15} /> Upload Jibble Time Entries CSV</button>
-            <input ref={fileInputRef} type="file" accept=".csv,text/csv" onChange={onFileChange} style={{ display: "none" }} />
-            {fileName && <span style={{ fontSize: 13, color: T.textDim }}>{fileName}</span>}
+          {/* Nothing imported yet, so the card holds a person-card's height with the
+              one thing there is to do centred in it, rather than being a short box
+              that jumps taller the moment a week lands. */}
+          <div style={nothingImported
+            ? { minHeight: FOCUS_EMPTY_MIN_HEIGHT, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 14 }
+            : undefined}>
+            <div className="sb-btnrow" style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center", justifyContent: "center", marginTop: nothingImported ? 0 : 12 }}>
+              <button className="sb-btn-hover" style={S.btnPrimary} onClick={() => fileInputRef.current?.click()}><Upload size={15} /> Upload Jibble Time Entries CSV</button>
+              <input ref={fileInputRef} type="file" accept=".csv,text/csv" onChange={onFileChange} style={{ display: "none" }} />
+              {fileName && <span style={{ fontSize: 13, color: T.textDim }}>{fileName}</span>}
+            </div>
+            {parseMsg && <div style={{ marginTop: nothingImported ? 0 : 12, fontSize: 13.5, color: parseOk ? T.good : T.warn, fontWeight: 600 }}>{parseMsg}</div>}
           </div>
-          {parseMsg && <div style={{ marginTop: 12, fontSize: 13.5, color: parseOk ? T.good : T.warn, fontWeight: 600 }}>{parseMsg}</div>}
 
           {unmatchedCsvPeople.length > 0 && (
             <div style={{ marginTop: 16 }}>
@@ -3531,7 +3536,7 @@ function App() {
                     {/* The name used to sit tight under the chips, which read as a
                         label on it rather than as controls of their own — worse once
                         the card narrowed and they were nearly touching. */}
-                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, maxWidth: 480, margin: "18px auto 0" }}>
+                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, maxWidth: 480, margin: "30px auto 0" }}>
                       <button className="sb-focusnav sb-focusnav-prev" onClick={() => stepFocus(-1)} aria-label="Previous person">
                         <span className="sb-navglyph"><ChevronDown size={20} style={{ transform: "rotate(90deg)" }} /></span>
                       </button>
@@ -5034,6 +5039,13 @@ const FOCUS_CHIP_ROW_MIN_HEIGHT = 30;
    two break lines, sleepovers and km. A week past that grows the card rather
    than being clipped, because it is a min-height, not a height. */
 const FOCUS_LEDGER_MIN_HEIGHT = 500;
+/* With nothing imported the card has none of the furniture a person's card
+   carries above its ledger — no week line, no chip row, no name — so its own
+   box has to stand in for all of it or the card reads as visibly shorter than
+   every card that follows. Measured: FOCUS_LEDGER_MIN_HEIGHT plus that
+   furniture. If either is retuned, re-measure both cards rather than assuming
+   this still lands. */
+const FOCUS_EMPTY_MIN_HEIGHT = 719;
 const LEDGER_WIDTH = 430;
 const FOCUS_CARD_WIDTH = 560;
 /* The figure and rate columns are fixed so every row's number lands in the same
@@ -5078,7 +5090,10 @@ function LedgerRow({ label, copyLabel, sub, rate, children, footer, tint, first,
             : label}
           {sub && <span style={{ display: "block", fontSize: 10, color: T.textFaint, fontWeight: 400, marginTop: 3 }}>{sub}</span>}
         </div>
-        <div style={{ width: LEDGER_RATE_WIDTH, flexShrink: 0, display: "flex", justifyContent: "flex-end" }}>{rate}</div>
+        {/* Centred in its column rather than flush right: hard against the figures
+            the two read as one number. The figures stay flush right, which is what
+            lines the decimal points up. */}
+        <div style={{ width: LEDGER_RATE_WIDTH, flexShrink: 0, display: "flex", justifyContent: "center" }}>{rate}</div>
         <div style={{ width: LEDGER_FIGURE_WIDTH, flexShrink: 0, display: "flex", justifyContent: "flex-end" }}>{children}</div>
       </div>
       {footer && <div style={{ padding: "0 16px 11px", textAlign: "left" }}>{footer}</div>}

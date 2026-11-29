@@ -754,9 +754,20 @@ so one key covers Jibble's "Melanie J Butler" style and Payroller's hyphenated
     week, a dozen with breaks and sleepovers), so the host is
     `FOCUS_LEDGER_MIN_HEIGHT` with the ledger centred in it. The cross-check
     card carries the same min-height, so all fifteen slots of the run measure
-    769px — both cards hold one such block and one chip row, so matching the
+    781px — both cards hold one such block and one chip row, so matching the
     top margin is enough and the order they sit in doesn't matter. It is a
     *min*-height: a freak week grows the card rather than being clipped.
+
+    **The pre-import card matches too**, via its own `FOCUS_EMPTY_MIN_HEIGHT`
+    with the upload button centred in it. It needs a second figure rather than
+    reusing the ledger's because with nothing imported the card carries none of
+    the furniture the run's cards have above the ledger — no week line, no chip
+    row, no name — so its box has to stand in for all of it. Retune either
+    constant and re-measure both cards; nothing in the code keeps them in step.
+    The "needs a *Time Entries* export specifically" note that used to sit above
+    the button is gone at Liam's request; the button's own label still says
+    Time Entries, and why that export and not the other is in "Business
+    context" above.
   - **The card narrows to `FOCUS_CARD_WIDTH`** while that is all that's on
     screen (`focusNarrow`). The cross-check card is narrowed with it, at Liam's
     request, so the card is one width the whole way through the run — its
