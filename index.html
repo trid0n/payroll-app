@@ -506,7 +506,7 @@ async function boot() {
      non-executable script tag and is compiled at runtime (see compileApp above) rather
      than pre-built, so the file you edit is exactly the file that gets served. -->
 <script type="text/x-jsx-source" id="app-source">
-const { useState, useEffect, useCallback, useMemo, useRef } = React;
+const { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef } = React;
 const { createPortal } = ReactDOM;
 
 /* =========================================================================
@@ -3598,17 +3598,13 @@ function App() {
                 ].join("\n")}</style>
               )}
 
-              {/* One-at-a-time: a ledger, not a table. The host is a fixed height
-                  with the ledger centred in it, so a three-line week and a ten-line
-                  one leave the card exactly the same size — min-height rather than
-                  height, so a freak week grows it instead of being clipped. The
-                  overflow clips the slide, which is 105% of this element's own
-                  width, so the content leaves the card rather than the ledger. */}
+              {/* One-at-a-time: a ledger, not a table. FocusSlide carries the slide
+                  and the card's height; the floor it is given is only so a quiet
+                  week isn't a stub. */}
               {focusMode && !isCrossCheck && (
-                <div style={{ minHeight: FOCUS_LEDGER_MIN_HEIGHT, marginTop: 20, overflow: "hidden",
-                              display: "flex", alignItems: "center", justifyContent: "center" }}>
-                  <div key={`fl-${safeFocusIndex}`} className={focusAnimClass} style={{ width: "100%" }}>
-                    {(() => {
+                <FocusSlide enabled slideKey={`fl-${safeFocusIndex}`} animClass={focusAnimClass}
+                            minHeight={FOCUS_LEDGER_MIN_HEIGHT} center marginTop={20}>
+                  {(() => {
                       const fe = perEmployee[safeFocusIndex];
                       if (!fe) return null;
                       if (!fe.hasShifts) return (
@@ -3616,12 +3612,8 @@ function App() {
                            so the state is said in words. Amber at Liam's request — note
                            it is the only use of warn in the app that isn't something
                            needing action, so don't read a problem into it. */
-                        /* Raised out of the dead centre of the host: the margin is
-                           below it, and the host centres what it is given, so the
-                           panel lands up where a ledger's first rows would be
-                           rather than halfway down an otherwise empty card. */
                         <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 14,
-                                      color: T.textFaint, marginBottom: NO_SHIFT_PANEL_LIFT * 2 }}>
+                                      color: T.textFaint }}>
                           <CalendarDays size={30} style={{ opacity: 0.55 }} />
                           <div style={{ display: "inline-flex", alignItems: "center", gap: 7,
                                         background: T.warnSoft, color: T.warn, borderRadius: 999,
@@ -3738,9 +3730,8 @@ function App() {
                           {rows}
                         </div>
                       );
-                    })()}
-                  </div>
-                </div>
+                  })()}
+                </FocusSlide>
               )}
 
               {/* The detail opens under the ledger, where it did under the table. */}
@@ -3993,16 +3984,14 @@ function App() {
                   last person — the cross-check is the thing you do once everyone has
                   been read across, so it sits at the end of the run. */}
               {(!focusMode || isCrossCheck) && (
-              /* Same min-height as the ledger host, so the last card of the run is
-                 the same size as the fourteen before it. Both cards carry one
-                 FOCUS_LEDGER_MIN_HEIGHT block and one chip row, so matching the
-                 top margin is enough — the order they sit in doesn't change the
-                 total. Content stays at the top of it rather than centred: this
-                 is a form, and a paste box that drifts down the card as results
-                 appear is worse than a little space beneath it. */
-              <div style={focusMode
-                ? { marginTop: 20, minHeight: FOCUS_LEDGER_MIN_HEIGHT }
-                : { marginTop: 22, paddingTop: 18, borderTop: `1px solid ${T.divider}` }}>
+              /* The same FocusSlide the people go through, so the paste box and its
+                 results travel in off the edge rather than appearing at the end of
+                 the run. Top-aligned, not centred: this is a form, and a paste box
+                 that drifts down the card as results appear is worse than a little
+                 space beneath it. */
+              <FocusSlide enabled={focusMode} slideKey={`fx-${safeFocusIndex}`} animClass={focusAnimClass}
+                          minHeight={FOCUS_LEDGER_MIN_HEIGHT} marginTop={20}>
+              <div style={focusMode ? undefined : { marginTop: 22, paddingTop: 18, borderTop: `1px solid ${T.divider}` }}>
                 {!focusMode && <div style={{ fontWeight: 700, fontSize: 13, color: T.text, marginBottom: 4 }}>Cross-check against Payroller</div>}
                 <p style={{ fontSize: 12.5, color: T.textDim, marginTop: 4 }}>
                   Once you've entered this week into Payroller, select all the payslips there, copy, and paste the text below — it'll check hours, rates, breaks and km's against what Jibble gave you, and total everything up so you can compare against the Jibble figure above.
@@ -4209,6 +4198,7 @@ function App() {
                   </>
                 )}
               </div>
+              </FocusSlide>
               )}
             </div>
           )}
@@ -5031,21 +5021,21 @@ const FOCUS_CHIP_ROW_MIN_HEIGHT = 30;
    prints them — which is the thing it gets read against. It replaced a single
    row of the fourteen-column table, with the empty columns hidden by CSS.
 
-   The row count varies (three lines for a quiet week, a dozen for one with
-   breaks and sleepovers), so the host that holds it is a fixed minimum height
-   with the ledger centred inside: the card is then the same size for everyone,
-   which is what the old table gave for free by only ever having one row.
-   Measured against the longest realistic ledger — eight rate lines, the total,
-   two break lines, sleepovers and km. A week past that grows the card rather
-   than being clipped, because it is a min-height, not a height. */
-const FOCUS_LEDGER_MIN_HEIGHT = 500;
+   The row count varies — five lines for a quiet week measures 236px, eleven
+   with breaks and a sleepover measures 574. The card used to reserve a flat 500
+   for that, which is the worst of both: a quiet week floated in nearly 300px of
+   empty card, and a busy one blew past the reservation anyway, so the cards
+   were never actually the same size. FocusSlide sizes each card to its own
+   content and animates the height instead. This is only a floor, so a quiet
+   week isn't a stub — set just under the shortest real ledger, which is why a
+   five-line week doesn't move. */
+const FOCUS_LEDGER_MIN_HEIGHT = 230;
 /* With nothing imported the card has none of the furniture a person's card
    carries above its ledger — no week line, no chip row, no name — so its own
-   box has to stand in for all of it or the card reads as visibly shorter than
-   every card that follows. Measured: FOCUS_LEDGER_MIN_HEIGHT plus that
-   furniture. If either is retuned, re-measure both cards rather than assuming
-   this still lands. */
-const FOCUS_EMPTY_MIN_HEIGHT = 719;
+   box has to stand in for all of it or the card reads as a stub against the run
+   that follows. Measured against a typical card rather than the tallest one,
+   since there is no longer one height they all share. */
+const FOCUS_EMPTY_MIN_HEIGHT = 450;
 const LEDGER_WIDTH = 430;
 const FOCUS_CARD_WIDTH = 560;
 /* The figure and rate columns are fixed so every row's number lands in the same
@@ -5053,9 +5043,6 @@ const FOCUS_CARD_WIDTH = 560;
    ClickCopyEdit is given as its width, so swapping one into its editor can't
    jolt the layout. */
 const LEDGER_FIGURE_WIDTH = 86;
-// How far up from the host's centre the didn't-work panel sits. Applied as
-// twice this much bottom margin, since centring splits it either side.
-const NO_SHIFT_PANEL_LIFT = 95;
 const LEDGER_RATE_WIDTH = 70;
 /* bucket key -> [label, the rate field on the level that pays it, the word the
    label copies]. The copy word is what the table's CopyableHeader used to put on
@@ -5074,6 +5061,58 @@ const LEDGER_BUCKETS = [
 
 /* `first` rather than :last-child for the rule, so the top row has no line above
    it and the container's own radius isn't cut by one. */
+/* One slot of the one-at-a-time run: the thing that slides out sideways and the
+   next one that slides in. Every slot goes through this — the ledger, the
+   didn't-work panel and the cross-check — so the cross-check arrives the same
+   way a person does rather than simply appearing at the end of the run.
+
+   It also animates its own height. The card used to reserve a fixed block big
+   enough for a long week, which left a short week floating in a lot of empty
+   card and still wasn't enough for a genuinely busy one (eleven ledger lines
+   measure 574px against the 500 that was reserved). Sizing to the content and
+   moving the card's bottom edge over the same beat as the slide gets rid of
+   the gaps without the edge snapping at the hand-over.
+
+   A ResizeObserver rather than measuring once per slot, because the content
+   grows without the slot changing: a sleepover note expanded, an hours figure
+   swapped into its editor. A stale height would clip it — the overflow has to
+   stay hidden, since it is what keeps the slide inside the card. */
+function FocusSlide({ enabled, animClass, slideKey, minHeight = 0, center, marginTop, children }) {
+  const inner = useRef(null);
+  const [h, setH] = useState(null);
+  useLayoutEffect(() => {
+    if (!enabled) return;
+    const el = inner.current;
+    if (!el) return;
+    const measure = () => setH(el.offsetHeight);
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [enabled, slideKey]);
+
+  if (!enabled) return children;
+  return (
+    <div style={{
+      marginTop,
+      height: h == null ? undefined : Math.max(h, minHeight),
+      minHeight,
+      overflow: "hidden",
+      display: "flex",
+      alignItems: center ? "center" : "flex-start",
+      justifyContent: "center",
+      transition: "height 0.3s cubic-bezier(.4,0,.2,1)",
+    }}>
+      {/* The key changes only at the hand-over, so this element animates out in
+          place and its replacement animates in. */}
+      <div key={slideKey} ref={inner} className={animClass} style={{ width: "100%" }}>
+        {children}
+      </div>
+    </div>
+  );
+}
+
 function LedgerRow({ label, copyLabel, sub, rate, children, footer, tint, first, T }) {
   const labelStyle = { fontSize: 12.5, fontWeight: tint ? 700 : 600, color: tint ? T.text : T.textDim };
   return (

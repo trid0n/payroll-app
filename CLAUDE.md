@@ -750,24 +750,37 @@ so one key covers Jibble's "Melanie J Butler" style and Payroller's hyphenated
   the same height. **Don't put the table back for one person.** "Show all" is
   the table and is untouched.
 
-  - **The card holds its size.** The row count varies (three lines for a quiet
-    week, a dozen with breaks and sleepovers), so the host is
-    `FOCUS_LEDGER_MIN_HEIGHT` with the ledger centred in it. The cross-check
-    card carries the same min-height, so all fifteen slots of the run measure
-    781px — both cards hold one such block and one chip row, so matching the
-    top margin is enough and the order they sit in doesn't matter. It is a
-    *min*-height: a freak week grows the card rather than being clipped.
+  - **Every slot of the run goes through `FocusSlide`** — the ledger, the
+    didn't-work panel and the cross-check alike. It owns both the sideways
+    slide (the `key` changes only at the hand-over, so one element animates out
+    in place and its replacement animates in) and the card's height. The
+    cross-check used to sit outside it and simply appear at the end of the run;
+    it now travels in off the edge like a person.
 
-    **The pre-import card matches too**, via its own `FOCUS_EMPTY_MIN_HEIGHT`
-    with the upload button centred in it. It needs a second figure rather than
-    reusing the ledger's because with nothing imported the card carries none of
-    the furniture the run's cards have above the ledger — no week line, no chip
-    row, no name — so its box has to stand in for all of it. Retune either
-    constant and re-measure both cards; nothing in the code keeps them in step.
-    The "needs a *Time Entries* export specifically" note that used to sit above
-    the button is gone at Liam's request; the button's own label still says
-    Time Entries, and why that export and not the other is in "Business
-    context" above.
+    **The card sizes to its content and animates the height.** It used to
+    reserve a flat 500px block, which was the worst of both: a five-line week
+    (236px) floated in nearly 300px of empty card, and an eleven-line one
+    (574px) blew past the reservation anyway, so the cards were never actually
+    the same size. Liam asked for the gaps gone — "even the longest weeks are
+    not that long". `FOCUS_LEDGER_MIN_HEIGHT` is now only a floor so a quiet
+    week isn't a stub, set just under the shortest real ledger.
+
+    **The measurement is a `ResizeObserver`, not a measure-per-slot**, because
+    the content grows without the slot changing — a sleepover note expanded, a
+    figure swapped into its editor. The host's `overflow: hidden` is what keeps
+    the slide inside the card, so a stale height wouldn't just look wrong, it
+    would clip the thing that grew. Verified both ways: a 120px probe added to
+    the slot grows the host within a frame and removing it shrinks it back.
+
+    **The pre-import card has its own `FOCUS_EMPTY_MIN_HEIGHT`**, with the
+    upload button centred in it, because with nothing imported the card carries
+    none of the furniture the run's cards have above the ledger — no week line,
+    no chip row, no name — so its box has to stand in for all of it or the card
+    reads as a stub. It is matched against a typical card by eye; there is no
+    longer one height they all share. The "needs a *Time Entries* export
+    specifically" note that used to sit above the button is gone at Liam's
+    request; the button's own label still says Time Entries, and why that
+    export and not the other is in "Business context" above.
   - **The card narrows to `FOCUS_CARD_WIDTH`** while that is all that's on
     screen (`focusNarrow`). The cross-check card is narrowed with it, at Liam's
     request, so the card is one width the whole way through the run — its
