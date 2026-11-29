@@ -765,6 +765,13 @@ so one key covers Jibble's "Melanie J Butler" style and Payroller's hyphenated
     not that long". `FOCUS_LEDGER_MIN_HEIGHT` is now only a floor so a quiet
     week isn't a stub, set just under the shortest real ledger.
 
+    **The ledger and the cross-check hand their height to each other** through
+    a shared `slotHeightRef`. They are separate hosts, so moving between them
+    mounts a fresh one, and a height going from `auto` to a number doesn't
+    animate — it snaps. Seeding the new host from the outgoing card's height
+    gives that hand-over the same gradual resize a person-to-person move
+    already had. Measured across the swap: 511 → 558 → 610 → 627.
+
     **The measurement is a `ResizeObserver`, not a measure-per-slot**, because
     the content grows without the slot changing — a sleepover note expanded, a
     figure swapped into its editor. The host's `overflow: hidden` is what keeps
@@ -781,6 +788,15 @@ so one key covers Jibble's "Melanie J Butler" style and Payroller's hyphenated
     specifically" note that used to sit above the button is gone at Liam's
     request; the button's own label still says Time Entries, and why that
     export and not the other is in "Business context" above.
+  - **"Skip to commit" collapses rather than unmounting** on the cross-check
+    card, so "Show all" slides across into the middle instead of jumping there.
+    It is the `1fr`→`0fr` grid trick `CollapseBody` uses, turned on its side:
+    the button keeps its own width inside (`whiteSpace: nowrap`) and the column
+    closes over it, which is what makes it travel rather than reflow to a
+    narrow column. The clipped button is **not** a hit target —
+    `elementFromPoint` over its box returns "Show all" or the row, never it —
+    so it needs no `pointer-events` guard; `tabIndex: -1` keeps it off the tab
+    order.
   - **The card narrows to `FOCUS_CARD_WIDTH`** while that is all that's on
     screen (`focusNarrow`). The cross-check card is narrowed with it, at Liam's
     request, so the card is one width the whole way through the run — its

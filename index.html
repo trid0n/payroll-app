@@ -2743,6 +2743,10 @@ function App() {
 
   const nothingImported = shifts.length === 0;
 
+  // Shared so the ledger host and the cross-check host hand their height to each
+  // other across the swap — see FocusSlide.
+  const slotHeightRef = useRef(null);
+
   const focusChip = {
     all: "unset", cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 6,
     fontSize: 12, fontWeight: 600, color: T.textDim, background: T.accentSoft,
@@ -3522,16 +3526,26 @@ function App() {
                     {/* Centred under the week line, and clear of it — pushed to the
                         right they read as a corner widget, and sitting tight under
                         that line they read as part of the sentence. */}
-                    <div style={{ display: "flex", justifyContent: "center", gap: 8, marginTop: 16 }}>
-                      {/* Hidden on the cross-check card itself — there is nothing left
-                          to skip past once you are already there. */}
-                      {!isCrossCheck && (
-                        <button className="sb-focuschip" style={focusChip} onClick={jumpToCommit}>
-                          Skip to commit
-                          <ChevronDown size={13} style={{ transform: "rotate(-90deg)" }} />
-                        </button>
-                      )}
-                      <button className="sb-focuschip" style={focusChip} onClick={() => setFocusMode(false)}>Show all</button>
+                    <div style={{ display: "flex", justifyContent: "center", marginTop: 16 }}>
+                      {/* Gone on the cross-check card itself — there is nothing left to
+                          skip past once you are already there. Collapsed rather than
+                          unmounted, so Show all slides across into the middle instead
+                          of jumping there: the same 1fr→0fr trick CollapseBody uses,
+                          turned on its side. The button keeps its own width inside
+                          (nowrap) and is clipped by the column closing over it, which
+                          is what makes it travel rather than reflow. */}
+                      <div style={{ display: "grid", gridTemplateColumns: isCrossCheck ? "0fr" : "1fr",
+                                    marginRight: isCrossCheck ? 0 : 8, opacity: isCrossCheck ? 0 : 1,
+                                    transition: "grid-template-columns 0.32s cubic-bezier(.4,0,.2,1), margin-right 0.32s cubic-bezier(.4,0,.2,1), opacity 0.22s linear" }}>
+                        <div style={{ overflow: "hidden", minWidth: 0 }}>
+                          <button className="sb-focuschip" style={{ ...focusChip, whiteSpace: "nowrap" }}
+                                  onClick={jumpToCommit} tabIndex={isCrossCheck ? -1 : 0} aria-hidden={isCrossCheck}>
+                            Skip to commit
+                            <ChevronDown size={13} style={{ transform: "rotate(-90deg)" }} />
+                          </button>
+                        </div>
+                      </div>
+                      <button className="sb-focuschip" style={{ ...focusChip, whiteSpace: "nowrap" }} onClick={() => setFocusMode(false)}>Show all</button>
                     </div>
                     {/* The name used to sit tight under the chips, which read as a
                         label on it rather than as controls of their own — worse once
@@ -3603,7 +3617,7 @@ function App() {
                   week isn't a stub. */}
               {focusMode && !isCrossCheck && (
                 <FocusSlide enabled slideKey={`fl-${safeFocusIndex}`} animClass={focusAnimClass}
-                            minHeight={FOCUS_LEDGER_MIN_HEIGHT} center marginTop={20}>
+                            minHeight={FOCUS_LEDGER_MIN_HEIGHT} heightRef={slotHeightRef} center marginTop={20}>
                   {(() => {
                       const fe = perEmployee[safeFocusIndex];
                       if (!fe) return null;
@@ -3990,7 +4004,7 @@ function App() {
                  that drifts down the card as results appear is worse than a little
                  space beneath it. */
               <FocusSlide enabled={focusMode} slideKey={`fx-${safeFocusIndex}`} animClass={focusAnimClass}
-                          minHeight={FOCUS_LEDGER_MIN_HEIGHT} marginTop={20}>
+                          minHeight={FOCUS_LEDGER_MIN_HEIGHT} heightRef={slotHeightRef} marginTop={20}>
               <div style={focusMode ? undefined : { marginTop: 22, paddingTop: 18, borderTop: `1px solid ${T.divider}` }}>
                 {!focusMode && <div style={{ fontWeight: 700, fontSize: 13, color: T.text, marginBottom: 4 }}>Cross-check against Payroller</div>}
                 <p style={{ fontSize: 12.5, color: T.textDim, marginTop: 4 }}>
@@ -5077,20 +5091,28 @@ const LEDGER_BUCKETS = [
    grows without the slot changing: a sleepover note expanded, an hours figure
    swapped into its editor. A stale height would clip it — the overflow has to
    stay hidden, since it is what keeps the slide inside the card. */
-function FocusSlide({ enabled, animClass, slideKey, minHeight = 0, center, marginTop, children }) {
+function FocusSlide({ enabled, animClass, slideKey, minHeight = 0, center, marginTop, heightRef, children }) {
   const inner = useRef(null);
-  const [h, setH] = useState(null);
+  /* Seeded from the slot that just left rather than from nothing. The ledger and
+     the cross-check are separate hosts, so moving between them mounts a fresh
+     one — and a height going from `auto` to a number doesn't animate, it snaps.
+     Starting at the outgoing card's height gives that hand-over the same gradual
+     resize every person-to-person move already had. */
+  const [h, setH] = useState(() => (heightRef ? heightRef.current : null));
   useLayoutEffect(() => {
     if (!enabled) return;
     const el = inner.current;
     if (!el) return;
-    const measure = () => setH(el.offsetHeight);
+    const measure = () => {
+      if (heightRef) heightRef.current = el.offsetHeight;
+      setH(el.offsetHeight);
+    };
     measure();
     if (typeof ResizeObserver === "undefined") return;
     const ro = new ResizeObserver(measure);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [enabled, slideKey]);
+  }, [enabled, slideKey, heightRef]);
 
   if (!enabled) return children;
   return (
