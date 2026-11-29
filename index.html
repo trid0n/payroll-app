@@ -1768,11 +1768,14 @@ function makeStyles(T) {
     tdStyle: { padding: "8px 9px", borderBottom: `1px solid ${T.divider}`, color: T.text },
     badgeStyle: { marginLeft: 8, fontSize: 10, background: T.warnSoft, color: T.warn, borderRadius: 999, padding: "2px 7px", fontWeight: 600 },
     chipStyle: { fontSize: 10.5, background: T.accentSoft, color: T.textDim, borderRadius: 999, padding: "3px 8px", fontWeight: 600 },
-    /* The ledger's figures. Serif to match the name above them, and `width:100%`
-       so they sit flush right inside ClickCopyEdit's fixed, centring box — the
-       decimal points then line up down the column, which is the whole point of
-       reading it against a payslip. */
-    ledgerFigure: { fontFamily: "ui-serif, Georgia, serif", fontSize: 19, fontWeight: 600, color: T.text, width: "100%", textAlign: "right", fontVariantNumeric: "tabular-nums" },
+    /* The ledger's figures. Not the serif the name above them uses: Georgia's
+       digits are old-style, so 3, 4, 7 and 9 hang below the baseline and 0 and 1
+       sit at x-height — in a column of figures that reads as a rendering fault,
+       not as a typeface. The UI sans has lining, equal-width digits, so every
+       figure is the same height and the decimal points line up.
+       `width: 100%` makes them sit flush right inside ClickCopyEdit's fixed,
+       centring box. */
+    ledgerFigure: { fontSize: 16.5, fontWeight: 650, color: T.text, width: "100%", textAlign: "right", fontVariantNumeric: "tabular-nums lining-nums", letterSpacing: "-0.01em" },
     ledgerRate: { fontSize: 11.5, fontWeight: 600, width: "100%", textAlign: "right", fontVariantNumeric: "tabular-nums" },
     monthCardStyle: { background: T.accentSoft, border: `1px solid ${T.divider}`, borderRadius: 12, padding: "10px 12px" },
     monthHeaderStyle: { fontSize: 11, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.06em", color: T.textDim, marginBottom: 6, borderBottom: `1px solid ${T.divider}`, paddingBottom: 4 },
@@ -2728,11 +2731,14 @@ function App() {
   const reviewOpen = kmReviewOpen || overnightReviewOpen;
 
   /* One-at-a-time is one person's ledger, ~430px wide, which sits marooned in a
-     card the width of the page. Narrowed only while that is all that's on
-     screen: the import controls, the question gate and the cross-check all need
-     the full width, and so does the shift detail — it is a six-column table, so
-     opening it widens the card again and closing it narrows it back. */
-  const focusNarrow = focusMode && shifts.length > 0 && !reviewOpen && !isCrossCheck
+     card the width of the page. The cross-check card is narrowed with the rest
+     of the run, at Liam's request, so the card is one consistent width the whole
+     way through — its comparison table scrolls sideways inside it instead.
+
+     Still full width for the import controls and the question gate, which have
+     nothing to do with the run, and for the shift detail: that is a six-column
+     table, so opening it widens the card and closing it narrows it back. */
+  const focusNarrow = focusMode && shifts.length > 0 && !reviewOpen
     && !(perEmployee[safeFocusIndex] && expandedShiftDetail[perEmployee[safeFocusIndex].id]);
 
   const focusChip = {
@@ -3508,7 +3514,10 @@ function App() {
                    taken effect. Everything about them lives in the CSS block below. */
                 return (
                   <div>
-                    <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
+                    {/* Clear of the week line above it — they sat close enough to
+                        read as one block, and the week line is a statement while
+                        these are controls. */}
+                    <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 16 }}>
                       {/* Hidden on the cross-check card itself — there is nothing left
                           to skip past once you are already there. */}
                       {!isCrossCheck && (
@@ -3557,20 +3566,17 @@ function App() {
                   ".sb-focuschip:active{transform:scale(0.96)}",
                   /* The arrows are the one control you use on every single card, and
                      with no border or fill of their own they had nothing to light up.
-                     Three things move together on hover: a soft disc fades in behind
-                     the chevron, a hairline ring and a low glow draw it forward, and
-                     the glyph itself slides 2px the way it is about to take you. The
-                     glyph is nudged on its own wrapper because the chevron carries an
-                     inline `rotate`, which a class cannot override. */
+                     On hover a soft disc fades in behind the chevron and a hairline
+                     ring and low glow draw it forward. The chevron itself stays put:
+                     a 2px nudge in the direction of travel was tried and read as
+                     restless on a control you press fourteen times in a row. */
                   `.sb-focusnav{appearance:none;-webkit-appearance:none;background:transparent;border:none;` +
                     `margin:0;padding:0;font:inherit;cursor:pointer;box-sizing:border-box;flex-shrink:0;` +
                     `width:40px;height:40px;border-radius:50%;display:flex;align-items:center;justify-content:center;` +
                     `color:${T.textFaint};` +
                     `transition:color .22s cubic-bezier(.4,0,.2,1),background-color .22s cubic-bezier(.4,0,.2,1),box-shadow .22s cubic-bezier(.4,0,.2,1),transform .22s cubic-bezier(.4,0,.2,1)}`,
-                  `.sb-navglyph{display:flex;transition:transform .24s cubic-bezier(.34,1.25,.64,1)}`,
+                  `.sb-navglyph{display:flex}`,
                   `.sb-focusnav:hover{color:${T.accent};background-color:${T.accentSoft};box-shadow:0 0 0 1px ${T.accent}3D,0 6px 18px -6px ${T.accent}59}`,
-                  `.sb-focusnav-prev:hover .sb-navglyph{transform:translateX(-2px)}`,
-                  `.sb-focusnav-next:hover .sb-navglyph{transform:translateX(2px)}`,
                   `.sb-focusnav:active{transform:scale(0.96)}`,
                   `.sb-focusnav:focus-visible{color:${T.accent};background-color:${T.accentSoft};box-shadow:0 0 0 2px ${T.accent}}`,
                   // Leaving accelerates away; arriving decelerates in. `forwards` holds
@@ -3583,7 +3589,7 @@ function App() {
                   `.sb-out-prev{animation:sbOutRight ${FOCUS_OUT_MS}ms cubic-bezier(.4,0,1,1) forwards}`,
                   `.sb-in-next{animation:sbInRight ${FOCUS_IN_MS}ms cubic-bezier(0,0,.2,1)}`,
                   `.sb-in-prev{animation:sbInLeft ${FOCUS_IN_MS}ms cubic-bezier(0,0,.2,1)}`,
-                  "@media (prefers-reduced-motion:reduce){.sb-out-next,.sb-out-prev,.sb-in-next,.sb-in-prev{animation:none}.sb-navglyph{transition:none}}",
+                  "@media (prefers-reduced-motion:reduce){.sb-out-next,.sb-out-prev,.sb-in-next,.sb-in-prev{animation:none}}",
                 ].join("\n")}</style>
               )}
 
@@ -3647,7 +3653,7 @@ function App() {
                       });
                       if (fe.totalHours) rows.push(
                         <LedgerRow key="total" label="Total hours" tint first={!rows.length} T={T}>
-                          <span style={{ ...S.ledgerFigure, fontSize: 22 }}>{fe.totalHours.toFixed(2)}</span>
+                          <span style={{ ...S.ledgerFigure, fontSize: 18.5, fontWeight: 700 }}>{fe.totalHours.toFixed(2)}</span>
                         </LedgerRow>
                       );
                       /* Breaks and sleepovers get their own named lines here rather than

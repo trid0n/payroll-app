@@ -752,17 +752,26 @@ so one key covers Jibble's "Melanie J Butler" style and Payroller's hyphenated
 
   - **The card holds its size.** The row count varies (three lines for a quiet
     week, a dozen with breaks and sleepovers), so the host is
-    `FOCUS_LEDGER_MIN_HEIGHT` with the ledger centred in it. Verified at 763px
+    `FOCUS_LEDGER_MIN_HEIGHT` with the ledger centred in it. Verified at 779px
     for all fourteen people including the didn't-work ones. It is a
     *min*-height: a freak week grows the card rather than being clipped.
   - **The card narrows to `FOCUS_CARD_WIDTH`** while that is all that's on
-    screen (`focusNarrow`). The import controls, the question gate, the
-    cross-check and the shift detail all need the full width, so opening the
-    detail widens the card and closing it narrows it back. `width: "100%"` has
+    screen (`focusNarrow`). The cross-check card is narrowed with it, at Liam's
+    request, so the card is one width the whole way through the run — its
+    comparison table scrolls sideways inside it instead. Still full width for
+    the import controls and the question gate, and for the shift detail: that
+    is a six-column table, so opening it widens the card and closing it
+    narrows it back. `width: "100%"` has
     to go with the max-width or the card shrink-wraps its content in the flex
     column and changes size as you arrow past someone who didn't work.
   - **`.sb-card { text-align: center }` applies to everything in a card**, so
     the ledger's labels say `textAlign: "left"` explicitly.
+  - **The figures are set in the UI sans, not the serif the name above them
+    uses.** Georgia's digits are old-style: 3, 4, 7 and 9 hang below the
+    baseline and 0 and 1 sit at x-height, so a column of them looks like a
+    rendering fault rather than a typeface. `tabular-nums lining-nums` on the
+    sans gives equal-width digits all the same height, so the decimal points
+    line up. Don't put the serif back here — it was tried.
   - **Each figure is still a `ClickCopyEdit`** — both rates, both hour figures,
     the break and sleepover counts, the sleepover rate and km, exactly as the
     table had them. Total hours is plain text, also as before. Each is given
@@ -775,10 +784,12 @@ so one key covers Jibble's "Melanie J Butler" style and Payroller's hyphenated
   `all: "unset"` plus an inline colour — and an inline declaration beats any
   stylesheet rule, so the `:hover` rule sitting right next to them had never
   once taken effect. Everything about them now lives in the `.sb-focusnav`
-  CSS: a soft disc, a hairline ring and a low glow fade in together, and the
-  chevron slides 2px the way it is about to take you. The glyph is nudged on
-  its own `.sb-navglyph` wrapper, because the chevron itself carries an inline
-  `rotate` that a class cannot override.
+  CSS: a soft disc, a hairline ring and a low glow fade in together. The
+  chevron itself stays put — a 2px nudge in the direction of travel was tried
+  and read as restless on a control you press fourteen times in a row. The
+  `.sb-navglyph` wrapper is kept because the chevron carries an inline
+  `rotate` that a class cannot override, so anything animating it needs its
+  own element.
 - **`ShiftDetail`** — the expanded per-shift breakdown, lifted out of the table
   row it used to live in so one-at-a-time can render it too (there the figures
   are a ledger, and a `<tr>` cannot live outside a table). Identical output in
