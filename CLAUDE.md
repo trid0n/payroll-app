@@ -787,6 +787,16 @@ so one key covers Jibble's "Melanie J Butler" style and Payroller's hyphenated
   className="sb-table" style={{overflowX:"auto"}}>` — which is what the shift
   detail already does. The Km's History week expander hit this exactly.
 
+  **Never give the direct child a negative top margin.** Pass `topGap={0}`
+  instead. A grid row sizes to its item's *margin* box, so a child with
+  `marginTop: -16` makes the `1fr` row 16px shorter than the content, and the
+  inner `overflow: hidden` then clips exactly the thing the panel is meant to
+  be showing. That is what chopped the top off the upload button: the card was
+  the right 81px and the button sat in the right place, but 16 of its 35 pixels
+  were being cut away by a clip box that had quietly shrunk. Same family as the
+  scroller trap above — anything that changes the child's margin-box height
+  changes what the panel can show.
+
   **Content must exist while it is still closed.** CollapseBody animates the
   height of children that are already there, so computing them only when
   `open` is true means the content appears at the same instant the animation
@@ -834,11 +844,14 @@ so one key covers Jibble's "Melanie J Butler" style and Payroller's hyphenated
     the slot grows the host within a frame and removing it shrinks it back.
 
     **The pre-import card is the button and nothing else** — card width, and
-    only as tall as the button needs (81px), the button centred in it. That
-    wrapper carries a `marginTop: -16` in one-at-a-time, cancelling
-    CollapseBody's separation from a section heading that isn't there; without
-    it the button sits 16px below the middle of its own card, which is exactly
-    visible once the card is this small. It reserved a person-card's height
+    only as tall as the button needs (81px), the button centred in it. The
+    CollapseBody around it takes `topGap={0}` in one-at-a-time, since the
+    section heading its 16px separates from isn't there; without that the
+    button sits 16px below the middle of its own card, which is exactly visible
+    once the card is this small. **This was a `marginTop: -16` on the wrapper
+    until Liam sent a screenshot of a button with its top sliced off** — see
+    CollapseBody above for why that clipped, and don't put it back.
+    It reserved a person-card's height
     for a while, on the idea that the card shouldn't change size on import; the
     card changes size for every person anyway now, and reserving half a screen
     around one button read as a box waiting for something that never arrived.

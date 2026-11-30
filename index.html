@@ -3514,7 +3514,9 @@ function App() {
                    margin: "0 auto",
                    transition: `max-width ${MODE_SWITCH_MS}ms cubic-bezier(.4,0,.2,1), height ${MODE_SWITCH_MS}ms cubic-bezier(.4,0,.2,1)` }}>
           {!focusMode && <SectionHeader id="sec-import" title="Import & check this week" icon={FileSpreadsheet} T={T} />}
-          <CollapseBody open>
+          {/* No heading above it in one-at-a-time with nothing imported, so there
+              is nothing for the gap to separate the button from. */}
+          <CollapseBody open topGap={focusMode && nothingImported ? 0 : 16}>
           {/* One-at-a-time is for reading one person's figures into Payroller, so
               everything that isn't that person gets out of the way: the import
               controls here, and the commit and cross-check below the table.
@@ -3527,12 +3529,11 @@ function App() {
               shouldn't change size on import — but the card changes size for every
               person anyway now, and reserving half a screen around one button read
               as a box waiting for something that never arrived. */}
+          {/* The separation from a heading that isn't there is cancelled on the
+              CollapseBody itself (`topGap`), not with a negative margin here —
+              see CollapseBody for why that clipped the button. */}
           <div style={nothingImported
-            ? { display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 14,
-                /* cancels CollapseBody's 16px separation from a section heading,
-                   which isn't there in one-at-a-time — without this the button
-                   sits 16px below the middle of its own card */
-                marginTop: focusMode ? -16 : 0 }
+            ? { display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 14 }
             : undefined}>
             <div className="sb-btnrow" style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center", justifyContent: "center", marginTop: nothingImported ? 0 : 12 }}>
               <button className="sb-btn-hover" style={S.btnPrimary} onClick={() => fileInputRef.current?.click()}><Upload size={15} /> Upload Jibble Time Entries CSV</button>
@@ -5445,9 +5446,15 @@ function SectionHeader({ title, icon: Icon, T, discreet, hint }) {
 }
 
 // Animated collapse/expand wrapper for section content.
-function CollapseBody({ open, children }) {
+/* `topGap` is the separation from the heading above, which not every use has.
+   Pass 0 rather than cancelling it with a negative margin on the content: a
+   grid row sizes to its item's MARGIN box, so a child with `marginTop: -16`
+   shrinks the `1fr` row by 16px, and the inner `overflow: hidden` then clips
+   the content it was supposed to be revealing. That is what chopped the top off
+   the upload button. */
+function CollapseBody({ open, topGap = 16, children }) {
   return (
-    <div style={{ display: "grid", gridTemplateRows: open ? "1fr" : "0fr", transition: "grid-template-rows 0.3s ease", marginTop: open ? 16 : 0 }}>
+    <div style={{ display: "grid", gridTemplateRows: open ? "1fr" : "0fr", transition: "grid-template-rows 0.3s ease", marginTop: open ? topGap : 0 }}>
       <div style={{ overflow: "hidden", opacity: open ? 1 : 0, transition: "opacity 0.2s ease" }}>{children}</div>
     </div>
   );
