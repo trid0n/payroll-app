@@ -727,7 +727,13 @@ const EVENING_THRESHOLD_MIN = 20 * 60;
 const MIDNIGHT_MIN = 24 * 60;
 const HEADER_TEXT = "#ECF1FA";
 const HEADER_EYEBROW = "#9CC4EC";
-const VIC_HOLIDAYS_URL = "https://business.vic.gov.au/business-information/public-holidays/victorian-public-holidays-2026";
+/* Business Victoria publishes one page per year, so the link has to carry the
+   year being asked for. It was hardcoded to 2026, which goes stale on 1 January
+   — exactly the moment the holiday list needs replacing. */
+function vicHolidaysUrl(year) {
+  return `https://business.vic.gov.au/business-information/public-holidays/victorian-public-holidays-${year}`;
+}
+const VIC_HOLIDAYS_URL = vicHolidaysUrl(new Date().getFullYear());
 
 const NAV_ITEMS = [
   { id: "sec-import", label: "Import" },
@@ -1009,7 +1015,10 @@ function weekImportStatus(from, to, todayISO, alreadyCommitted) {
   const off = daysBetweenISO(from, expectedFrom);
   if (off == null) return { tone: "ok", label: span, detail: null };
   const weeksOff = Math.round(off / 7);
-  if (weeksOff === 0) return { tone: "ok", label: span, detail: "the week just gone" };
+  // `correct` is what puts a tick beside it: the one outcome that needs no
+  // second look, and the only one the tone alone can't distinguish — a week with
+  // no readable dates is "ok" too, just unchecked.
+  if (weeksOff === 0) return { tone: "ok", label: span, detail: "the week just gone", correct: true };
   if (weeksOff < 0) {
     const ahead = -weeksOff;
     return { tone: "warn", label: span,
@@ -1740,7 +1749,7 @@ const T_DARK = {
   page: "#070A10", header: "#0A0F1A", card: "#141B29", cardBorder: "#2C394E", divider: "#253144",
   text: "#EEF1F7", textDim: "#A6B4C7", textFaint: "#7C8CA3",
   accent: "#5B9BFF", accentSoft: "#1B2A44", accentContrastText: "#FFFFFF",
-  warn: "#F0A177", warnSoft: "#33221A", good: "#5B9BFF",
+  warn: "#F0A177", warnSoft: "#33221A", good: "#5B9BFF", tickGreen: "#4FC08A",
   missingPayroller: "#E2B84E", missingPayrollerSoft: "#332B18",
   missingJibble: "#E2708A", missingJibbleSoft: "#331F26",
   inputBg: "#161F30", inputBorder: "#3A4C68", rowStripe: "rgba(255,255,255,0.035)", rowHover: "rgba(91,155,255,0.12)",
@@ -1749,7 +1758,12 @@ const T_LIGHT = {
   page: "#F7F9FC", header: "#1B3A63", card: "#FFFFFF", cardBorder: "#DCE3EE", divider: "#EDF1F7",
   text: "#1A2433", textDim: "#5B6B82", textFaint: "#8A96A8",
   accent: "#2A5FA8", accentSoft: "#EAF1FB", accentContrastText: "#FFFFFF",
-  warn: "#B5502E", warnSoft: "#FCEFE6", good: "#2A5FA8",
+  /* `good` is the accent blue, which is what every other confirmation in here
+     uses. `tickGreen` is the one exception: the import's week check is read at a
+     glance, in passing, and a green tick is the thing that reads as "right"
+     without being looked at. Don't spread it — if everything is green, the tick
+     stops meaning anything. */
+  warn: "#B5502E", warnSoft: "#FCEFE6", good: "#2A5FA8", tickGreen: "#1E7A4A",
   missingPayroller: "#9A7A17", missingPayrollerSoft: "#FBF3DE",
   missingJibble: "#B23A56", missingJibbleSoft: "#FBEAEE",
   inputBg: "#FFFFFF", inputBorder: "#D3DCE8", rowStripe: "rgba(27,58,99,0.025)", rowHover: "rgba(42,95,168,0.06)",
@@ -1766,6 +1780,12 @@ function makeStyles(T) {
     tableStyle: { width: "100%", borderCollapse: "collapse", fontSize: 13 },
     thStyle: { textAlign: "left", padding: "8px 9px", borderBottom: `2px solid ${T.divider}`, color: T.textDim, fontWeight: 600, fontSize: 11.5 },
     tdStyle: { padding: "8px 9px", borderBottom: `1px solid ${T.divider}`, color: T.text },
+    /* The rate columns in Employee Rates get their own roomier padding. Eight
+       click-to-copy figures at the table's ordinary 9px were close enough
+       together to be hit by mistake, and a mis-click copies the wrong rate into
+       Payroller with nothing to show it happened. */
+    rateThStyle: { textAlign: "left", padding: "8px 18px", borderBottom: `2px solid ${T.divider}`, color: T.textDim, fontWeight: 600, fontSize: 11.5 },
+    rateTdStyle: { padding: "15px 18px", borderBottom: `1px solid ${T.divider}`, color: T.text },
     badgeStyle: { marginLeft: 8, fontSize: 10, background: T.warnSoft, color: T.warn, borderRadius: 999, padding: "2px 7px", fontWeight: 600 },
     chipStyle: { fontSize: 10.5, background: T.accentSoft, color: T.textDim, borderRadius: 999, padding: "3px 8px", fontWeight: 600 },
     /* The ledger's figures. Not the serif the name above them uses: Georgia's
@@ -1830,6 +1850,9 @@ function App() {
   const [expandedShiftDetail, setExpandedShiftDetail] = useState({});
   const [payrollerPasteText, setPayrollerPasteText] = useState("");
   const [payrollerComparison, setPayrollerComparison] = useState(null);
+  // Reset on every Compare, so a filter left on from last week can't hide a
+  // clean row and read as a missing person.
+  const [onlyDiscrepancies, setOnlyDiscrepancies] = useState(false);
 
   const closeEnough = (a, b, tol = 0.02) => Math.abs((a || 0) - (b || 0)) <= tol;
 
@@ -1994,9 +2017,16 @@ function App() {
       }
     }
 
+    /* Who the table would colour red, worked out once here rather than per cell,
+       so "only the ones with discrepancies" and the cells themselves can't
+       disagree about who that is. Faith's standing hours are a match, so she is
+       not in it. */
+    const mismatchedIds = new Set(matchedRows.filter((r) => !rowOk(r)).map((r) => r.jibble.id));
+
+    setOnlyDiscrepancies(false);
     setPayrollerComparison({
       rows, missingFromPayroller, payrollerGrandTotal, allMatch,
-      faithAssumed, faithAdjustedIds, faithAbsentAssumed, brytnieTax,
+      faithAssumed, faithAdjustedIds, faithAbsentAssumed, brytnieTax, mismatchedIds,
     });
   };
 
@@ -2147,6 +2177,9 @@ function App() {
   const [holidayImportText, setHolidayImportText] = useState("");
   const [holidayImportYear, setHolidayImportYear] = useState(() => new Date().getFullYear());
   const [holidayImportPreview, setHolidayImportPreview] = useState(null);
+  // Controlled, so the new-year prompt can open the loader for you rather than
+  // dropping you on the tab beside a closed disclosure.
+  const [holidayLoaderOpen, setHolidayLoaderOpen] = useState(false);
   const [holidaysUndo, setHolidaysUndo] = useState(null);
   const [holidaysActionMsg, setHolidaysActionMsg] = useState("");
   const [committed, setCommitted] = useState(false);
@@ -2742,7 +2775,14 @@ function App() {
      same width as the ledger, so the card holds one width from the first person
      to the commit. */
   const nothingImported = shifts.length === 0;
-  const focusNarrow = (focusMode && shifts.length > 0 && !reviewOpen) || nothingImported;
+  /* ...with one exception: once the cross-check has actually been run, the card
+     opens out to full width. Twelve columns of "jibble / payroller" pairs don't
+     fit the run's width — each pair wrapped onto two lines around its slash and
+     the last columns sat off the right edge, so reading the one week you most
+     need to read carefully meant scrolling sideways. The max-width transition on
+     the card is what makes that a glide rather than a jump. */
+  const crossCheckWide = isCrossCheck && !!payrollerComparison;
+  const focusNarrow = ((focusMode && shifts.length > 0 && !reviewOpen) || nothingImported) && !crossCheckWide;
 
   /* Switching between the run and the table swaps the whole card's contents, so
      the width was already gliding while the height jumped underneath it. There
@@ -3175,6 +3215,49 @@ function App() {
     return byMonth;
   }, [holidays]);
 
+  /* Once the last holiday on the list has gone past, the list has run out — and
+     a run-out list is invisible: every week simply prices as if there were no
+     public holiday in it, and nothing says otherwise. So this asks, on every
+     open, until a new year's dates are actually loaded.
+
+     Derived from the data rather than dismissible on purpose. A "remind me
+     later" flag would have to be stored and would then be the thing that goes
+     wrong; as it stands the prompt disappears the moment, and only the moment,
+     there is a holiday still ahead. */
+  const holidayYearPrompt = useMemo(() => {
+    const now = new Date();
+    const pad = (n) => String(n).padStart(2, "0");
+    const today = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+    const dates = holidays.map((h) => h.date).filter(Boolean).sort();
+    const last = dates.length ? dates[dates.length - 1] : null;
+    if (last && last >= today) return null;
+    /* The year wanted is the one after the list ends — on 27 December that is
+       next year, even though this year isn't over. Floored at the current year
+       so a list left stale for years asks for this year's dates, not a year
+       that has already been and gone. */
+    const lastYear = last ? parseInt(last.slice(0, 4), 10) : now.getFullYear() - 1;
+    const lastEntry = last ? holidays.find((h) => h.date === last) : null;
+    const lastLabel = last
+      ? `${lastEntry && lastEntry.name ? `${lastEntry.name}, ` : ""}${parseInt(last.slice(8, 10), 10)} ${MONTH_NAMES[parseInt(last.slice(5, 7), 10) - 1].slice(0, 3)} ${last.slice(0, 4)}`
+      : null;
+    return { year: Math.max(lastYear + 1, now.getFullYear()), last, lastLabel };
+  }, [holidays]);
+
+  /* Straight to the loader with the year already selected. Opening the
+     disclosure matters: left shut, the paste box it wants is invisible and the
+     prompt lands you on a tab with nothing obvious to do. */
+  const goLoadHolidays = useCallback(() => {
+    const year = holidayYearPrompt ? holidayYearPrompt.year : new Date().getFullYear();
+    setActiveTab("sec-rates");
+    setHolidayImportYear(year);
+    setHolidayLoaderOpen(true);
+    window.setTimeout(() => {
+      const el = document.getElementById("public-holidays");
+      if (!el) return;
+      window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - 12, behavior: "smooth" });
+    }, 60);
+  }, [holidayYearPrompt]);
+
   const yearOptions = useMemo(() => {
     const currentReal = new Date().getFullYear();
     const arr = [];
@@ -3383,6 +3466,32 @@ function App() {
         {!storageReady && <div style={{ fontSize: 13, color: T.textDim }}>Loading saved settings…</div>}
         {saveErr && <div className="sb-card" style={S.cardStyle}><span style={{ color: T.warn, fontSize: 13 }}>{saveErr}</span></div>}
 
+        {/* Shown on every tab and on every open until the list is refilled — see
+            `holidayYearPrompt`. There is no dismiss: a public holiday priced as an
+            ordinary day is a silent underpayment, so this is the one thing in here
+            that keeps asking. */}
+        {holidayYearPrompt && (
+          <div className="sb-card" style={{ ...S.cardStyle, border: `1px solid ${T.warn}66`, background: T.warnSoft,
+                                            display: "flex", alignItems: "center", justifyContent: "center", gap: 16, flexWrap: "wrap" }}>
+            <AlertTriangle size={22} style={{ color: T.warn, flexShrink: 0 }} />
+            <div style={{ fontSize: 13, color: T.text, textAlign: "left", maxWidth: 620 }}>
+              <strong style={{ color: T.warn }}>The public holiday list has run out.</strong>{" "}
+              {holidayYearPrompt.lastLabel
+                ? `${holidayYearPrompt.lastLabel} was the last date on it`
+                : "There are no public holidays on it at all"}, so from now on every day
+              will be priced as an ordinary one until {holidayYearPrompt.year}'s dates are loaded.
+              {" "}
+              <a href={vicHolidaysUrl(holidayYearPrompt.year)} target="_blank" rel="noopener noreferrer"
+                 style={{ color: T.accent, fontWeight: 600, textDecoration: "none", whiteSpace: "nowrap" }}>
+                Official {holidayYearPrompt.year} dates <ExternalLink size={11} />
+              </a>
+            </div>
+            <button className="sb-btn-hover" style={S.btnPrimary} onClick={goLoadHolidays}>
+              Load {holidayYearPrompt.year}'s holidays
+            </button>
+          </div>
+        )}
+
         {/* The backup bar (choose folder / import / export) was removed: saving is
             automatic and there is nothing here for anyone to have to do. Export and
             import still exist as console functions — see the useEffect that defines
@@ -3458,6 +3567,7 @@ function App() {
               {importWeekCheck.tone === "warn" && <AlertTriangle size={14} style={{ flexShrink: 0 }} />}
               <span style={{ fontWeight: 700 }}>{importWeekCheck.label}</span>
               {importWeekCheck.detail && <span>— {importWeekCheck.detail}</span>}
+              {importWeekCheck.correct && <CheckCircle2 size={14} style={{ color: T.tickGreen, flexShrink: 0 }} />}
             </div>
           )}
 
@@ -4130,8 +4240,14 @@ function App() {
                           <div style={{ fontSize: 12.5, color: T.textDim }}>
                             Set <strong style={{ color: T.text }}>{b.name}'s</strong> tax template to
                           </div>
-                          <div style={{ fontSize: 26, fontWeight: 700, color: T.warn, lineHeight: 1.25, fontVariantNumeric: "tabular-nums" }}>
-                            {money(b.target)}
+                          {/* Click-to-copy, like every other figure that gets typed
+                              into Payroller. The clipboard gets the bare number, not
+                              the formatted dollars — a "$" in a tax template field is
+                              one more thing to delete. */}
+                          <div style={{ lineHeight: 1.25 }}>
+                            <ClickCopyEdit value={b.target} displayText={money(b.target)} copyText={b.target}
+                              editable={false} onCommit={() => {}} T={T} width={170}
+                              displayStyle={{ fontSize: 26, fontWeight: 700, color: T.warn, fontVariantNumeric: "tabular-nums" }} />
                           </div>
                           {/* Her template still carries LAST week's figure at this point, so
                               that is deliberately not shown as a number to compare against.
@@ -4194,6 +4310,19 @@ function App() {
                       </div>
                     )}
 
+                    {/* The red cells are easy to miss in a twelve-column table of
+                        fourteen people. This cuts it down to the people the week
+                        actually turns on, and the names are still the buttons that
+                        open each of their own cards. */}
+                    {payrollerComparison.mismatchedIds.size > 0 && (
+                      <div style={{ display: "flex", justifyContent: "center", marginBottom: 10 }}>
+                        <button className="sb-btn-hover" style={S.btnSecondary} onClick={() => setOnlyDiscrepancies((v) => !v)}>
+                          {onlyDiscrepancies
+                            ? "Show everyone"
+                            : `Show only the ${payrollerComparison.mismatchedIds.size} with discrepancies`}
+                        </button>
+                      </div>
+                    )}
                     <div className="sb-table" style={{ overflowX: "auto" }}>
                       <table style={S.tableStyle}>
                         <thead>
@@ -4204,7 +4333,9 @@ function App() {
                           </tr>
                         </thead>
                         <tbody>
-                          {payrollerComparison.rows.filter((r) => r.jibble).map((r) => {
+                          {payrollerComparison.rows
+                            .filter((r) => r.jibble && (!onlyDiscrepancies || payrollerComparison.mismatchedIds.has(r.jibble.id)))
+                            .map((r) => {
                             const j = r.jibble, p = r.payroller;
                             /* The ordinary-hours and total cells are the two Faith's standing
                                time lands in. Without this they'd read red under a banner saying
@@ -4213,8 +4344,11 @@ function App() {
                             const allowance = payrollerComparison.faithAdjustedIds.has(j.id) ? FAITH_IMPLIED_HOURS : 0;
                             const cell = (jv, pv, decimals = 2, allow = 0) => {
                               const ok = closeEnough(jv + allow, pv, decimals === 0 ? 0.5 : 0.02);
+                              // nowrap: the two halves of a pair have to stay on one
+                              // line. Wrapped, the slash left one number sitting
+                              // directly on top of the other.
                               return (
-                                <td style={{ ...S.tdStyle, color: ok ? T.text : T.warn, fontWeight: ok ? 400 : 700 }}>
+                                <td style={{ ...S.tdStyle, color: ok ? T.text : T.warn, fontWeight: ok ? 400 : 700, whiteSpace: "nowrap" }}>
                                   {jv.toFixed(decimals)} / {pv.toFixed(decimals)}
                                   {ok && allow > 0 && <span style={{ color: T.textFaint, fontSize: 10, marginLeft: 3 }}>+{allow}</span>}
                                 </td>
@@ -4241,7 +4375,7 @@ function App() {
                                 {cell(j.buckets.otTier1, p.otTier1)}
                                 {cell(j.buckets.otTier2, p.otTier2)}
                                 {cell(j.totalHours, p.total, 2, allowance)}
-                                <td style={{ ...S.tdStyle, color: kmCellOk ? T.text : T.warn, fontWeight: kmCellOk ? 400 : 700 }}>
+                                <td style={{ ...S.tdStyle, color: kmCellOk ? T.text : T.warn, fontWeight: kmCellOk ? 400 : 700, whiteSpace: "nowrap" }}>
                                   {Math.round(j.weekKm)} / {p.km}
                                   {/* The distance reconciles even when a rate component is
                                       missing or stale, because every line carries the same
@@ -4427,10 +4561,15 @@ function App() {
             <table style={S.tableStyle}>
               <thead>
                 <tr>
-                  <th style={S.thStyle}>Name</th><th style={S.thStyle}>Level</th><th style={S.thStyle}>Hourly</th>
-                  <th style={S.thStyle}>Afternoon</th><th style={S.thStyle}>Night</th><th style={S.thStyle}>Saturday</th>
-                  <th style={S.thStyle}>Sunday</th><th style={S.thStyle}>Public holiday</th><th style={S.thStyle}>Km YTD</th>
+                  {/* Km before the rates: the km figures are what gets read and
+                      acted on every week, the rate card is reference. The rates
+                      also carry their own roomier padding, so grouping them at
+                      the end keeps that spacing out of the km columns. */}
+                  <th style={S.thStyle}>Name</th><th style={S.thStyle}>Level</th><th style={S.thStyle}>Km YTD</th>
                   <th style={S.thStyle}>Km rate now</th><th style={S.thStyle}>Km to threshold</th>
+                  <th style={{ ...S.rateThStyle, borderLeft: `1px solid ${T.divider}` }}>Hourly</th>
+                  <th style={S.rateThStyle}>Afternoon</th><th style={S.rateThStyle}>Night</th><th style={S.rateThStyle}>Saturday</th>
+                  <th style={S.rateThStyle}>Sunday</th><th style={S.rateThStyle}>Public holiday</th>
                 </tr>
               </thead>
               <tbody>
@@ -4445,12 +4584,6 @@ function App() {
                     <tr>
                       <td style={{ ...S.tdStyle, fontWeight: 600 }}>{p.name}{p.flatRateOnly && <span style={S.badgeStyle}>flat rate only</span>}</td>
                       <td style={S.tdStyle}>{lvl.label}</td>
-                      <td style={S.tdStyle}>{lvl.flat ? "—" : <ClickCopyEdit value={lvl.hourly} displayText={money(lvl.hourly)} copyText={lvl.hourly} editable={false} T={T} width={64} />}</td>
-                      <td style={S.tdStyle}>{lvl.flat ? "—" : <ClickCopyEdit value={lvl.afternoon} displayText={money(lvl.afternoon)} copyText={lvl.afternoon} editable={false} T={T} width={64} />}</td>
-                      <td style={S.tdStyle}>{lvl.flat ? "—" : <ClickCopyEdit value={lvl.night} displayText={money(lvl.night)} copyText={lvl.night} editable={false} T={T} width={64} />}</td>
-                      <td style={S.tdStyle}>{lvl.flat ? "—" : <ClickCopyEdit value={lvl.saturday} displayText={money(lvl.saturday)} copyText={lvl.saturday} editable={false} T={T} width={64} />}</td>
-                      <td style={S.tdStyle}>{lvl.flat ? "—" : <ClickCopyEdit value={lvl.sunday} displayText={money(lvl.sunday)} copyText={lvl.sunday} editable={false} T={T} width={64} />}</td>
-                      <td style={S.tdStyle}>{lvl.flat ? <ClickCopyEdit value={lvl.hourly} displayText={money(lvl.hourly)} copyText={lvl.hourly} editable={false} T={T} width={64} /> : <ClickCopyEdit value={lvl.publicHoliday} displayText={money(lvl.publicHoliday)} copyText={lvl.publicHoliday} editable={false} T={T} width={64} />}</td>
                       <td style={S.tdStyle}>
                         <button
                           onClick={() => {
@@ -4472,6 +4605,12 @@ function App() {
                       </td>
                       <td style={{ ...S.tdStyle, fontWeight: 600, color: over ? T.warn : T.good }}>{over ? `${money(kmSettings.overExempt)}/km exempt` : `${money(kmSettings.underTaxable)}+${money(kmSettings.underExempt)}/km`}</td>
                       <td style={S.tdStyle}>{over ? "over threshold" : `${remaining.toLocaleString()} km left`}</td>
+                      <td style={{ ...S.rateTdStyle, borderLeft: `1px solid ${T.divider}` }}>{lvl.flat ? "—" : <ClickCopyEdit value={lvl.hourly} displayText={money(lvl.hourly)} copyText={lvl.hourly} editable={false} T={T} width={80} />}</td>
+                      <td style={S.rateTdStyle}>{lvl.flat ? "—" : <ClickCopyEdit value={lvl.afternoon} displayText={money(lvl.afternoon)} copyText={lvl.afternoon} editable={false} T={T} width={80} />}</td>
+                      <td style={S.rateTdStyle}>{lvl.flat ? "—" : <ClickCopyEdit value={lvl.night} displayText={money(lvl.night)} copyText={lvl.night} editable={false} T={T} width={80} />}</td>
+                      <td style={S.rateTdStyle}>{lvl.flat ? "—" : <ClickCopyEdit value={lvl.saturday} displayText={money(lvl.saturday)} copyText={lvl.saturday} editable={false} T={T} width={80} />}</td>
+                      <td style={S.rateTdStyle}>{lvl.flat ? "—" : <ClickCopyEdit value={lvl.sunday} displayText={money(lvl.sunday)} copyText={lvl.sunday} editable={false} T={T} width={80} />}</td>
+                      <td style={S.rateTdStyle}>{lvl.flat ? <ClickCopyEdit value={lvl.hourly} displayText={money(lvl.hourly)} copyText={lvl.hourly} editable={false} T={T} width={80} /> : <ClickCopyEdit value={lvl.publicHoliday} displayText={money(lvl.publicHoliday)} copyText={lvl.publicHoliday} editable={false} T={T} width={80} />}</td>
                     </tr>
                     {/* sb-detailrow: this row is a container, not data, so it opts out
                         of the row hover tint and out of the sticky first-column
@@ -4486,39 +4625,49 @@ function App() {
                             rather than against the table's full scroll width. */}
                         <div id={`kmperson-${p.id}`} style={{ position: "sticky", left: 0, width: "var(--sb-visible-w)" }}>
                           <CollapseBody open={kmOpen}>
-                            <div style={{ padding: "6px 10px 18px", textAlign: "center" }}>
-                              <div style={{ fontSize: 11.5, fontWeight: 700, color: T.textDim, textTransform: "uppercase", letterSpacing: "0.04em", marginBottom: 8 }}>
-                                {p.name} · km by week · FY {currentFY}
-                              </div>
-                              {kmWeeks.length === 0 ? (
-                                <div style={{ fontSize: 12.5, color: T.textFaint, fontStyle: "italic" }}>No committed weeks for them this financial year.</div>
-                              ) : (
-                                <table style={{ ...S.tableStyle, width: "min(100%, 620px)", margin: "0 auto" }}>
-                                  <thead><tr><th style={S.thStyle}>Week</th><th style={{ ...S.thStyle, textAlign: "right" }}>Km</th><th style={{ ...S.thStyle, textAlign: "right" }}>Running</th></tr></thead>
-                                  <tbody>
+                            {/* A closed-off block in the same shape as a shift-detail
+                                day: a tinted header strip, hairline-separated rows,
+                                one border round the lot. It used to be a borderless
+                                table centred in a strip as wide as the window, so the
+                                empty gutters either side of it read as a hole in the
+                                table rather than as margin. */}
+                            <div style={{ padding: "4px 10px 18px" }}>
+                              <div style={{ width: "min(100%, 560px)", margin: "0 auto", border: `1px solid ${T.divider}`, borderRadius: 12, overflow: "hidden", textAlign: "left" }}>
+                                <div style={{ padding: "7px 13px", background: T.accentSoft, fontSize: 11.5, fontWeight: 700, color: T.textDim, textTransform: "uppercase", letterSpacing: "0.04em" }}>
+                                  {p.name} · km by week · FY {currentFY}
+                                </div>
+                                {kmWeeks.length === 0 ? (
+                                  <div style={{ padding: "11px 13px", borderTop: `1px solid ${T.divider}`, fontSize: 12.5, color: T.textFaint, fontStyle: "italic" }}>
+                                    No committed weeks for them this financial year.
+                                  </div>
+                                ) : (
+                                  <>
+                                    <div style={{ display: "flex", alignItems: "baseline", gap: 10, padding: "6px 13px", borderTop: `1px solid ${T.divider}`, fontSize: 10.5, fontWeight: 700, color: T.textFaint, textTransform: "uppercase", letterSpacing: "0.04em" }}>
+                                      <span style={{ flex: 1, minWidth: 0 }}>Week</span>
+                                      <span style={{ width: 76, textAlign: "right", flexShrink: 0 }}>Km</span>
+                                      <span style={{ width: 86, textAlign: "right", flexShrink: 0 }}>Running</span>
+                                    </div>
                                     {(() => {
                                       let running = 0;
                                       return kmWeeks.map((w) => {
                                         running += w.km;
                                         return (
-                                          <tr key={w.id}>
-                                            <td style={{ ...S.tdStyle, fontWeight: 600 }}>{formatWeekRange(w.dateFrom, w.dateTo)}</td>
-                                            <td style={{ ...S.tdStyle, textAlign: "right", fontVariantNumeric: "tabular-nums", color: w.km ? T.text : T.textFaint }}>{w.km.toLocaleString()}</td>
-                                            <td style={{ ...S.tdStyle, textAlign: "right", fontVariantNumeric: "tabular-nums", color: T.textDim }}>{running.toLocaleString()}</td>
-                                          </tr>
+                                          <div key={w.id} style={{ display: "flex", alignItems: "baseline", gap: 10, padding: "9px 13px", borderTop: `1px solid ${T.divider}` }}>
+                                            <span style={{ flex: 1, minWidth: 0, fontSize: 12.5, fontWeight: 600, color: T.text }}>{formatWeekRange(w.dateFrom, w.dateTo)}</span>
+                                            <span style={{ width: 76, textAlign: "right", flexShrink: 0, fontSize: 12.5, fontVariantNumeric: "tabular-nums lining-nums", color: w.km ? T.text : T.textFaint }}>{w.km.toLocaleString()}</span>
+                                            <span style={{ width: 86, textAlign: "right", flexShrink: 0, fontSize: 12.5, fontVariantNumeric: "tabular-nums lining-nums", color: T.textDim }}>{running.toLocaleString()}</span>
+                                          </div>
                                         );
                                       });
                                     })()}
-                                  </tbody>
-                                  <tfoot>
-                                    <tr>
-                                      <th style={{ ...S.thStyle, textAlign: "left" }}>{kmWeeks.length} week{kmWeeks.length === 1 ? "" : "s"}</th>
-                                      <th style={{ ...S.thStyle, textAlign: "right" }}>{kmWeeks.reduce((a, w) => a + w.km, 0).toLocaleString()}</th>
-                                      <th style={S.thStyle}></th>
-                                    </tr>
-                                  </tfoot>
-                                </table>
-                              )}
+                                    <div style={{ display: "flex", alignItems: "baseline", gap: 10, padding: "8px 13px", borderTop: `1px solid ${T.divider}`, background: T.accentSoft }}>
+                                      <span style={{ flex: 1, minWidth: 0, fontSize: 11.5, fontWeight: 700, color: T.text }}>{kmWeeks.length} week{kmWeeks.length === 1 ? "" : "s"}</span>
+                                      <span style={{ width: 76, textAlign: "right", flexShrink: 0, fontSize: 12.5, fontWeight: 700, color: T.text, fontVariantNumeric: "tabular-nums lining-nums" }}>{kmWeeks.reduce((a, w) => a + w.km, 0).toLocaleString()}</span>
+                                      <span style={{ width: 86, flexShrink: 0 }} />
+                                    </div>
+                                  </>
+                                )}
+                              </div>
                             </div>
                           </CollapseBody>
                         </div>
@@ -4530,10 +4679,11 @@ function App() {
               </tbody>
               <tfoot>
                 <tr>
-                  <th style={S.thStyle}>Name</th><th style={S.thStyle}>Level</th><th style={S.thStyle}>Hourly</th>
-                  <th style={S.thStyle}>Afternoon</th><th style={S.thStyle}>Night</th><th style={S.thStyle}>Saturday</th>
-                  <th style={S.thStyle}>Sunday</th><th style={S.thStyle}>Public holiday</th><th style={S.thStyle}>Km YTD</th>
+                  <th style={S.thStyle}>Name</th><th style={S.thStyle}>Level</th><th style={S.thStyle}>Km YTD</th>
                   <th style={S.thStyle}>Km rate now</th><th style={S.thStyle}>Km to threshold</th>
+                  <th style={{ ...S.rateThStyle, borderLeft: `1px solid ${T.divider}` }}>Hourly</th>
+                  <th style={S.rateThStyle}>Afternoon</th><th style={S.rateThStyle}>Night</th><th style={S.rateThStyle}>Saturday</th>
+                  <th style={S.rateThStyle}>Sunday</th><th style={S.rateThStyle}>Public holiday</th>
                 </tr>
               </tfoot>
             </table>
@@ -4666,7 +4816,7 @@ function App() {
             </div>
           </div>
 
-          <div style={{ marginTop: 26 }}>
+          <div id="public-holidays" style={{ marginTop: 26, scrollMarginTop: 12 }}>
             <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", flexWrap: "wrap", gap: 8, marginBottom: 10 }}>
               <div style={{ fontWeight: 600, fontSize: 13.5 }}>Public holidays</div>
               <a href={VIC_HOLIDAYS_URL} target="_blank" rel="noopener noreferrer" style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 12, fontWeight: 600, color: T.accent, textDecoration: "none" }}>
@@ -4700,7 +4850,7 @@ function App() {
               <button className="sb-btn-hover" style={S.btnSecondary} onClick={addHoliday}><Plus size={14} /> Add holiday</button>
             </div>
 
-            <details style={{ marginTop: 16 }}>
+            <details open={holidayLoaderOpen} onToggle={(e) => setHolidayLoaderOpen(e.currentTarget.open)} style={{ marginTop: 16 }}>
               <summary style={{ cursor: "pointer", fontSize: 13, color: T.accent, fontWeight: 600 }}>Load a fresh year's list (replaces everything below)</summary>
               <p style={{ fontSize: 12.5, color: T.textDim, marginTop: 8 }}>
                 Open the <a href={VIC_HOLIDAYS_URL} target="_blank" rel="noopener noreferrer">Business Victoria public holidays page</a> for the year you need, select and copy the table, then paste it below.

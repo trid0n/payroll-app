@@ -519,6 +519,15 @@ invisible, because nothing is there to notice.
 
 ### Per-person km history (Employee Rates)
 
+The table reads **Name, Level, Km YTD, Km rate now, Km to threshold, then the
+six rates** — km first, at Liam's request, because the km figures are what gets
+read and acted on every week and the rate card is reference. The rate cells
+carry their own roomier padding (`rateTdStyle`/`rateThStyle`, 15px × 18px) and
+80px click targets: eight click-to-copy figures at the table's ordinary 9px
+were fiddly to hit, and a mis-click copies the wrong rate into Payroller with
+nothing on screen to show it happened. A hairline on the Hourly column's left
+edge separates the two groups.
+
 Clicking someone's **Km YTD** figure opens their week-by-week km for the current
 financial year, with a running total — the breakdown behind that one number.
 
@@ -532,8 +541,15 @@ financial year, with a running total — the breakdown behind that one number.
 - The panel is `position: sticky; left: 0` inside the row. The rates table is
   far wider than the screen and scrolls horizontally, so a panel laid out across
   the full row would have its columns off to the right; sticky pins it to the
-  visible edge and `width: max-content` keeps it as narrow as its own three
-  columns.
+  visible edge.
+- **It is a closed-off block, in the same shape as a shift-detail day**: a
+  tinted header strip, hairline-separated rows, one border round the lot, 560px
+  centred in the sticky strip. It was a borderless table centred in a strip as
+  wide as the window, and Liam's words were that the gaps either side were
+  awkward — a bare table floating in that much space reads as a hole in the
+  table above it rather than as margin. The border is what turns the gutters
+  into margin. Divs, not a nested `<table>`, so none of `.sb-table`'s own rules
+  can reach it.
 - The running total should land on the person's `kmYTD`. If it doesn't, a sheet
   was deleted or a YTD was edited by hand after the fact — useful to know, which
   is part of why the column is there.
@@ -572,6 +588,39 @@ so this is testable on any date; the `useMemo` just feeds it the real one.
 It renders *outside* the `(!focusMode || shifts.length === 0)` block that wraps
 the upload controls. That block hides as soon as a week loads and one-at-a-time
 takes over, which is exactly when you most need telling which week you're on.
+
+**The green tick is the `correct` flag on the result**, not the tone. "ok" also
+covers a week whose dates couldn't be read, which is unchecked rather than
+right, and a tick on that would be a lie. `T.tickGreen` is the only green in
+either palette — every other confirmation in the app is `T.good`, which is the
+accent blue. Liam asked for green specifically here because this line is read in
+passing. **Don't spread it:** if every confirmation is green the tick stops
+carrying any information.
+
+### The holiday list running out (`holidayYearPrompt`)
+
+Once the last date on the holiday list has gone past, a banner sits above every
+tab until a new year's dates are loaded, with a button that switches to the
+Rates tab, opens the bulk-import disclosure and preselects the year.
+
+- **It is derived from the data, not dismissible.** The condition is simply
+  "the latest holiday on the list is before today", so it clears the moment —
+  and only the moment — there is a holiday still ahead. A "remind me later"
+  flag would have to be stored, and would then be the thing that goes wrong.
+  It survives a reload for free, which is what "keeps prompting on opening"
+  needs.
+- **A run-out list is otherwise invisible.** Nothing flags it: every week just
+  quietly prices a public holiday as an ordinary day. That is a silent
+  underpayment, which is why this is the one thing in the app that nags.
+- The year asked for is `max(year of the last holiday + 1, this year)`. On 27
+  December that is next year, even though this year isn't over; a list left
+  stale for years asks for the current year rather than one already gone.
+- `vicHolidaysUrl(year)` replaced the hardcoded `VIC_HOLIDAYS_URL`, which
+  pointed at the 2026 page — Business Victoria publishes one page per year, so
+  a fixed link goes stale on 1 January, exactly when it is needed.
+- The bulk-import `<details>` is controlled (`holidayLoaderOpen`) so the button
+  can open it. Note the testing gotcha about driving controls inside a closed
+  `<details>` further down — it applies to this one.
 
 ### The km rate lines (`kmCheck`)
 
@@ -657,6 +706,11 @@ nothing; and the panel prints how it arrived at the base ("read from the paste
 as $250.00 net + $150.00 tax added back"), so a misread line is visible instead
 of silently producing a number that gets typed into a payroll system. **Narrow
 these patterns the moment a real paste shows the actual wording.**
+
+The figure itself is a `ClickCopyEdit` (not editable) like every other number
+that gets typed into Payroller. **It copies the bare number, not the formatted
+dollars** — a `$` in a tax template field is one more thing to delete. It is
+given a fixed width for the usual reason.
 
 ### Faith's implied hours in the cross-check
 
@@ -805,13 +859,30 @@ so one key covers Jibble's "Melanie J Butler" style and Payroller's hyphenated
     order.
   - **The card narrows to `FOCUS_CARD_WIDTH`** while that is all that's on
     screen (`focusNarrow`). The cross-check card is narrowed with it, at Liam's
-    request, so the card is one width the whole way through the run — its
-    comparison table scrolls sideways inside it instead. Still full width for
-    the question gate, whose rows are wider than this, and for the import
-    controls once a week is loaded, since by then they sit above a table of
-    everyone. `width: "100%"` has to go with the max-width or the card
-    shrink-wraps its content in the flex column and changes size as you arrow
-    past someone who didn't work.
+    request, so the card is one width from the first person to the moment you
+    press Compare. Still full width for the question gate, whose rows are wider
+    than this, and for the import controls once a week is loaded, since by then
+    they sit above a table of everyone. `width: "100%"` has to go with the
+    max-width or the card shrink-wraps its content in the flex column and
+    changes size as you arrow past someone who didn't work.
+
+    **Once the cross-check has run it opens back out to full width**
+    (`crossCheckWide`). It used to stay narrow with its comparison table
+    scrolling sideways inside it, which Liam asked to be rid of: twelve columns
+    of `jibble / payroller` pairs don't fit 560px, so every pair wrapped around
+    its slash into two stacked numbers and the last columns sat off the right
+    edge — on the one screen in the app you read a figure at a time against a
+    payroll system. The cells carry `whiteSpace: "nowrap"` as well, so a pair
+    can never stack again at any width. Stepping back to a person re-narrows it;
+    the `transition: max-width` makes both a glide.
+
+    **A button above the table cuts it to just the people with discrepancies**
+    (`onlyDiscrepancies`, against `mismatchedIds` from the comparison). The set
+    is worked out once in `computePayrollerComparison` from the same `rowOk` the
+    cells colour by, so the filter and the red cells cannot disagree about who
+    is wrong — and Faith's standing hours count as a match, so she is not in it.
+    The filter resets on every Compare: left on from last week it would hide a
+    clean row and read as a missing person.
 
     **The wide end is `"100%"`, not `undefined`.** It was `undefined` for a
     long time, which meant the `transition: max-width` beside it had never once
@@ -915,6 +986,9 @@ so one key covers Jibble's "Melanie J Butler" style and Payroller's hyphenated
   heading you just clicked stays on screen. `revealShiftDetail` is the older,
   narrower version of the same thing.
 - **Theming** — pull colours from `T`; never hardcode them in a component.
+  `good` is the accent blue in both palettes — the app has no green except
+  `tickGreen`, which exists for the import week check's tick alone. See "Did
+  you import the right week?".
 
 ---
 
