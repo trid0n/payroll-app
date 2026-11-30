@@ -958,6 +958,43 @@ so one key covers Jibble's "Melanie J Butler" style and Payroller's hyphenated
       drive the element with, and what they put back afterwards is exactly what
       React wrote. Don't make it dynamic.
 
+      **The file is acknowledged as well as expanded** — Liam asked for "a
+      little visual acknowledgement that the file's been put into the webpage".
+      Two halves of one gesture:
+
+      - **The card's own edge lights up** (`.sb-landed` / the `sb-land`
+        keyframes), blooming over the first 18% and then taking the remaining
+        ~900ms to go out, so it rises while the card is still growing. Both
+        shadows keep fixed geometry and only their alpha moves, so the flash
+        cannot shift a card the beat was spent keeping still. The last keyframe
+        puts `border-color` back exactly where the inline style has it, so the
+        hand-back when the animation ends isn't a visible step.
+
+        It is fired *before* the layout effect's early return, so a re-import
+        that happens to land on the same height still acknowledges the file —
+        that is the case with no expansion to read as acknowledgement, so it is
+        the one that needs it most. Restarting it needs the remove/reflow/add
+        dance; re-adding a class the element already carries does nothing.
+
+      - **A line naming the file**, with a tick, above the week check. The
+        upload controls carry the filename and their own "CSV loaded." already,
+        but that whole block hides the moment a week lands in one-at-a-time —
+        which is the mode the week is actually read in — so there was nothing
+        left on screen saying the file had gone in at all. The line therefore
+        renders only where those controls don't, or it would be a third copy of
+        the same fact. It is inside the measured content, so it costs the
+        destination height 22px and shifts nothing afterwards.
+
+        One line, ellipsised, never wrapped: a real export's name takes two
+        lines on a 560px card. No `minWidth: 0` is needed on the span despite
+        it being a flex item — its own `overflow: hidden` already drops the
+        automatic minimum size to zero, which is the same CSS rule as the
+        CollapseBody scroller trap, for once working in our favour.
+
+        **The tick is `T.good`, not `T.tickGreen`.** It sits directly above the
+        week check's green one, and the green has to keep meaning "the right
+        week" alone.
+
       **Measuring any of this in a hidden browser pane will mislead you.**
       `requestAnimationFrame` doesn't fire and transitions don't advance, so a
       trace reads as "the width never moved, then jumped after release" when it
@@ -965,6 +1002,15 @@ so one key covers Jibble's "Melanie J Butler" style and Payroller's hyphenated
       `getAnimations()` — `currentTime`, and the `calc(% + px)` that max-width
       interpolates through — rather than believing `getBoundingClientRect` over
       time.
+
+      Better still, don't sample over time at all: **drive `currentTime`
+      yourself.** `getAnimations()`, then `pause()` and set `currentTime` to the
+      instants you care about, reading `getComputedStyle` at each. That is
+      deterministic, needs no wall clock, and works in a pane that is throttled
+      — it is how the flash's shape was checked (peak alpha at 198ms, back to
+      the base shadow and border exactly at 1100ms, identical `getBoundingClientRect`
+      at every sample, which is what proves it moves nothing). Parking an
+      animation at its peak also makes it screenshottable.
 
     - **The target is measured with transitions off.** Measured mid-transition
       the table is read while still squeezed into 560px, which came out 71px
