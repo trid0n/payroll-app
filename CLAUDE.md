@@ -912,6 +912,28 @@ so one key covers Jibble's "Melanie J Butler" style and Payroller's hyphenated
     to the second a frame later. Liam asked for it to "expand gradually and
     smartly".
 
+    - **The import does the same FLIP, with a beat first** (`growTick` and the
+      layout effect beside it). The card went from the 81px button to a whole
+      week in one frame, which read as the page jumping. It now holds the old
+      height for 180ms — the new week is already rendered behind the clip, so
+      what you see first is the week's own date line — and then grows into it
+      over 520ms on an ease-out cubic.
+
+      **The pause is the point.** Expanding on the same frame the file is read
+      is only the jump with a ramp on it; holding first makes the expansion its
+      own movement, arriving after the file picker has closed rather than
+      underneath it. Liam asked for it to happen "slightly after selecting the
+      file".
+
+      A harder curve was tried first (`cubic-bezier(.16,.84,.34,1)`) and covered
+      40% of the distance in the first 50ms — a snap followed by a crawl.
+      Measured: 18% at 33ms, 59% at 133ms, 86% at 250ms, 99% at 417ms.
+
+      Note the card's own `transition` prop is a constant string, so React never
+      rewrites it and the longer transition set on the element survives the
+      re-renders during the animation. If that prop is ever made dynamic, this
+      and `switchFocusMode` both need rechecking.
+
     - **The target is measured with transitions off.** Measured mid-transition
       the table is read while still squeezed into 560px, which came out 71px
       taller than it ends up — the card glided to the wrong height and dropped

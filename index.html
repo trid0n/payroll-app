@@ -2299,8 +2299,14 @@ function App() {
 
   const handleParse = useCallback(
     (text) => {
+      /* Measured here, before the new week lands, while the card is still the
+         small pre-import one — the expansion itself happens a beat later. See
+         the layout effect beside `switchFocusMode`. */
+      const fromH = cardRef.current ? cardRef.current.getBoundingClientRect().height : null;
       const { shifts: parsed, error, skipped, format } = parseJibbleCSV(text);
       if (error) { setParseMsg(error); setParseOk(false); setShifts([]); setCsvFormat(null); return; }
+      growFrom.current = fromH;
+      setGrowTick((t) => t + 1);
       setShifts(parsed);
       setCsvFormat(format);
       setParseOk(true);
@@ -2849,6 +2855,62 @@ function App() {
     }, MODE_SWITCH_MS + 40);
   }, [focusMode]);
   useEffect(() => () => clearTimeout(modeTimer.current), []);
+
+  /* The same FLIP, for the import. The card went from the 81px button to a whole
+     week in one frame, which read as the page jumping rather than as something
+     opening. It now holds the old height for a beat, then grows into the new one.
+
+     The beat is the point. Expanding on the same frame the file is read is just
+     the jump with a ramp on it; a pause first makes the expansion its own
+     movement, and it lands after the file picker has closed rather than
+     underneath it.
+
+     Height and overflow go straight on the element for the same reason
+     switchFocusMode does it — React only rewrites style properties whose value
+     changed, so neither the pinned height nor the longer transition can be wiped
+     out by a re-render mid-animation (FocusSlide measuring the new ledger is one
+     that happens every time). */
+  const IMPORT_GROW_DELAY_MS = 180;
+  const IMPORT_GROW_MS = 520;
+  const growFrom = useRef(null);
+  const growTimer = useRef(null);
+  const [growTick, setGrowTick] = useState(0);
+  useLayoutEffect(() => {
+    const fromH = growFrom.current;
+    growFrom.current = null;
+    const el = cardRef.current;
+    if (fromH == null || !el) return;
+
+    const savedTransition = el.style.transition;
+    const release = () => { el.style.height = ""; el.style.overflow = ""; el.style.transition = savedTransition; };
+
+    // Hold the old size. The week is already rendered behind the clip.
+    el.style.transition = "none";
+    el.style.height = `${fromH}px`;
+    el.style.overflow = "hidden";
+    void el.offsetHeight;
+
+    clearTimeout(growTimer.current);
+    growTimer.current = setTimeout(() => {
+      /* Unpinned with nothing transitioning, so this is the height the content
+         actually wants. Measured mid-transition it would be wherever the
+         animation had got to, and the card would stop short. */
+      el.style.transition = "none";
+      el.style.height = "";
+      const to = el.offsetHeight;
+      if (Math.abs(to - fromH) < 2) { release(); return; }
+      el.style.height = `${fromH}px`;
+      void el.offsetHeight;
+      /* Ease-out cubic. A harder curve was tried first and covered 40% of the
+         distance in the first 50ms, which reads as a snap followed by a crawl
+         rather than as one movement. */
+      el.style.transition = `height ${IMPORT_GROW_MS}ms cubic-bezier(.33,1,.68,1)`;
+      el.style.height = `${to}px`;
+      // Released to auto, or it would fight CollapseBody and FocusSlide after.
+      growTimer.current = setTimeout(release, IMPORT_GROW_MS + 40);
+    }, IMPORT_GROW_DELAY_MS);
+  }, [growTick]);
+  useEffect(() => () => clearTimeout(growTimer.current), []);
 
   // Shared so the ledger host and the cross-check host hand their height to each
   // other across the swap — see FocusSlide.
