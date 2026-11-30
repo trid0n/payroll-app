@@ -2299,14 +2299,8 @@ function App() {
 
   const handleParse = useCallback(
     (text) => {
-      /* Measured here, before the new week lands, while the card is still the
-         small pre-import one — the expansion itself happens a beat later. See
-         the layout effect beside `switchFocusMode`. */
-      const fromH = cardRef.current ? cardRef.current.getBoundingClientRect().height : null;
       const { shifts: parsed, error, skipped, format } = parseJibbleCSV(text);
       if (error) { setParseMsg(error); setParseOk(false); setShifts([]); setCsvFormat(null); return; }
-      growFrom.current = fromH;
-      setGrowTick((t) => t + 1);
       setShifts(parsed);
       setCsvFormat(format);
       setParseOk(true);
@@ -2355,9 +2349,18 @@ function App() {
   const onFileChange = (e) => {
     const file = e.target.files && e.target.files[0];
     if (!file) return;
-    setFileName(file.name);
+    const pickedAt = performance.now();
     const reader = new FileReader();
-    reader.onload = (ev) => { const text = String(ev.target.result || ""); handleParse(text); };
+    reader.onload = (ev) => {
+      const text = String(ev.target.result || "");
+      /* Nothing is applied until the beat has passed — see `applyImport`. Timed
+         from the pick rather than from the read, so a slow file doesn't add its
+         read time on top of the pause. */
+      const wait = Math.max(0, IMPORT_GROW_DELAY_MS - (performance.now() - pickedAt));
+      clearTimeout(growDelayTimer.current);
+      growDelayTimer.current = setTimeout(() => applyImport(file.name, text), wait);
+    };
+    reader.onerror = () => { setParseMsg("Couldn't read that file."); setParseOk(false); };
     reader.readAsText(file);
   };
 
@@ -2801,6 +2804,12 @@ function App() {
      pinned would fight everything inside that manages its own height —
      CollapseBody opening the shift detail, FocusSlide resizing between people. */
   const MODE_SWITCH_MS = 340;
+  /* The card's resting transition, as a constant so the places that override it
+     mid-animation can put back exactly what React wrote. It must stay constant
+     for another reason too: React only rewrites a style property whose value
+     changed between renders, so a transition that never changes is one the
+     animations below can safely drive the element with. */
+  const CARD_TRANSITION = `max-width ${MODE_SWITCH_MS}ms cubic-bezier(.4,0,.2,1), height ${MODE_SWITCH_MS}ms cubic-bezier(.4,0,.2,1)`;
   const cardRef = useRef(null);
   const modeFrom = useRef(null);
   const modeTimer = useRef(null);
@@ -2872,45 +2881,68 @@ function App() {
      that happens every time). */
   const IMPORT_GROW_DELAY_MS = 180;
   const IMPORT_GROW_MS = 520;
+  const IMPORT_GROW_EASE = "cubic-bezier(.33,1,.68,1)";
   const growFrom = useRef(null);
-  const growTimer = useRef(null);
+  const growDelayTimer = useRef(null);
+  const growReleaseTimer = useRef(null);
   const [growTick, setGrowTick] = useState(0);
+
+  /* The imported week is applied a beat after the file was chosen, not the
+     instant it is read, and the card then grows into it.
+
+     **Holding the state back is what makes it still.** Nothing about the card
+     changes during the beat, so there is nothing that can jump. The first
+     attempt applied everything immediately and pinned the card's size on top of
+     it, and that still jolted: `setFileName` puts the chosen file's name beside
+     the button, and a real export's name ("Weekly Raw Time Entries 21-11-2026 -
+     27-11-2026.csv") wraps to a second line on a 560px card — so the card went
+     81px -> 110px before the CSV had even been read. Pinning also loses a fight
+     it can't win, because React rewrites the card's `max-width` whenever
+     `focusNarrow` changes, which an import that opens the question gate does. */
+  const applyImport = useCallback((name, text) => {
+    const el = cardRef.current;
+    if (el) { const r = el.getBoundingClientRect(); growFrom.current = { h: r.height, w: r.width }; }
+    setFileName(name);
+    handleParse(text);
+    setGrowTick((t) => t + 1);
+  }, [handleParse]);
+
+  /* Then the same FLIP `switchFocusMode` uses: the new week is measured at the
+     size it is going to end up, the card is put back to the size it had, and
+     both edges are let run to the destination together. Width is in it because
+     an import that opens the question gate takes the card full width too, and
+     two edges moving on one clock is one movement rather than two. */
   useLayoutEffect(() => {
-    const fromH = growFrom.current;
+    const from = growFrom.current;
     growFrom.current = null;
     const el = cardRef.current;
-    if (fromH == null || !el) return;
+    if (!from || !el) return;
 
-    const savedTransition = el.style.transition;
-    const release = () => { el.style.height = ""; el.style.overflow = ""; el.style.transition = savedTransition; };
-
-    // Hold the old size. The week is already rendered behind the clip.
+    const finalMaxWidth = el.style.maxWidth;   // React has already written the destination
     el.style.transition = "none";
-    el.style.height = `${fromH}px`;
+    const to = el.offsetHeight;
+    const widthMoved = Math.abs(el.getBoundingClientRect().width - from.w) > 1;
+    if (Math.abs(to - from.h) < 2 && !widthMoved) { el.style.transition = CARD_TRANSITION; return; }
+
+    el.style.maxWidth = `${from.w}px`;
+    el.style.height = `${from.h}px`;
     el.style.overflow = "hidden";
     void el.offsetHeight;
+    /* Ease-out cubic. A harder curve was tried first and covered 40% of the
+       distance in the first 50ms — a snap followed by a crawl, not a movement. */
+    el.style.transition = `height ${IMPORT_GROW_MS}ms ${IMPORT_GROW_EASE}, max-width ${IMPORT_GROW_MS}ms ${IMPORT_GROW_EASE}`;
+    el.style.maxWidth = finalMaxWidth;
+    el.style.height = `${to}px`;
 
-    clearTimeout(growTimer.current);
-    growTimer.current = setTimeout(() => {
-      /* Unpinned with nothing transitioning, so this is the height the content
-         actually wants. Measured mid-transition it would be wherever the
-         animation had got to, and the card would stop short. */
-      el.style.transition = "none";
-      el.style.height = "";
-      const to = el.offsetHeight;
-      if (Math.abs(to - fromH) < 2) { release(); return; }
-      el.style.height = `${fromH}px`;
-      void el.offsetHeight;
-      /* Ease-out cubic. A harder curve was tried first and covered 40% of the
-         distance in the first 50ms, which reads as a snap followed by a crawl
-         rather than as one movement. */
-      el.style.transition = `height ${IMPORT_GROW_MS}ms cubic-bezier(.33,1,.68,1)`;
-      el.style.height = `${to}px`;
+    clearTimeout(growReleaseTimer.current);
+    growReleaseTimer.current = setTimeout(() => {
       // Released to auto, or it would fight CollapseBody and FocusSlide after.
-      growTimer.current = setTimeout(release, IMPORT_GROW_MS + 40);
-    }, IMPORT_GROW_DELAY_MS);
+      el.style.height = "";
+      el.style.overflow = "";
+      el.style.transition = CARD_TRANSITION;
+    }, IMPORT_GROW_MS + 40);
   }, [growTick]);
-  useEffect(() => () => clearTimeout(growTimer.current), []);
+  useEffect(() => () => { clearTimeout(growDelayTimer.current); clearTimeout(growReleaseTimer.current); }, []);
 
   // Shared so the ledger host and the cross-check host hand their height to each
   // other across the swap — see FocusSlide.
@@ -3574,7 +3606,7 @@ function App() {
                       looking like it worked. The parent caps it at 1392 either way. */
                    maxWidth: focusNarrow ? FOCUS_CARD_WIDTH : "100%",
                    margin: "0 auto",
-                   transition: `max-width ${MODE_SWITCH_MS}ms cubic-bezier(.4,0,.2,1), height ${MODE_SWITCH_MS}ms cubic-bezier(.4,0,.2,1)` }}>
+                   transition: CARD_TRANSITION }}>
           {!focusMode && <SectionHeader id="sec-import" title="Import & check this week" icon={FileSpreadsheet} T={T} />}
           {/* No heading above it in one-at-a-time with nothing imported, so there
               is nothing for the gap to separate the button from. */}

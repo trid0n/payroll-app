@@ -912,12 +912,13 @@ so one key covers Jibble's "Melanie J Butler" style and Payroller's hyphenated
     to the second a frame later. Liam asked for it to "expand gradually and
     smartly".
 
-    - **The import does the same FLIP, with a beat first** (`growTick` and the
-      layout effect beside it). The card went from the 81px button to a whole
-      week in one frame, which read as the page jumping. It now holds the old
-      height for 180ms — the new week is already rendered behind the clip, so
-      what you see first is the week's own date line — and then grows into it
-      over 520ms on an ease-out cubic.
+    - **The import does the same FLIP, with a beat first** (`applyImport`,
+      `growTick` and the layout effect beside it). The card went from the 81px
+      button to a whole week in one frame, which read as the page jumping. The
+      whole import is now applied 180ms after the file was chosen, and the card
+      grows into it over 520ms on an ease-out cubic — both edges on one clock,
+      since an import that opens the question gate takes the card full width
+      too.
 
       **The pause is the point.** Expanding on the same frame the file is read
       is only the jump with a ramp on it; holding first makes the expansion its
@@ -925,14 +926,45 @@ so one key covers Jibble's "Melanie J Butler" style and Payroller's hyphenated
       underneath it. Liam asked for it to happen "slightly after selecting the
       file".
 
+      **Hold the STATE back; don't pin the card.** The first attempt applied
+      everything immediately and pinned the card's size on top of it, and Liam
+      reported that it "really jolts to begin with" — rightly, for two reasons
+      both worth knowing:
+
+      - **The card's first movement isn't the import at all.** `setFileName`
+        puts the chosen file's name beside the button the instant you pick it,
+        and a real export's name ("Weekly Raw Time Entries 21-11-2026 -
+        27-11-2026.csv") wraps to a second line on a 560px card. Measured 81px
+        → 110px, before the CSV had even been read.
+      - **A pinned `max-width` loses to React**, which rewrites it whenever
+        `focusNarrow` changes — which an import that opens the question gate
+        does. The pin was overwritten mid-hold.
+
+      Nothing about the card changes during the beat now, so there is nothing
+      that can jump.
+
+      **The destination height has to be measured at the destination width.**
+      The question gate is 223px laid out wide and 270px squeezed into 560px, so
+      measuring at the old width sends the card to a height the content doesn't
+      need, and it drops the difference the moment it is released.
+
       A harder curve was tried first (`cubic-bezier(.16,.84,.34,1)`) and covered
       40% of the distance in the first 50ms — a snap followed by a crawl.
       Measured: 18% at 33ms, 59% at 133ms, 86% at 250ms, 99% at 417ms.
 
-      Note the card's own `transition` prop is a constant string, so React never
-      rewrites it and the longer transition set on the element survives the
-      re-renders during the animation. If that prop is ever made dynamic, this
-      and `switchFocusMode` both need rechecking.
+      `CARD_TRANSITION` is a constant for a reason beyond tidiness: React only
+      rewrites a style property whose value changed between renders, so a
+      transition string that never changes is one these animations can safely
+      drive the element with, and what they put back afterwards is exactly what
+      React wrote. Don't make it dynamic.
+
+      **Measuring any of this in a hidden browser pane will mislead you.**
+      `requestAnimationFrame` doesn't fire and transitions don't advance, so a
+      trace reads as "the width never moved, then jumped after release" when it
+      is in fact interpolating perfectly. Sample `getComputedStyle` alongside
+      `getAnimations()` — `currentTime`, and the `calc(% + px)` that max-width
+      interpolates through — rather than believing `getBoundingClientRect` over
+      time.
 
     - **The target is measured with transitions off.** Measured mid-transition
       the table is read while still squeezed into 560px, which came out 71px
