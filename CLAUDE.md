@@ -73,7 +73,11 @@ The only edits made to the app source during the port were mechanical:
   `window.__PayrollApp = App` at the very bottom (the compiled source runs
   inside a function scope, so `App` has to be handed out explicitly)
 - the 16 `lucide-react` icons are now hand-rolled inline components with the
-  same API, so there is no icon package to load at runtime
+  same API, so there is no icon package to load at runtime. `Icon` forwards
+  only the props it names — `size`, `style`, `className` — so anything else
+  lucide accepts is dropped in silence. `className` was itself missing until an
+  animation on an icon mysteriously never played; add a prop here rather than
+  wondering why one has no effect.
 
 ### JSX with no build step
 
@@ -962,19 +966,42 @@ so one key covers Jibble's "Melanie J Butler" style and Payroller's hyphenated
       little visual acknowledgement that the file's been put into the webpage".
       Two halves of one gesture:
 
-      - **The card's own edge lights up** (`.sb-landed` / the `sb-land`
-        keyframes), blooming over the first 18% and then taking the remaining
-        ~900ms to go out, so it rises while the card is still growing. Both
-        shadows keep fixed geometry and only their alpha moves, so the flash
-        cannot shift a card the beat was spent keeping still. The last keyframe
-        puts `border-color` back exactly where the inline style has it, so the
-        hand-back when the animation ends isn't a visible step.
+      - **The upload button becomes a tick** (`fileLanded`, `.sb-tickpop`),
+        popping in on the pick itself — not on the read — so the gesture starts
+        as the file picker closes. Liam's reference was "when you've
+        successfully downloaded a file on a browser", and he wanted that
+        acknowledgement to be what "seemingly triggers" the expansion, so the
+        card opens as the tick lands.
 
-        It is fired *before* the layout effect's early return, so a re-import
-        that happens to land on the same height still acknowledges the file —
-        that is the case with no expansion to read as acknowledgement, so it is
-        the one that needs it most. Restarting it needs the remove/reflow/add
-        dance; re-adding a class the element already carries does nothing.
+        **This is what the beat is for.** The pause used to be dead time held
+        open only so the expansion didn't land underneath the file picker; it
+        is now the tick's entrance. `IMPORT_GROW_DELAY_MS` went 180 → 420 to
+        fit it: the import controls unmount the instant a week lands in
+        one-at-a-time, so the tick gets exactly this long and no more, and at
+        180ms it was yanked away a sixth of a second in, mid-pop.
+
+        **Both labels live in one grid cell**, so the button is always the size
+        of the longer one and swapping between them moves nothing — a button
+        that resized here would be the jolt again, on the one control of an
+        81px card. Verified 263×35 and the card 81×560, unchanged across the
+        whole beat.
+
+        A first attempt lit up the card's own edge instead, in accent blue.
+        Liam didn't like it, and it was also the wrong idea: a glow on the
+        container says something happened *to the card*, not that a file went
+        in.
+
+        The tick is keyed on the flag so the pop replays on every pick — a
+        finished animation doesn't restart for an element React leaves in
+        place. `FILE_LANDED_MS` puts the button back afterwards; without it the
+        button would be a tick for good, with no way to import a second file.
+        That only ever shows in "Show all", since one-at-a-time has unmounted
+        it long before.
+
+        **`Icon` had been dropping `className`**, so the pop silently never
+        played — the class never reached the `<svg>`. It is passed through now,
+        which is what lucide's icons do anyway. Worth remembering before
+        animating any other icon.
 
       - **A line naming the file**, with a tick, above the week check. The
         upload controls carry the filename and their own "CSV loaded." already,
@@ -1007,10 +1034,15 @@ so one key covers Jibble's "Melanie J Butler" style and Payroller's hyphenated
       yourself.** `getAnimations()`, then `pause()` and set `currentTime` to the
       instants you care about, reading `getComputedStyle` at each. That is
       deterministic, needs no wall clock, and works in a pane that is throttled
-      — it is how the flash's shape was checked (peak alpha at 198ms, back to
-      the base shadow and border exactly at 1100ms, identical `getBoundingClientRect`
-      at every sample, which is what proves it moves nothing). Parking an
-      animation at its peak also makes it screenshottable.
+      — step an animation to the instants you care about and read the computed
+      style at each, and the `getBoundingClientRect` at those same instants is
+      what proves the animation moves nothing. Parking one at its peak also
+      makes it screenshottable.
+
+      **Check `window.innerWidth` before believing any measurement.** A
+      collapsed pane lays the page out at 0×0, where the button reads 104×95
+      with its two labels stacked and the card reads 125×30 — which looks
+      exactly like a broken grid. `resize_window` to a real size first.
 
     - **The target is measured with transitions off.** Measured mid-transition
       the table is read while still squeezed into 560px, which came out 71px

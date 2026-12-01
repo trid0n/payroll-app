@@ -513,10 +513,13 @@ const { createPortal } = ReactDOM;
    ICONS — hand-rolled, matching the lucide-react API the app was written
    against, so there is no icon package to load at runtime.
    ========================================================================= */
-function Icon({ size = 16, style, children }) {
+// className is passed through because lucide's icons take one and anything
+// animating an icon needs a hook on the svg itself. Dropping it silently was
+// why the import tick's pop never played.
+function Icon({ size = 16, style, className, children }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor"
-      strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={style}>{children}</svg>
+      strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={style} className={className}>{children}</svg>
   );
 }
 const Sun = (p) => <Icon {...p}><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" /></Icon>;
@@ -1838,6 +1841,8 @@ function App() {
   const [fileName, setFileName] = useState("");
   const [parseMsg, setParseMsg] = useState("");
   const [parseOk, setParseOk] = useState(true);
+  // The upload button's tick, up from the moment a file is picked. See onFileChange.
+  const [fileLanded, setFileLanded] = useState(false);
   const [mapping, setMapping] = useState({});
   const [weeklyKmOverride, setWeeklyKmOverride] = useState({});
   const [hourOverride, setHourOverride] = useState({});
@@ -2350,6 +2355,15 @@ function App() {
     const file = e.target.files && e.target.files[0];
     if (!file) return;
     const pickedAt = performance.now();
+    /* The tick goes up on the pick itself, not on the read, so the gesture
+       starts the instant the file picker closes. It is what the beat is for:
+       the pause used to be dead time, and it is now the tick's entrance, with
+       the card opening as the tick lands. Nothing about the card's size changes
+       while that happens — see the button, which is a grid holding both labels
+       in one cell so it is always the size of the longer one. */
+    setFileLanded(true);
+    clearTimeout(landedTimer.current);
+    landedTimer.current = setTimeout(() => setFileLanded(false), FILE_LANDED_MS);
     const reader = new FileReader();
     reader.onload = (ev) => {
       const text = String(ev.target.result || "");
@@ -2360,7 +2374,10 @@ function App() {
       clearTimeout(growDelayTimer.current);
       growDelayTimer.current = setTimeout(() => applyImport(file.name, text), wait);
     };
-    reader.onerror = () => { setParseMsg("Couldn't read that file."); setParseOk(false); };
+    reader.onerror = () => {
+      clearTimeout(landedTimer.current); setFileLanded(false);
+      setParseMsg("Couldn't read that file."); setParseOk(false);
+    };
     reader.readAsText(file);
   };
 
@@ -2879,10 +2896,23 @@ function App() {
      changed, so neither the pinned height nor the longer transition can be wiped
      out by a re-render mid-animation (FocusSlide measuring the new ledger is one
      that happens every time). */
-  const IMPORT_GROW_DELAY_MS = 180;
+  /* Long enough for the tick to finish popping (320ms) and sit for a moment
+     before the card opens, so the expansion reads as following from it rather
+     than happening alongside it. It was 180ms when the beat was empty, which
+     left the tick on screen for a sixth of a second in one-at-a-time — the
+     import controls unmount as soon as a week lands, so the acknowledgement
+     gets exactly this long and no more. */
+  const IMPORT_GROW_DELAY_MS = 420;
   const IMPORT_GROW_MS = 520;
   const IMPORT_GROW_EASE = "cubic-bezier(.33,1,.68,1)";
+  /* How long the tick holds before the upload button comes back. It outlasts
+     the expansion so the two don't finish at once, and it only ever matters in
+     "Show all": in one-at-a-time the button is gone with the rest of the import
+     controls long before this fires. Without it the button would be a tick for
+     good, with no way to import a second file. */
+  const FILE_LANDED_MS = IMPORT_GROW_DELAY_MS + IMPORT_GROW_MS + 400;
   const growFrom = useRef(null);
+  const landedTimer = useRef(null);
   const growDelayTimer = useRef(null);
   const growReleaseTimer = useRef(null);
   const [growTick, setGrowTick] = useState(0);
@@ -2916,21 +2946,7 @@ function App() {
     const from = growFrom.current;
     growFrom.current = null;
     const el = cardRef.current;
-    if (!el) return;
-
-    /* The flash is deliberately *before* the early return below, so a re-import
-       that happens to land on the same height still acknowledges the file. That
-       is the case with no expansion to read as acknowledgement, so it is the one
-       that needs this most. Removing and reflowing restarts the animation —
-       re-adding a class it already carries does nothing. The card's className is
-       a constant, so React never rewrites it and the class survives the renders
-       the import causes (same reasoning as CARD_TRANSITION). */
-    if (growTick) {
-      el.classList.remove("sb-landed");
-      void el.offsetWidth;
-      el.classList.add("sb-landed");
-    }
-    if (!from) return;
+    if (!from || !el) return;
 
     const finalMaxWidth = el.style.maxWidth;   // React has already written the destination
     el.style.transition = "none";
@@ -2956,7 +2972,7 @@ function App() {
       el.style.transition = CARD_TRANSITION;
     }, IMPORT_GROW_MS + 40);
   }, [growTick]);
-  useEffect(() => () => { clearTimeout(growDelayTimer.current); clearTimeout(growReleaseTimer.current); }, []);
+  useEffect(() => () => { clearTimeout(growDelayTimer.current); clearTimeout(growReleaseTimer.current); clearTimeout(landedTimer.current); }, []);
 
   // Shared so the ledger host and the cross-check host hand their height to each
   // other across the swap — see FocusSlide.
@@ -3500,18 +3516,11 @@ function App() {
         .sb-match-banner { animation: sb-match-pop 0.4s cubic-bezier(0.34, 1.56, 0.64, 1) both; }
         .sb-dd-panel { animation: sb-dd-in 0.18s ease 0.03s both; }
         .sb-card { transition: border-color 0.2s ease; }
-        /* The import's acknowledgement that the file landed: the card's own edge
-           lights up while it is still growing, then takes its time going out.
-           Paint only — the geometry of both shadows is fixed and only their alpha
-           moves, so nothing here can shift the card the beat was spent keeping
-           still. The last keyframe puts border-color back where the inline style
-           has it, so handing control back when the animation ends isn't a step. */
-        @keyframes sb-land {
-          0%   { border-color: ${T.cardBorder}; box-shadow: 0 1px 2px rgba(0,0,0,0.25), 0 0 0 1px ${T.accent}00, 0 14px 34px -10px ${T.accent}00; }
-          18%  { border-color: ${T.accent};     box-shadow: 0 1px 2px rgba(0,0,0,0.25), 0 0 0 1px ${T.accent}8C, 0 14px 34px -10px ${T.accent}66; }
-          100% { border-color: ${T.cardBorder}; box-shadow: 0 1px 2px rgba(0,0,0,0.25), 0 0 0 1px ${T.accent}00, 0 14px 34px -10px ${T.accent}00; }
-        }
-        .sb-landed { animation: sb-land 1100ms ease-out; }
+        /* The tick that acknowledges the chosen file, popping in on the upload
+           button the instant it is picked. Same overshoot curve as sb-match-pop,
+           so the app has one way of saying something landed. */
+        @keyframes sb-tickpop { 0% { transform: scale(0.3); opacity: 0; } 55% { transform: scale(1.18); opacity: 1; } 100% { transform: scale(1); opacity: 1; } }
+        .sb-tickpop { animation: sb-tickpop 320ms cubic-bezier(0.34, 1.56, 0.64, 1) both; }
         a { color: ${T.accent}; }
         /* The Undo/theme controls are pinned to the top right so the title can sit
            centred. Once there isn't room for both across, drop them back into normal
@@ -3656,7 +3665,31 @@ function App() {
             ? { display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 14 }
             : undefined}>
             <div className="sb-btnrow" style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center", justifyContent: "center", marginTop: nothingImported ? 0 : 12 }}>
-              <button className="sb-btn-hover" style={S.btnPrimary} onClick={() => fileInputRef.current?.click()}><Upload size={15} /> Upload Jibble Time Entries CSV</button>
+              {/* The acknowledgement that the file went in, and the thing that
+                  appears to open the card: the tick pops on the pick, and the
+                  expansion starts as it lands (IMPORT_GROW_DELAY_MS is the
+                  tick's entrance, not a wait).
+
+                  Both labels live in the one grid cell, so the button is always
+                  the size of the longer one and swapping between them moves
+                  nothing. A button that resized here would be the jolt all over
+                  again — this is the one control on an 81px card. */}
+              <button className="sb-btn-hover" style={{ ...S.btnPrimary, display: "grid", alignItems: "center", justifyItems: "center" }}
+                      onClick={() => fileInputRef.current?.click()}>
+                <span aria-hidden={fileLanded}
+                      style={{ gridArea: "1 / 1", display: "inline-flex", alignItems: "center", gap: 7,
+                               opacity: fileLanded ? 0 : 1, transition: "opacity 110ms ease" }}>
+                  <Upload size={15} /> Upload Jibble Time Entries CSV
+                </span>
+                <span aria-hidden={!fileLanded}
+                      style={{ gridArea: "1 / 1", display: "inline-flex", alignItems: "center", gap: 7,
+                               opacity: fileLanded ? 1 : 0, transition: `opacity 140ms ease ${fileLanded ? 70 : 0}ms` }}>
+                  {/* Keyed on the flag so the pop replays on every pick rather
+                      than only the first — a finished animation does not restart
+                      for an element React leaves in place. */}
+                  <CheckCircle2 key={fileLanded ? "landed" : "idle"} size={15} className={fileLanded ? "sb-tickpop" : undefined} /> File loaded
+                </span>
+              </button>
               <input ref={fileInputRef} type="file" accept=".csv,text/csv" onChange={onFileChange} style={{ display: "none" }} />
               {fileName && <span style={{ fontSize: 13, color: T.textDim }}>{fileName}</span>}
             </div>
