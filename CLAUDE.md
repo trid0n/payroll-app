@@ -100,6 +100,14 @@ expression, so the element after it makes two, and Babel reports
 comment. Put it *inside* the element, or use a `//` line above the `return`.
 This has cost a build more than once.
 
+**No backticks in the big `<style>{` … `}</style>` template literal**, comments
+included. A markdown-style `` `overflow: hidden` `` in a CSS comment there
+closes the literal and takes the whole app down with
+`Unexpected token, expected "}"` — and Babel's reported line number is counted
+from the start of the app source, not the file, so it points at code hundreds
+of lines from the edit. If a style-block edit breaks the build, grep the block
+for a stray backtick before reading anything else.
+
 ---
 
 ## File map
@@ -975,16 +983,32 @@ so one key covers Jibble's "Melanie J Butler" style and Payroller's hyphenated
 
         **This is what the beat is for.** The pause used to be dead time held
         open only so the expansion didn't land underneath the file picker; it
-        is now the tick's entrance. `IMPORT_GROW_DELAY_MS` went 180 → 420 to
-        fit it: the import controls unmount the instant a week lands in
-        one-at-a-time, so the tick gets exactly this long and no more, and at
-        180ms it was yanked away a sixth of a second in, mid-pop.
+        is now the tick's entrance. `IMPORT_GROW_DELAY_MS` went 180 → 420 →
+        **700** across Liam's three rounds of feedback: the import controls
+        unmount the instant a week lands in one-at-a-time, so the tick gets
+        exactly this long and no more. At 180ms it was yanked away mid-pop; 700
+        lets the bounce finish (460ms) and then sit still for a quarter second,
+        which is what makes the expansion read as following from it.
+
+        **The pop is a bounce, not an overshoot** — `0.2 → 1.45 → 0.90 → 1.08 →
+        1`, with explicit keyframes on a plain ease rather than a springy
+        bezier, because a spring curve *and* overshoot keyframes fight each
+        other. Liam asked for it to "pop a bit more" after a single 1.18
+        overshoot.
+
+        **The button flashes with it** (`sb-btnpop`, brightness to 1.32 and
+        back) so the whole control reacts rather than just the glyph. That is
+        brightness and **not** a scale: the button sits in a CollapseBody whose
+        inner `overflow: hidden` clips to the content box, so a button grown
+        even a pixel past 35px would have its top and bottom shaved — the same
+        clip that once sliced this exact button in half. Brightness cannot
+        change a box.
 
         **Both labels live in one grid cell**, so the button is always the size
         of the longer one and swapping between them moves nothing — a button
         that resized here would be the jolt again, on the one control of an
         81px card. Verified 263×35 and the card 81×560, unchanged across the
-        whole beat.
+        whole beat and at every frame of the bounce.
 
         A first attempt lit up the card's own edge instead, in accent blue.
         Liam didn't like it, and it was also the wrong idea: a glow on the

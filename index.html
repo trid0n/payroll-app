@@ -2896,13 +2896,13 @@ function App() {
      changed, so neither the pinned height nor the longer transition can be wiped
      out by a re-render mid-animation (FocusSlide measuring the new ledger is one
      that happens every time). */
-  /* Long enough for the tick to finish popping (320ms) and sit for a moment
-     before the card opens, so the expansion reads as following from it rather
-     than happening alongside it. It was 180ms when the beat was empty, which
-     left the tick on screen for a sixth of a second in one-at-a-time — the
-     import controls unmount as soon as a week lands, so the acknowledgement
-     gets exactly this long and no more. */
-  const IMPORT_GROW_DELAY_MS = 420;
+  /* Long enough for the tick to finish bouncing (460ms) and then sit still for
+     a quarter second before the card opens, so the expansion reads as following
+     from it rather than happening alongside it. It was 180ms when the beat was
+     empty, then 420 — the import controls unmount as soon as a week lands, so
+     the acknowledgement gets exactly this long and no more, and anything
+     shorter pulls the tick away before it has settled. */
+  const IMPORT_GROW_DELAY_MS = 700;
   const IMPORT_GROW_MS = 520;
   const IMPORT_GROW_EASE = "cubic-bezier(.33,1,.68,1)";
   /* How long the tick holds before the upload button comes back. It outlasts
@@ -3519,8 +3519,28 @@ function App() {
         /* The tick that acknowledges the chosen file, popping in on the upload
            button the instant it is picked. Same overshoot curve as sb-match-pop,
            so the app has one way of saying something landed. */
-        @keyframes sb-tickpop { 0% { transform: scale(0.3); opacity: 0; } 55% { transform: scale(1.18); opacity: 1; } 100% { transform: scale(1); opacity: 1; } }
-        .sb-tickpop { animation: sb-tickpop 320ms cubic-bezier(0.34, 1.56, 0.64, 1) both; }
+        @keyframes sb-tickpop {
+          0%   { transform: scale(0.2); opacity: 0; }
+          45%  { transform: scale(1.45); opacity: 1; }
+          68%  { transform: scale(0.90); }
+          86%  { transform: scale(1.08); }
+          100% { transform: scale(1); }
+        }
+        .sb-tickpop { animation: sb-tickpop 460ms cubic-bezier(0.4, 0, 0.2, 1) both; }
+        /* The button flashes under the tick so the whole control reacts, not
+           just the glyph. It is brightness and NOT a scale on purpose: the
+           button sits in a CollapseBody whose inner overflow:hidden clips to
+           the content box, so a button grown even a pixel past 35px would have
+           its top and bottom shaved — the same clip that once sliced this exact
+           button in half. Brightness cannot change a box.
+           (No backticks in here: this block is inside a template literal, and a
+           stray pair closes it and takes the app down with a Babel error.) */
+        @keyframes sb-btnpop {
+          0%   { filter: brightness(1); }
+          22%  { filter: brightness(1.32); }
+          100% { filter: brightness(1); }
+        }
+        .sb-btnpop { animation: sb-btnpop 520ms ease-out; }
         a { color: ${T.accent}; }
         /* The Undo/theme controls are pinned to the top right so the title can sit
            centred. Once there isn't room for both across, drop them back into normal
@@ -3674,7 +3694,8 @@ function App() {
                   the size of the longer one and swapping between them moves
                   nothing. A button that resized here would be the jolt all over
                   again — this is the one control on an 81px card. */}
-              <button className="sb-btn-hover" style={{ ...S.btnPrimary, display: "grid", alignItems: "center", justifyItems: "center" }}
+              <button className={`sb-btn-hover${fileLanded ? " sb-btnpop" : ""}`}
+                      style={{ ...S.btnPrimary, display: "grid", alignItems: "center", justifyItems: "center" }}
                       onClick={() => fileInputRef.current?.click()}>
                 <span aria-hidden={fileLanded}
                       style={{ gridArea: "1 / 1", display: "inline-flex", alignItems: "center", gap: 7,
