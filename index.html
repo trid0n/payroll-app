@@ -2355,14 +2355,22 @@ function App() {
     const file = e.target.files && e.target.files[0];
     if (!file) return;
     const pickedAt = performance.now();
-    /* The tick goes up on the pick itself, not on the read, so the gesture
-       starts the instant the file picker closes. It is what the beat is for:
-       the pause used to be dead time, and it is now the tick's entrance, with
-       the card opening as the tick lands. Nothing about the card's size changes
-       while that happens — see the button, which is a grid holding both labels
-       in one cell so it is always the size of the longer one. */
-    setFileLanded(true);
+    /* The beat is three parts, all timed from the pick: the button sits as it
+       was for FILE_TICK_DELAY_MS, crossfades to the tick and bounces, then
+       holds ticked until IMPORT_GROW_DELAY_MS, when the card opens. Nothing
+       about the card's size changes through any of it — the button is a grid
+       holding both labels in one cell, so it is always the size of the longer
+       one.
+
+       The first hold matters because the file picker is still closing over the
+       page at t=0; a tick that has already changed by the time you can see the
+       button again never reads as a change at all. Reset first, so picking a
+       second file while the tick is still up replays the whole thing rather
+       than leaving it mid-sequence. */
+    clearTimeout(tickDelayTimer.current);
     clearTimeout(landedTimer.current);
+    setFileLanded(false);
+    tickDelayTimer.current = setTimeout(() => setFileLanded(true), FILE_TICK_DELAY_MS);
     landedTimer.current = setTimeout(() => setFileLanded(false), FILE_LANDED_MS);
     const reader = new FileReader();
     reader.onload = (ev) => {
@@ -2375,7 +2383,7 @@ function App() {
       growDelayTimer.current = setTimeout(() => applyImport(file.name, text), wait);
     };
     reader.onerror = () => {
-      clearTimeout(landedTimer.current); setFileLanded(false);
+      clearTimeout(tickDelayTimer.current); clearTimeout(landedTimer.current); setFileLanded(false);
       setParseMsg("Couldn't read that file."); setParseOk(false);
     };
     reader.readAsText(file);
@@ -2896,13 +2904,18 @@ function App() {
      changed, so neither the pinned height nor the longer transition can be wiped
      out by a re-render mid-animation (FocusSlide measuring the new ledger is one
      that happens every time). */
-  /* Long enough for the tick to finish bouncing (460ms) and then sit still for
-     a quarter second before the card opens, so the expansion reads as following
-     from it rather than happening alongside it. It was 180ms when the beat was
-     empty, then 420 — the import controls unmount as soon as a week lands, so
-     the acknowledgement gets exactly this long and no more, and anything
-     shorter pulls the tick away before it has settled. */
-  const IMPORT_GROW_DELAY_MS = 700;
+  /* How long the button waits before it crossfades to the tick. The pick does
+     not land on an empty screen — the file picker is still closing over the
+     page — so a tick that has already finished by the time the button is
+     visible again never reads as having changed. */
+  const FILE_TICK_DELAY_MS = 220;
+  /* When the card opens, also from the pick: the tick's delay, plus its 460ms
+     bounce, plus four tenths of a second sitting still. The import controls
+     unmount the moment a week lands in one-at-a-time, so this is exactly how
+     long the acknowledgement gets and no longer. It has gone 180 → 420 → 700 →
+     1080 as Liam asked for more of a pause each time; anything shorter than the
+     tick's own animation pulls it away mid-bounce. */
+  const IMPORT_GROW_DELAY_MS = FILE_TICK_DELAY_MS + 460 + 400;
   const IMPORT_GROW_MS = 520;
   const IMPORT_GROW_EASE = "cubic-bezier(.33,1,.68,1)";
   /* How long the tick holds before the upload button comes back. It outlasts
@@ -2912,6 +2925,7 @@ function App() {
      good, with no way to import a second file. */
   const FILE_LANDED_MS = IMPORT_GROW_DELAY_MS + IMPORT_GROW_MS + 400;
   const growFrom = useRef(null);
+  const tickDelayTimer = useRef(null);
   const landedTimer = useRef(null);
   const growDelayTimer = useRef(null);
   const growReleaseTimer = useRef(null);
@@ -2972,7 +2986,7 @@ function App() {
       el.style.transition = CARD_TRANSITION;
     }, IMPORT_GROW_MS + 40);
   }, [growTick]);
-  useEffect(() => () => { clearTimeout(growDelayTimer.current); clearTimeout(growReleaseTimer.current); clearTimeout(landedTimer.current); }, []);
+  useEffect(() => () => { clearTimeout(growDelayTimer.current); clearTimeout(growReleaseTimer.current); clearTimeout(landedTimer.current); clearTimeout(tickDelayTimer.current); }, []);
 
   // Shared so the ledger host and the cross-check host hand their height to each
   // other across the swap — see FocusSlide.

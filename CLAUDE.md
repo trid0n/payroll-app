@@ -983,12 +983,27 @@ so one key covers Jibble's "Melanie J Butler" style and Payroller's hyphenated
 
         **This is what the beat is for.** The pause used to be dead time held
         open only so the expansion didn't land underneath the file picker; it
-        is now the tick's entrance. `IMPORT_GROW_DELAY_MS` went 180 → 420 →
-        **700** across Liam's three rounds of feedback: the import controls
-        unmount the instant a week lands in one-at-a-time, so the tick gets
-        exactly this long and no more. At 180ms it was yanked away mid-pop; 700
-        lets the bounce finish (460ms) and then sit still for a quarter second,
-        which is what makes the expansion read as following from it.
+        is now the tick's entrance, and it has three parts, all timed from the
+        pick:
+
+        1. `FILE_TICK_DELAY_MS` (220ms) with the button exactly as it was. The
+           pick does not land on an empty screen — the file picker is still
+           closing over the page — so a tick that has already finished by the
+           time the button is visible again never reads as having changed.
+        2. the crossfade and the 460ms bounce,
+        3. 400ms sitting ticked, and then the card opens.
+
+        `IMPORT_GROW_DELAY_MS` is the sum, and is written as the sum rather
+        than as a number so the three can't drift apart. It has gone 180 → 420
+        → 700 → 1080 across Liam's rounds of feedback; the import controls
+        unmount the instant a week lands in one-at-a-time, so this is exactly
+        how long the acknowledgement gets and no longer, and anything shorter
+        than the tick's own animation pulls it away mid-bounce.
+
+        Measured live, every 77ms: untouched to 230, crossfading at 307, peak
+        at ~384, down to 0.91 at 539, up to 1.06 at 617, settled by 694, still
+        through to 1079, unmounted at 1157 — with the button 263×35 and the
+        card 81×560 at every single sample.
 
         **The pop is a bounce, not an overshoot** — `0.2 → 1.45 → 0.90 → 1.08 →
         1`, with explicit keyframes on a plain ease rather than a springy
