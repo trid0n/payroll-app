@@ -27,6 +27,7 @@
   :root {
     --sb-page: #070A10; --sb-text: #EEF1F7; --sb-dim: #A6B4C7;
     --sb-card: #141B29; --sb-border: #2C394E; --sb-accent: #5B9BFF; --sb-warn: #F0A177;
+    --sb-logo-invert: invert(1);
   }
   html, body { margin: 0; padding: 0; background: var(--sb-page); }
   #root { min-height: 100vh; }
@@ -38,12 +39,57 @@
     transition: opacity 0.25s ease;
   }
   #sb-splash.sb-gone { opacity: 0; pointer-events: none; }
-  .sb-spin {
-    width: 26px; height: 26px; border-radius: 50%;
-    border: 2px solid var(--sb-border); border-top-color: var(--sb-accent);
-    animation: sb-rot 0.8s linear infinite;
+  /* The splash is the brand mark with the loading pattern drawn around it: a
+     slowly drifting ring of dots, and an accent arc that sweeps and breathes
+     inside it. Both are plain CSS on an inline SVG because this screen has to
+     work before a single line of the app has compiled.
+
+     Only the bird is inside the ring, and the wordmark sits underneath, because
+     the lockup is 8:1 — a circle around the whole of it would be the width of
+     the screen. They are two crops of the one logo.png, positioned by
+     background-size/position, so there is no second asset to keep in step and
+     the file is already in cache for the header. The split between them is the
+     same boundary buildHeaderLogo() finds at runtime (x=503 of 2172), measured
+     once and written down here rather than computed, since nothing can run yet. */
+  .sb-loader { position: relative; width: 144px; height: 144px; }
+  .sb-loader svg { position: absolute; inset: 0; width: 144px; height: 144px; }
+  .sb-loader circle { fill: none; transform-box: fill-box; transform-origin: center; }
+  .sb-ring-dots {
+    stroke: var(--sb-border); stroke-width: 1.5; stroke-linecap: round;
+    stroke-dasharray: 1.5 10; animation: sb-rot 18s linear infinite;
   }
+  /* Rotation and dash length run on two different clocks on purpose: in step
+     they read as one rigid arc going round, out of step the arc grows and
+     shrinks as it travels, which is what makes it look like work happening
+     rather than a wheel turning. */
+  .sb-ring-arc {
+    stroke: var(--sb-accent); stroke-width: 2.5; stroke-linecap: round;
+    animation: sb-rot 1.9s linear infinite, sb-dash 2.4s ease-in-out infinite;
+  }
+  .sb-mark, .sb-wordmark { background-image: url('/logo.png'); background-repeat: no-repeat; }
+  .sb-mark {
+    position: absolute; left: 50%; top: 50%; width: 88px; height: 55px; margin: -27px 0 0 -44px;
+    background-size: 502.78% 266.18%; background-position: 4.08% 53.54%;
+  }
+  /* The wordmark is black artwork, so on the dark theme it would be black on
+     near-black. Inverting a pure-black crop gives pure white and leaves the
+     alpha alone; the bird keeps its colour because the filter is only on this
+     half. --sb-logo-invert is re-pointed with the rest of the palette below. */
+  .sb-wordmark {
+    width: 196px; height: 25px; margin-top: 22px;
+    background-size: 136.01% 362%; background-position: 87.48% 48.09%;
+    filter: var(--sb-logo-invert);
+  }
+  #sb-splash-msg { margin-top: 18px; }
   @keyframes sb-rot { to { transform: rotate(360deg); } }
+  @keyframes sb-dash {
+    0%   { stroke-dasharray: 18 360; stroke-dashoffset: 0; }
+    50%  { stroke-dasharray: 150 228; stroke-dashoffset: -58; }
+    100% { stroke-dasharray: 18 360; stroke-dashoffset: -377; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .sb-ring-dots, .sb-ring-arc { animation-duration: 6s, 6s; }
+  }
   .sb-fatal { max-width: 460px; text-align: center; line-height: 1.55; padding: 0 24px; }
   .sb-fatal h2 { margin: 0 0 8px; font-size: 16px; color: var(--sb-text); font-weight: 600; }
   .sb-fatal code { font-size: 12px; color: var(--sb-warn); word-break: break-word; }
@@ -61,7 +107,8 @@
     if (localStorage.getItem('sb_theme_cache') !== 'light') return;   // dark is the default above
     var s = document.createElement('style');
     s.textContent = ':root{--sb-page:#F7F9FC;--sb-text:#1A2433;--sb-dim:#5B6B82;' +
-      '--sb-card:#FFFFFF;--sb-border:#DCE3EE;--sb-accent:#2A5FA8;--sb-warn:#B5502E}';
+      '--sb-card:#FFFFFF;--sb-border:#DCE3EE;--sb-accent:#2A5FA8;--sb-warn:#B5502E;' +
+      '--sb-logo-invert:none}';
     document.head.appendChild(s);
   } catch (e) {}
 })();
@@ -70,7 +117,14 @@
 <body>
 <div id="root"></div>
 <div id="sb-splash">
-  <div class="sb-spin" id="sb-splash-spin"></div>
+  <div class="sb-loader">
+    <svg viewBox="0 0 144 144" aria-hidden="true">
+      <circle class="sb-ring-dots" cx="72" cy="72" r="68" />
+      <circle class="sb-ring-arc" cx="72" cy="72" r="60" />
+    </svg>
+    <div class="sb-mark"></div>
+  </div>
+  <div class="sb-wordmark"></div>
   <div id="sb-splash-msg">Loading your payroll data…</div>
 </div>
 
@@ -2838,6 +2892,27 @@ function App() {
   const cardRef = useRef(null);
   const modeFrom = useRef(null);
   const modeTimer = useRef(null);
+  const modeRaf = useRef(0);
+  const growRaf = useRef(0);
+
+  /* Both card animations start through this, and the two frames it waits are
+     the difference between a glide and a lurch.
+
+     A transition's clock starts when the style changes, not when the frame
+     painted. Both of these set their destination from inside a layout effect —
+     which runs in the middle of React's commit, straight after rendering a
+     whole week of fourteen people — so the paint that finally shows the card
+     at its starting size can be well down the curve by the time it arrives,
+     and the movement begins partway along. Pinning the card and then waiting
+     for a frame that has actually painted costs about 16ms and makes the whole
+     movement run from zero.
+
+     Two frames, not one: the first rAF still runs before that paint, so the
+     style change would land in the same frame it is trying to wait for. */
+  const afterPaint = (ref, fn) => {
+    cancelAnimationFrame(ref.current);
+    ref.current = requestAnimationFrame(() => { ref.current = requestAnimationFrame(fn); });
+  };
   const switchFocusMode = useCallback((next) => {
     setFocusMode((cur) => {
       if (cur !== next && cardRef.current) {
@@ -2866,6 +2941,10 @@ function App() {
        the card would glide to the wrong height and drop the difference when it
        was released. */
     el.style.transition = "none";
+    /* A pin left behind by an animation this one interrupted has to come off
+       before measuring, or offsetHeight reads that stale height as the
+       destination and the card stays stuck at it. */
+    el.style.height = "";
     const to = el.offsetHeight;
     if (Math.abs(to - from.h) < 2) { el.style.transition = savedTransition; return; }
 
@@ -2874,21 +2953,24 @@ function App() {
     el.style.height = `${from.h}px`;
     el.style.overflow = "hidden";
     void el.offsetHeight;
-    // ...and now let both run to the destination.
-    el.style.transition = savedTransition;
-    el.style.maxWidth = finalMaxWidth;
-    el.style.height = `${to}px`;
+    // ...and now, once a frame has painted at that size, let both run to the
+    // destination. See afterPaint for why the wait is what makes it a glide.
+    afterPaint(modeRaf, () => {
+      el.style.transition = savedTransition;
+      el.style.maxWidth = finalMaxWidth;
+      el.style.height = `${to}px`;
 
-    clearTimeout(modeTimer.current);
-    modeTimer.current = setTimeout(() => {
-      /* Released to auto, deliberately. Left pinned it would fight everything
-         inside that manages its own height — CollapseBody opening the shift
-         detail, FocusSlide resizing between people. */
-      el.style.height = "";
-      el.style.overflow = "";
-    }, MODE_SWITCH_MS + 40);
+      clearTimeout(modeTimer.current);
+      modeTimer.current = setTimeout(() => {
+        /* Released to auto, deliberately. Left pinned it would fight everything
+           inside that manages its own height — CollapseBody opening the shift
+           detail, FocusSlide resizing between people. */
+        el.style.height = "";
+        el.style.overflow = "";
+      }, MODE_SWITCH_MS + 40);
+    });
   }, [focusMode]);
-  useEffect(() => () => clearTimeout(modeTimer.current), []);
+  useEffect(() => () => { clearTimeout(modeTimer.current); cancelAnimationFrame(modeRaf.current); }, []);
 
   /* The same FLIP, for the import. The card went from the 81px button to a whole
      week in one frame, which read as the page jumping rather than as something
@@ -2916,8 +2998,15 @@ function App() {
      1080 as Liam asked for more of a pause each time; anything shorter than the
      tick's own animation pulls it away mid-bounce. */
   const IMPORT_GROW_DELAY_MS = FILE_TICK_DELAY_MS + 460 + 400;
-  const IMPORT_GROW_MS = 520;
-  const IMPORT_GROW_EASE = "cubic-bezier(.33,1,.68,1)";
+  const IMPORT_GROW_MS = 620;
+  /* Gentle at both ends. It was ease-out cubic, which leaves at full speed: the
+     fastest part of the movement is its first few frames, which is both where
+     a dropped frame costs the most and where the eye is still arriving. An
+     ease-in-out starts from a standstill, so the opening is a swell rather than
+     a lurch, and it is the same curve CARD_TRANSITION already uses elsewhere.
+     (A harder curve than either was tried once and covered 40% of the distance
+     in the first 50ms — a snap followed by a crawl. This one covers about 5%.) */
+  const IMPORT_GROW_EASE = "cubic-bezier(.4,0,.2,1)";
   /* How long the tick holds before the upload button comes back. It outlasts
      the expansion so the two don't finish at once, and it only ever matters in
      "Show all": in one-at-a-time the button is gone with the rest of the import
@@ -2964,6 +3053,7 @@ function App() {
 
     const finalMaxWidth = el.style.maxWidth;   // React has already written the destination
     el.style.transition = "none";
+    el.style.height = "";   // see switchFocusMode: never measure through a stale pin
     const to = el.offsetHeight;
     const widthMoved = Math.abs(el.getBoundingClientRect().width - from.w) > 1;
     if (Math.abs(to - from.h) < 2 && !widthMoved) { el.style.transition = CARD_TRANSITION; return; }
@@ -2972,21 +3062,21 @@ function App() {
     el.style.height = `${from.h}px`;
     el.style.overflow = "hidden";
     void el.offsetHeight;
-    /* Ease-out cubic. A harder curve was tried first and covered 40% of the
-       distance in the first 50ms — a snap followed by a crawl, not a movement. */
-    el.style.transition = `height ${IMPORT_GROW_MS}ms ${IMPORT_GROW_EASE}, max-width ${IMPORT_GROW_MS}ms ${IMPORT_GROW_EASE}`;
-    el.style.maxWidth = finalMaxWidth;
-    el.style.height = `${to}px`;
+    afterPaint(growRaf, () => {
+      el.style.transition = `height ${IMPORT_GROW_MS}ms ${IMPORT_GROW_EASE}, max-width ${IMPORT_GROW_MS}ms ${IMPORT_GROW_EASE}`;
+      el.style.maxWidth = finalMaxWidth;
+      el.style.height = `${to}px`;
 
-    clearTimeout(growReleaseTimer.current);
-    growReleaseTimer.current = setTimeout(() => {
-      // Released to auto, or it would fight CollapseBody and FocusSlide after.
-      el.style.height = "";
-      el.style.overflow = "";
-      el.style.transition = CARD_TRANSITION;
-    }, IMPORT_GROW_MS + 40);
+      clearTimeout(growReleaseTimer.current);
+      growReleaseTimer.current = setTimeout(() => {
+        // Released to auto, or it would fight CollapseBody and FocusSlide after.
+        el.style.height = "";
+        el.style.overflow = "";
+        el.style.transition = CARD_TRANSITION;
+      }, IMPORT_GROW_MS + 40);
+    });
   }, [growTick]);
-  useEffect(() => () => { clearTimeout(growDelayTimer.current); clearTimeout(growReleaseTimer.current); clearTimeout(landedTimer.current); clearTimeout(tickDelayTimer.current); }, []);
+  useEffect(() => () => { clearTimeout(growDelayTimer.current); clearTimeout(growReleaseTimer.current); clearTimeout(landedTimer.current); clearTimeout(tickDelayTimer.current); cancelAnimationFrame(growRaf.current); }, []);
 
   // Shared so the ledger host and the cross-check host hand their height to each
   // other across the swap — see FocusSlide.

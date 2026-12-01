@@ -249,6 +249,40 @@ battery.
   came from a session that was superseded on another device, and replaying it
   would undo the newer work.
 
+### The loading screen
+
+A failed initial load is fatal and a slow one blocks the whole app, so the
+splash is on screen for every cold start. It is the Support Beyond bird inside
+a 144px loader ring, the wordmark under it, and the status line.
+
+- **Both halves of the logo are CSS crops of the one `logo.png`** — no second
+  asset, no sprite sheet, and the artwork stays untouched. `background-size` is
+  the scale that makes the wanted slice fill the box
+  (`W/sw`, `H/sh` as percentages) and `background-position` the percentage
+  along each axis (`sx/(W-sw)`). The numbers in `.sb-mark` and `.sb-wordmark`
+  come from the same ink-trough boundary `buildHeaderLogo()` uses, measured on
+  the real file: bird x 71–502, y 242–513; wordmark x 503–2099, y 252–451 of a
+  2172×724 image. **Re-measure both if the artwork is ever replaced** — see the
+  logo-split note under Testing for why a gap-based split is wrong here.
+- **The wordmark is black artwork**, so it is inverted for the dark theme and
+  left alone for the light one. That is `--sb-logo-invert`, re-pointed with the
+  rest of the palette by the pre-paint script, so it switches in the same frame
+  as the background and never flashes black-on-black. The bird is never
+  inverted — it is already full colour and reads on either background.
+- **The ring is two circles on separate clocks.** A dotted track at r=68
+  drifting round every 18s, and an accent arc at r=60 whose rotation (1.9s) and
+  dash length (2.4s) are deliberately coprime-ish, so the sweep never settles
+  into a visible loop the way a single-clock spinner does. Both need
+  `transform-box: fill-box` with `transform-origin: center`, or an SVG circle
+  rotates about the user-space origin and swings off the screen.
+- It is an indeterminate loader on purpose. The load is one Supabase round trip
+  of unknown length; a progress bar would have to lie.
+- `prefers-reduced-motion` slows both rings to 6s rather than stopping them —
+  something still has to say the app is working.
+- All of its colours are the `--sb-*` custom properties, for the reason in
+  "Invisible error message" under Testing: the splash is painted before React
+  exists, and a hardcoded colour here was once invisible in light mode.
+
 ### Save diagnostics
 
 In the browser console:
@@ -1061,6 +1095,17 @@ so one key covers Jibble's "Melanie J Butler" style and Payroller's hyphenated
         week check's green one, and the green has to keep meaning "the right
         week" alone.
 
+      **Show the Browser pane before measuring anything that moves.**
+      `mcp__ccd_view__show_pane` with `preview`, then prove it by counting
+      `requestAnimationFrame` callbacks over 500ms — shown that is 80+, hidden
+      it is **zero**, and `document.hidden` says which. Every card animation
+      here starts from a double-rAF (see `afterPaint`), so in a hidden pane the
+      card simply never leaves its old size and sits there pinned with
+      `transition: none`, which reads exactly like a broken animation. Shown, a
+      per-frame `getBoundingClientRect` trace is trustworthy and is much the
+      easiest way to see the shape of a curve — thin it to the frames where the
+      number changed and the easing is right there.
+
       **Measuring any of this in a hidden browser pane will mislead you.**
       `requestAnimationFrame` doesn't fire and transitions don't advance, so a
       trace reads as "the width never moved, then jumped after release" when it
@@ -1087,6 +1132,34 @@ so one key covers Jibble's "Melanie J Butler" style and Payroller's hyphenated
       the table is read while still squeezed into 560px, which came out 71px
       taller than it ends up — the card glided to the wrong height and dropped
       the difference when released.
+    - **Both edges wait two painted frames before they move** (`afterPaint`).
+      A transition's clock starts when the style changes, not when the frame
+      paints — and both of these set their destination from inside a layout
+      effect, in the middle of a commit that has just rendered fourteen people.
+      The paint that finally shows the card at its *starting* size can
+      therefore arrive well down the curve, and the movement begins partway
+      along. Pinning and then waiting for a frame that has actually painted
+      costs about 16ms and makes the whole movement run from zero. Two frames,
+      not one: the first rAF still runs before that paint, so the style change
+      would land in the very frame it is waiting for.
+
+      The cost is that in a hidden tab rAF never fires at all, so the card
+      holds its old size until the tab is shown and then opens. Harmless — no
+      one is looking — but it is also what a hidden Browser pane does, so read
+      the testing note above before concluding an animation is broken.
+    - **Never measure the destination through a stale pin.** Both effects clear
+      `el.style.height` before reading `offsetHeight`. Interrupt a switch
+      half-way — "Show all" then "One at a time" a moment later — and the
+      previous animation's pin is still on the element, so `offsetHeight`
+      returns *that* rather than the content: the card glides to a height
+      nothing asked for and stays stuck at it. Pre-existing, and only ever one
+      impatient click away.
+    - **The import grows on an ease-in-out, not an ease-out** (620ms,
+      `cubic-bezier(.4,0,.2,1)`, the curve `CARD_TRANSITION` already uses).
+      An ease-out leaves at full speed, so the fastest part of the movement is
+      its first few frames — both where a dropped frame costs the most and
+      where the eye is still arriving. Traced at 165fps: 92 distinct heights
+      over 576ms, and 3.8% of the distance in the first 50ms.
     - **Height and overflow are set straight on the element, not through state.**
       React only clears style properties it set itself, so a re-render during
       the animation — FocusSlide measuring, a figure edited — can't wipe the
