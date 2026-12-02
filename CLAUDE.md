@@ -255,20 +255,34 @@ A failed initial load is fatal and a slow one blocks the whole app, so the
 splash is on screen for every cold start. It is the Support Beyond bird inside
 a 144px loader ring, the wordmark under it, and the status line.
 
-- **Both halves of the logo are CSS crops of the one `logo.png`** — no second
-  asset, no sprite sheet, and the artwork stays untouched. `background-size` is
-  the scale that makes the wanted slice fill the box
-  (`W/sw`, `H/sh` as percentages) and `background-position` the percentage
-  along each axis (`sx/(W-sw)`). The numbers in `.sb-mark` and `.sb-wordmark`
-  come from the same ink-trough boundary `buildHeaderLogo()` uses, measured on
-  the real file: bird x 71–502, y 242–513; wordmark x 503–2099, y 252–451 of a
-  2172×724 image. **Re-measure both if the artwork is ever replaced** — see the
-  logo-split note under Testing for why a gap-based split is wrong here.
-- **The wordmark is black artwork**, so it is inverted for the dark theme and
-  left alone for the light one. That is `--sb-logo-invert`, re-pointed with the
-  rest of the palette by the pre-paint script, so it switches in the same frame
-  as the background and never flashes black-on-black. The bird is never
-  inverted — it is already full colour and reads on either background.
+- **Both halves of the logo are crops of the one `logo.png`** — no second asset,
+  no sprite sheet, and the artwork stays untouched. The scale that makes a slice
+  fill its box is `W/sw` and `H/sh` as percentages, and the position along each
+  axis is `sx/(W-sw)`. Measured on the real 2172×724 file: the bird is x 71–502,
+  y 242–513 (a `background`), the wordmark x 503–2099, **y 310–451** (a `mask`).
+  **Re-measure both if the artwork is ever replaced** — see the logo-split note
+  under Testing for why a gap-based split is wrong here.
+- **The wordmark is painted as a mask, not inverted.** It is black artwork, so
+  it has to be recoloured for the dark theme; the crop supplies the alpha and
+  `--sb-text` supplies the ink, which is the same darkness-into-opacity trick
+  `buildHeaderLogo()` does for the header bar and needs no per-theme variable at
+  all, since the ink colour is already one.
+
+  It was `filter: invert(1)` on a background-image first, switched by a
+  `--sb-logo-invert` variable. That is correct per spec and rendered correctly in
+  every browser available here — **and on Liam's it came out as a white block
+  with the letters knocked out of it**, an inversion that had taken the
+  transparent background with it. Don't go back to inverting it: a mask cannot
+  fail that way, because nothing outside the letterforms is ever painted,
+  whatever a browser decides to do with alpha. (A `@supports not` block falls
+  back to the plain artwork, since a browser with no mask support would otherwise
+  get a solid bar — the exact fault this replaced.)
+- **The wordmark crop starts below the bird's tail**, at y=310 rather than the
+  252 where the artwork's ink begins. The tail runs to x=525, past the x=503
+  trough the crop starts at, so it overlaps the "S" and cannot be cut away
+  sideways without taking the S with it — but all of it sits above y=268, clear
+  of the letters' 318 cap height. Left in, it was a stray speck floating over the
+  first letter (and, inverted, a white one).
 - **The ring is two circles on separate clocks.** A dotted track at r=68
   drifting round every 18s, and an accent arc at r=60 whose rotation (1.9s) and
   dash length (2.4s) are deliberately coprime-ish, so the sweep never settles
@@ -279,6 +293,12 @@ a 144px loader ring, the wordmark under it, and the status line.
   of unknown length; a progress bar would have to lie.
 - `prefers-reduced-motion` slows both rings to 6s rather than stopping them —
   something still has to say the app is working.
+- **The handover out of it is 0.8s**, not the quarter-second it started as. The
+  splash is the only thing on screen, so a short cut reads as the page being
+  swapped out from under you. The CSS transition and the `setTimeout` in
+  `dismissSplash()` that removes the node are a pair: the timeout has to outlast
+  the fade or the node is torn out part-way through it. Measured: 803ms from
+  `.sb-gone` to zero, removed at 1184ms.
 - All of its colours are the `--sb-*` custom properties, for the reason in
   "Invisible error message" under Testing: the splash is painted before React
   exists, and a hardcoded colour here was once invisible in light mode.

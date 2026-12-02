@@ -27,7 +27,6 @@
   :root {
     --sb-page: #070A10; --sb-text: #EEF1F7; --sb-dim: #A6B4C7;
     --sb-card: #141B29; --sb-border: #2C394E; --sb-accent: #5B9BFF; --sb-warn: #F0A177;
-    --sb-logo-invert: invert(1);
   }
   html, body { margin: 0; padding: 0; background: var(--sb-page); }
   #root { min-height: 100vh; }
@@ -36,7 +35,11 @@
     display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 14px;
     background: var(--sb-page); color: var(--sb-dim);
     font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; font-size: 14px;
-    transition: opacity 0.25s ease;
+    /* The handover, not a dismissal: the splash is the only thing on screen, so
+       a quarter-second cut reads as the page being swapped out from under you.
+       It is paired with the removal timeout in dismissSplash() below, which has
+       to outlast it or the node is torn out mid-fade. */
+    transition: opacity 0.8s ease;
   }
   #sb-splash.sb-gone { opacity: 0; pointer-events: none; }
   /* The splash is the brand mark with the loading pattern drawn around it: a
@@ -66,19 +69,40 @@
     stroke: var(--sb-accent); stroke-width: 2.5; stroke-linecap: round;
     animation: sb-rot 1.9s linear infinite, sb-dash 2.4s ease-in-out infinite;
   }
-  .sb-mark, .sb-wordmark { background-image: url('/logo.png'); background-repeat: no-repeat; }
   .sb-mark {
     position: absolute; left: 50%; top: 50%; width: 88px; height: 55px; margin: -27px 0 0 -44px;
-    background-size: 502.78% 266.18%; background-position: 4.08% 53.54%;
+    background: url('/logo.png') no-repeat 4.08% 53.54% / 502.78% 266.18%;
   }
-  /* The wordmark is black artwork, so on the dark theme it would be black on
-     near-black. Inverting a pure-black crop gives pure white and leaves the
-     alpha alone; the bird keeps its colour because the filter is only on this
-     half. --sb-logo-invert is re-pointed with the rest of the palette below. */
+  /* The wordmark is black artwork, so it has to be recoloured to sit on the dark
+     theme. It is painted as a MASK rather than inverted: the crop supplies the
+     alpha and --sb-text supplies the ink. That is the same darkness-into-opacity
+     trick buildHeaderLogo() does for the header bar, for free and without a
+     second asset, and it needs no per-theme variable because the ink colour is
+     already one.
+
+     `filter: invert(1)` did this at first. It is correct per spec and rendered
+     correctly in every browser here — and on Liam's it came out as a white block
+     with the letters knocked out of it, an inversion that had taken the
+     transparent background with it. A mask cannot do that: nothing outside the
+     letterforms is ever painted, whatever the browser decides to do with alpha.
+
+     The crop starts at y=310, below the bird's tail. The tail runs to x=525,
+     past the x=503 trough the crop starts at, so it overlaps the S and cannot be
+     cut away sideways without taking the S with it — but all of it sits above
+     y=268, clear of the letters' 318 cap height. Left in, it was a stray speck
+     floating over the first letter. */
   .sb-wordmark {
-    width: 196px; height: 25px; margin-top: 22px;
-    background-size: 136.01% 362%; background-position: 87.48% 48.09%;
-    filter: var(--sb-logo-invert);
+    width: 196px; height: 17.43px; margin-top: 29px;
+    background: var(--sb-text);
+    -webkit-mask: url('/logo.png') no-repeat 87.48% 53.26% / 136.01% 509.86%;
+    mask: url('/logo.png') no-repeat 87.48% 53.26% / 136.01% 509.86%;
+  }
+  /* With no mask support the rule above would paint a solid bar — which is the
+     exact fault it was written to fix. Fall back to the artwork as supplied. */
+  @supports not ((-webkit-mask-image: url('/logo.png')) or (mask-image: url('/logo.png'))) {
+    .sb-wordmark {
+      background: url('/logo.png') no-repeat 87.48% 53.26% / 136.01% 509.86%;
+    }
   }
   #sb-splash-msg { margin-top: 18px; }
   @keyframes sb-rot { to { transform: rotate(360deg); } }
@@ -107,8 +131,7 @@
     if (localStorage.getItem('sb_theme_cache') !== 'light') return;   // dark is the default above
     var s = document.createElement('style');
     s.textContent = ':root{--sb-page:#F7F9FC;--sb-text:#1A2433;--sb-dim:#5B6B82;' +
-      '--sb-card:#FFFFFF;--sb-border:#DCE3EE;--sb-accent:#2A5FA8;--sb-warn:#B5502E;' +
-      '--sb-logo-invert:none}';
+      '--sb-card:#FFFFFF;--sb-border:#DCE3EE;--sb-accent:#2A5FA8;--sb-warn:#B5502E}';
     document.head.appendChild(s);
   } catch (e) {}
 })();
@@ -175,7 +198,8 @@ function dismissSplash() {
   const el = document.getElementById('sb-splash');
   if (!el) return;
   el.classList.add('sb-gone');
-  setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 300);
+  // Outlasts the 0.8s opacity transition in the head, or the node goes before the fade does.
+  setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 900);
 }
 function splashMsg(text) {
   const el = document.getElementById('sb-splash-msg');
