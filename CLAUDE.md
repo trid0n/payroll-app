@@ -282,26 +282,23 @@ a 144px loader ring, and **nothing else**.
   variable supplies the ink, so nothing outside the letterforms is ever painted,
   whatever a browser decides to do with alpha. That is also what
   `buildHeaderLogo()` does for the header bar, by canvas.
-- **The pattern is two arcs turning opposite ways, each on two clocks.** The
-  accent one at r=60 (rotation 1.9s, dash 2.4s) and a thinner, slower one in the
-  border colour at r=68 going the other way (5.6s / 4.3s). Within each arc the
-  two periods are deliberately coprime-ish, so the sweep grows and shrinks as it
+- **The pattern is one accent arc at r=60, on two clocks.** Rotation 1.9s, dash
+  length 2.4s — deliberately coprime-ish, so the sweep grows and shrinks as it
   travels instead of settling into a visible loop the way a single-clock spinner
-  does. Both need `transform-box: fill-box` with `transform-origin: center`, or
+  does. It needs `transform-box: fill-box` with `transform-origin: center`, or
   an SVG circle rotates about the user-space origin and swings off the screen.
+  Its dash figures are this radius's own circumference (2πr = 377); they do not
+  carry to another radius.
 
-  **A dash figure belongs to its own radius.** Each arc's keyframes are written
-  against its own circumference — 377 at r=60, 427 at r=68 — so reusing one
-  set on the other radius leaves the gap not closing where the stroke started.
-
-  The outer ring was a dotted track first; Liam asked for the dots gone, and
-  with the one arc left he said it looked empty, so it came back as a single
-  smooth stroke. Forty-odd discrete dots were what made it busy, not the ring.
-- **Neither arc shrinks to a stub.** The accent one used to breathe down to 18
-  of its 377 — about 17° — which read fine with a dotted track behind it, but
-  with nothing behind it the moments when both arcs were at their shortest were
-  exactly what "looks a bit empty" meant. The floor is about a fifth of the
-  circle now (70/377 and 100/427), checked by stepping both dash animations
+  **There is no second ring, and don't add one back.** There have been two: a
+  dotted track at r=68, which Liam had removed as "the dotted lines", and then a
+  smooth counter-rotating arc in the border colour at the same radius, which he
+  had removed as "the grey line". What answers "it looks a bit empty" is the
+  dash floor and the halo below, not another stroke.
+- **The arc never shrinks to a stub.** It used to breathe down to 18 of its 377
+  — about 17° — which read fine while a dotted track sat behind it, but on its
+  own those were exactly the moments that looked empty. The floor is about a
+  fifth of the circle now (70/377), checked by stepping the dash animation
   through a full cycle.
 - **A blurred disc behind the mark, not a radial-gradient** (`.sb-loader::before`,
   `--sb-glow`, breathing on 3.8s). Without it the bird's dark underside blends
@@ -309,7 +306,16 @@ a 144px loader ring, and **nothing else**.
   stop sits there is a visible edge and it reads as a plate rather than as
   light; blur is Gaussian and has no edge. It is the pseudo-element's document
   order that keeps it under the svg and the mark. Only the glow breathes —
-  something that also turned or pulsed would compete with the arcs.
+  something that also turned or pulsed would compete with the arc.
+- **If the arc turns up in the top-left corner of the screen, a comment in the
+  head CSS is broken.** An editing slip left a second `*/` mid-comment, which
+  dropped the `.sb-loader` rule that follows it — so the loader measured 0×0,
+  and `.sb-loader svg { inset: 0 }` resolved against `#sb-splash` instead and
+  drew the ring at the viewport origin. The giveaway is that **the bird still
+  looks perfectly centred**, because `.sb-mark` is `left: 50%; top: 50%` with
+  its own negative margins, which lands in the same place against either
+  ancestor. Measure `.sb-loader` before believing anything else about this
+  screen: 144×144 or the stylesheet is broken.
 - It is an indeterminate loader on purpose. The load is one Supabase round trip
   of unknown length; a progress bar would have to lie.
 - `prefers-reduced-motion` slows both rings to 6s rather than stopping them —
