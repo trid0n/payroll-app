@@ -4849,7 +4849,7 @@ function App() {
                       also carry their own roomier padding, so grouping them at
                       the end keeps that spacing out of the km columns. */}
                   <th style={S.thStyle}>Name</th><th style={S.thStyle}>Level</th><th style={S.thStyle}>Km YTD</th>
-                  <th style={S.thStyle}>Km rate now</th><th style={S.thStyle}>Km to threshold</th>
+                  <th style={S.thStyle}>Km rate now</th><th style={{ ...S.thStyle, paddingRight: KM_DIVIDER_PAD }}>Km to threshold</th>
                   <th style={{ ...S.rateThStyle, borderLeft: `1px solid ${T.divider}` }}>Hourly</th>
                   <th style={S.rateThStyle}>Afternoon</th><th style={S.rateThStyle}>Night</th><th style={S.rateThStyle}>Saturday</th>
                   <th style={S.rateThStyle}>Sunday</th><th style={S.rateThStyle}>Public holiday</th>
@@ -4887,7 +4887,7 @@ function App() {
                         </button>
                       </td>
                       <td style={{ ...S.tdStyle, fontWeight: 600, color: over ? T.warn : T.good }}>{over ? `${money(kmSettings.overExempt)}/km exempt` : `${money(kmSettings.underTaxable)}+${money(kmSettings.underExempt)}/km`}</td>
-                      <td style={S.tdStyle}>{over ? "over threshold" : `${remaining.toLocaleString()} km left`}</td>
+                      <td style={{ ...S.tdStyle, paddingRight: KM_DIVIDER_PAD }}>{over ? "over threshold" : `${remaining.toLocaleString()} km left`}</td>
                       <td style={{ ...S.rateTdStyle, borderLeft: `1px solid ${T.divider}` }}>{lvl.flat ? "—" : <ClickCopyEdit value={lvl.hourly} displayText={money(lvl.hourly)} copyText={lvl.hourly} editable={false} T={T} width={80} />}</td>
                       <td style={S.rateTdStyle}>{lvl.flat ? "—" : <ClickCopyEdit value={lvl.afternoon} displayText={money(lvl.afternoon)} copyText={lvl.afternoon} editable={false} T={T} width={80} />}</td>
                       <td style={S.rateTdStyle}>{lvl.flat ? "—" : <ClickCopyEdit value={lvl.night} displayText={money(lvl.night)} copyText={lvl.night} editable={false} T={T} width={80} />}</td>
@@ -4963,7 +4963,7 @@ function App() {
               <tfoot>
                 <tr>
                   <th style={S.thStyle}>Name</th><th style={S.thStyle}>Level</th><th style={S.thStyle}>Km YTD</th>
-                  <th style={S.thStyle}>Km rate now</th><th style={S.thStyle}>Km to threshold</th>
+                  <th style={S.thStyle}>Km rate now</th><th style={{ ...S.thStyle, paddingRight: KM_DIVIDER_PAD }}>Km to threshold</th>
                   <th style={{ ...S.rateThStyle, borderLeft: `1px solid ${T.divider}` }}>Hourly</th>
                   <th style={S.rateThStyle}>Afternoon</th><th style={S.rateThStyle}>Night</th><th style={S.rateThStyle}>Saturday</th>
                   <th style={S.rateThStyle}>Sunday</th><th style={S.rateThStyle}>Public holiday</th>
@@ -5545,6 +5545,21 @@ function shortText(s, len) { return s.length > len ? s.slice(0, len - 3) + "…"
 // radius. The km questions size their note box to this rather than to their own
 // text, which is what keeps every card's Yes/No in the same place.
 const KM_QUESTION_WIDTH = 440;
+
+/* The right padding on "Km to threshold", the last column before the hairline
+   that separates the km group from the rate group in Employee Rates.
+
+   The line is the Hourly column's left border, and the two sides of it were
+   never padded alike: the km cells carry the table's ordinary 9px and sit
+   flush against it, while a rate cell carries 18px *plus* the slack inside an
+   80px ClickCopyEdit holding a ~38px figure. Measured, that left the line 9px
+   from the km figures and 43px from the dollar ones — a divider hugging one
+   group. This is the km side's matching inset: 41px either side on a data row.
+
+   It is an empirical figure, so re-measure it if either padding changes or the
+   rate cells stop being 80px. Nothing grows when it does: the table is already
+   as wide as its container, so the columns only redistribute. */
+const KM_DIVIDER_PAD = 34;
 
 /* The "Show shift detail" chip only renders for someone who DID work, so its row
    would otherwise collapse and shrink the card as you arrow past someone who

@@ -593,6 +593,19 @@ were fiddly to hit, and a mis-click copies the wrong rate into Payroller with
 nothing on screen to show it happened. A hairline on the Hourly column's left
 edge separates the two groups.
 
+**That hairline is centred by `KM_DIVIDER_PAD`, and the figure is empirical.**
+It is the Hourly column's left border, so the space either side of it is
+whatever the two neighbours' padding happens to be — and they are not alike:
+the km cells carry the table's ordinary 9px while a rate cell carries 18px
+*plus* the slack inside an 80px `ClickCopyEdit` holding a ~38px figure. That
+put the line 9px from the km figures and 43px from the dollar ones, hugging one
+group, which is what Liam spotted. 34px of right padding on "Km to threshold"
+lands it at 41px either side on a data row (36/42 on the header, whose text is
+wider). Re-measure it if either padding changes or the rate cells stop being
+80px. It costs nothing in layout: the table is already as wide as its
+container, so the columns only redistribute, and the header wraps at exactly
+the same width it did before.
+
 Clicking someone's **Km YTD** figure opens their week-by-week km for the current
 financial year, with a running total — the breakdown behind that one number.
 
