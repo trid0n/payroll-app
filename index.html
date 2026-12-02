@@ -42,10 +42,13 @@
     transition: opacity 0.8s ease;
   }
   #sb-splash.sb-gone { opacity: 0; pointer-events: none; }
-  /* The splash is the brand mark with the loading pattern drawn around it: a
-     slowly drifting ring of dots, and an accent arc that sweeps and breathes
-     inside it. Both are plain CSS on an inline SVG because this screen has to
-     work before a single line of the app has compiled.
+  /* The splash is the brand mark with an accent arc sweeping and breathing
+     around it. Plain CSS on an inline SVG, because this screen has to work
+     before a single line of the app has compiled.
+
+     A dotted track used to sit outside the arc at r=68; Liam asked for it gone,
+     so the arc is the whole pattern and r=60 is now the visible diameter (the
+     box stays 144px, and the slack is centred with everything else).
 
      It is the bird alone, and nothing else — no wordmark, no status line. Liam
      asked for all of the text gone. The bird is a crop of logo.png rather than a
@@ -55,10 +58,6 @@
   .sb-loader { position: relative; width: 144px; height: 144px; }
   .sb-loader svg { position: absolute; inset: 0; width: 144px; height: 144px; }
   .sb-loader circle { fill: none; transform-box: fill-box; transform-origin: center; }
-  .sb-ring-dots {
-    stroke: var(--sb-border); stroke-width: 1.5; stroke-linecap: round;
-    stroke-dasharray: 1.5 10; animation: sb-rot 18s linear infinite;
-  }
   /* Rotation and dash length run on two different clocks on purpose: in step
      they read as one rigid arc going round, out of step the arc grows and
      shrinks as it travels, which is what makes it look like work happening
@@ -78,7 +77,7 @@
     100% { stroke-dasharray: 18 360; stroke-dashoffset: -377; }
   }
   @media (prefers-reduced-motion: reduce) {
-    .sb-ring-dots, .sb-ring-arc { animation-duration: 6s, 6s; }
+    .sb-ring-arc { animation-duration: 6s, 6s; }
   }
   .sb-fatal { max-width: 460px; text-align: center; line-height: 1.55; padding: 0 24px; }
   .sb-fatal h2 { margin: 0 0 8px; font-size: 16px; color: var(--sb-text); font-weight: 600; }
@@ -110,7 +109,6 @@
        out is gone, and the ring says nothing. -->
   <div class="sb-loader" role="status" aria-label="Loading">
     <svg viewBox="0 0 144 144" aria-hidden="true">
-      <circle class="sb-ring-dots" cx="72" cy="72" r="68" />
       <circle class="sb-ring-arc" cx="72" cy="72" r="60" />
     </svg>
     <div class="sb-mark"></div>

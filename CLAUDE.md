@@ -282,12 +282,17 @@ a 144px loader ring, and **nothing else**.
   variable supplies the ink, so nothing outside the letterforms is ever painted,
   whatever a browser decides to do with alpha. That is also what
   `buildHeaderLogo()` does for the header bar, by canvas.
-- **The ring is two circles on separate clocks.** A dotted track at r=68
-  drifting round every 18s, and an accent arc at r=60 whose rotation (1.9s) and
-  dash length (2.4s) are deliberately coprime-ish, so the sweep never settles
-  into a visible loop the way a single-clock spinner does. Both need
-  `transform-box: fill-box` with `transform-origin: center`, or an SVG circle
-  rotates about the user-space origin and swings off the screen.
+- **The pattern is one accent arc on two clocks.** Its rotation (1.9s) and its
+  dash length (2.4s) are deliberately coprime-ish, so the sweep grows and
+  shrinks as it travels and never settles into a visible loop the way a
+  single-clock spinner does. It needs `transform-box: fill-box` with
+  `transform-origin: center`, or an SVG circle rotates about the user-space
+  origin and swings off the screen.
+
+  There was a second circle outside it — a dotted track at r=68, drifting round
+  every 18s — until Liam asked for the dotted lines gone. So r=60 is now the
+  visible diameter while `.sb-loader` stays a 144px box; the 12px of slack is
+  centred along with everything else, and nothing else reads that box.
 - It is an indeterminate loader on purpose. The load is one Supabase round trip
   of unknown length; a progress bar would have to lie.
 - `prefers-reduced-motion` slows both rings to 6s rather than stopping them —
