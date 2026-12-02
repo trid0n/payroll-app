@@ -253,36 +253,35 @@ battery.
 
 A failed initial load is fatal and a slow one blocks the whole app, so the
 splash is on screen for every cold start. It is the Support Beyond bird inside
-a 144px loader ring, the wordmark under it, and the status line.
+a 144px loader ring, and **nothing else**.
 
-- **Both halves of the logo are crops of the one `logo.png`** — no second asset,
-  no sprite sheet, and the artwork stays untouched. The scale that makes a slice
-  fill its box is `W/sw` and `H/sh` as percentages, and the position along each
-  axis is `sx/(W-sw)`. Measured on the real 2172×724 file: the bird is x 71–502,
-  y 242–513 (a `background`), the wordmark x 503–2099, **y 310–451** (a `mask`).
-  **Re-measure both if the artwork is ever replaced** — see the logo-split note
-  under Testing for why a gap-based split is wrong here.
-- **The wordmark is painted as a mask, not inverted.** It is black artwork, so
-  it has to be recoloured for the dark theme; the crop supplies the alpha and
-  `--sb-text` supplies the ink, which is the same darkness-into-opacity trick
-  `buildHeaderLogo()` does for the header bar and needs no per-theme variable at
-  all, since the ink colour is already one.
-
-  It was `filter: invert(1)` on a background-image first, switched by a
-  `--sb-logo-invert` variable. That is correct per spec and rendered correctly in
-  every browser available here — **and on Liam's it came out as a white block
-  with the letters knocked out of it**, an inversion that had taken the
-  transparent background with it. Don't go back to inverting it: a mask cannot
-  fail that way, because nothing outside the letterforms is ever painted,
-  whatever a browser decides to do with alpha. (A `@supports not` block falls
-  back to the plain artwork, since a browser with no mask support would otherwise
-  get a solid bar — the exact fault this replaced.)
-- **The wordmark crop starts below the bird's tail**, at y=310 rather than the
-  252 where the artwork's ink begins. The tail runs to x=525, past the x=503
-  trough the crop starts at, so it overlaps the "S" and cannot be cut away
-  sideways without taking the S with it — but all of it sits above y=268, clear
-  of the letters' 318 cap height. Left in, it was a stray speck floating over the
-  first letter (and, inverted, a white one).
+- **There is no text on it at all**, at Liam's request — no wordmark under the
+  bird, and no status line. `splashMsg()` went with the line it wrote to, and
+  with it the two messages it used to show: "Preparing the app (first run on
+  this device)…" while Babel compiles, and "Connection trouble — retrying…"
+  between the three load attempts. A load that is struggling now looks exactly
+  like a slow one; a load that actually *fails* still lands on `showFatal`,
+  which has all of its own text and is the only screen here that must be
+  readable. The loader carries `role="status" aria-label="Loading"`, which is
+  all a screen reader gets now.
+- **The bird is a crop of the one `logo.png`** — no second asset, no sprite
+  sheet, and the artwork stays untouched. The scale that makes a slice fill its
+  box is `W/sw` and `H/sh` as percentages, and the position along each axis is
+  `sx/(W-sw)`. Measured on the real 2172×724 file, the bird is x 71–502,
+  y 242–513; the crop's right edge is the same ink-trough boundary
+  `buildHeaderLogo()` finds at runtime. **Re-measure if the artwork is ever
+  replaced** — see the logo-split note under Testing for why a gap-based split
+  is wrong here.
+- **Don't recolour any part of this artwork with `filter: invert()`.** The
+  wordmark was drawn that way for one day: black letters on transparency,
+  inverted to white for the dark theme. It is correct per spec and rendered
+  correctly in every browser available here — **and on Liam's it came out as a
+  white block with the letters knocked out of it**, an inversion that had taken
+  the transparent background with it. If a recoloured wordmark is ever wanted
+  back, paint it as a `mask` instead: the crop supplies the alpha and a colour
+  variable supplies the ink, so nothing outside the letterforms is ever painted,
+  whatever a browser decides to do with alpha. That is also what
+  `buildHeaderLogo()` does for the header bar, by canvas.
 - **The ring is two circles on separate clocks.** A dotted track at r=68
   drifting round every 18s, and an accent arc at r=60 whose rotation (1.9s) and
   dash length (2.4s) are deliberately coprime-ish, so the sweep never settles
