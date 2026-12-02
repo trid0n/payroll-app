@@ -27,6 +27,7 @@
   :root {
     --sb-page: #070A10; --sb-text: #EEF1F7; --sb-dim: #A6B4C7;
     --sb-card: #141B29; --sb-border: #2C394E; --sb-accent: #5B9BFF; --sb-warn: #F0A177;
+    --sb-glow: rgba(91, 155, 255, 0.17);
   }
   html, body { margin: 0; padding: 0; background: var(--sb-page); }
   #root { min-height: 100vh; }
@@ -42,13 +43,16 @@
     transition: opacity 0.8s ease;
   }
   #sb-splash.sb-gone { opacity: 0; pointer-events: none; }
-  /* The splash is the brand mark with an accent arc sweeping and breathing
-     around it. Plain CSS on an inline SVG, because this screen has to work
-     before a single line of the app has compiled.
+  /* The splash is the brand mark with two arcs sweeping around it, turning
+     opposite ways, over a halo that breathes. Plain CSS on an inline SVG,
+     because this screen has to work before a single line of the app has
+     compiled.
 
-     A dotted track used to sit outside the arc at r=68; Liam asked for it gone,
-     so the arc is the whole pattern and r=60 is now the visible diameter (the
-     box stays 144px, and the slack is centred with everything else).
+     The outer ring was a dotted track first and Liam asked for the dots gone;
+     with the one arc left it read as empty, so the outer ring came back as a
+     single smooth arc instead. Forty-odd discrete dots were what made it busy,
+     not the ring — one continuous stroke going the other way is movement
+     without clutter, and the two crossing is the whole interest here.
 
      It is the bird alone, and nothing else — no wordmark, no status line. Liam
      asked for all of the text gone. The bird is a crop of logo.png rather than a
@@ -58,26 +62,69 @@
   .sb-loader { position: relative; width: 144px; height: 144px; }
   .sb-loader svg { position: absolute; inset: 0; width: 144px; height: 144px; }
   .sb-loader circle { fill: none; transform-box: fill-box; transform-origin: center; }
+  /* The halo is what fills the middle, so the bird isn't a small thing in a
+     large empty field — without it the mark's dark underside blends into the
+     page. It sits under the mark (a ::before is the first child, so document
+     order puts it beneath the svg and the mark) and only breathes; a glow that
+     also turned or pulsed would compete with the arcs.
+
+     A blurred disc, not a radial-gradient. A gradient's falloff is linear, so
+     however far out the transparent stop goes there is a visible edge to it and
+     it reads as a plate behind the bird rather than as light. Blur is Gaussian
+     and has no edge at all. It spreads past the 144px box, which nothing
+     clips. */
+  .sb-loader::before {
+    content: ''; position: absolute; left: 50%; top: 50%;
+    width: 116px; height: 116px; margin: -58px 0 0 -58px; border-radius: 50%;
+    background: var(--sb-glow); filter: blur(20px);
+    animation: sb-breathe 3.8s ease-in-out infinite;
+  }
   /* Rotation and dash length run on two different clocks on purpose: in step
      they read as one rigid arc going round, out of step the arc grows and
      shrinks as it travels, which is what makes it look like work happening
-     rather than a wheel turning. */
+     rather than a wheel turning. Each arc's dash figures are its own
+     circumference (2πr: 377 at r=60, 427 at r=68) — reuse one set on the other
+     radius and the gap no longer closes where the stroke started. */
   .sb-ring-arc {
     stroke: var(--sb-accent); stroke-width: 2.5; stroke-linecap: round;
     animation: sb-rot 1.9s linear infinite, sb-dash 2.4s ease-in-out infinite;
+  }
+  /* Slower, thinner and in the border colour, and turning the other way: the
+     outer ring is there to give the accent arc something to move against, not
+     to be read in its own right. */
+  .sb-ring-trail {
+    stroke: var(--sb-border); stroke-width: 1.5; stroke-linecap: round;
+    animation: sb-rot-rev 5.6s linear infinite, sb-dash-long 4.3s ease-in-out infinite;
   }
   .sb-mark {
     position: absolute; left: 50%; top: 50%; width: 88px; height: 55px; margin: -27px 0 0 -44px;
     background: url('/logo.png') no-repeat 4.08% 53.54% / 502.78% 266.18%;
   }
   @keyframes sb-rot { to { transform: rotate(360deg); } }
+  @keyframes sb-rot-rev { to { transform: rotate(-360deg); } }
+  /* Neither arc is ever allowed to shrink to a stub. The accent one used to
+     breathe down to 18 of its 377, about 17 degrees, which with a dotted track
+     behind it still read as a ring — with nothing behind it, the moments when
+     both arcs were at their shortest were the splash looking empty. The floor
+     is a fifth of the circle now. */
   @keyframes sb-dash {
-    0%   { stroke-dasharray: 18 360; stroke-dashoffset: 0; }
-    50%  { stroke-dasharray: 150 228; stroke-dashoffset: -58; }
-    100% { stroke-dasharray: 18 360; stroke-dashoffset: -377; }
+    0%   { stroke-dasharray: 70 307; stroke-dashoffset: 0; }
+    50%  { stroke-dasharray: 200 177; stroke-dashoffset: -58; }
+    100% { stroke-dasharray: 70 307; stroke-dashoffset: -377; }
+  }
+  @keyframes sb-dash-long {
+    0%   { stroke-dasharray: 100 327; stroke-dashoffset: 0; }
+    50%  { stroke-dasharray: 230 197; stroke-dashoffset: -46; }
+    100% { stroke-dasharray: 100 327; stroke-dashoffset: -427; }
+  }
+  @keyframes sb-breathe {
+    0%, 100% { opacity: 0.55; transform: scale(0.94); }
+    50%      { opacity: 1;    transform: scale(1.04); }
   }
   @media (prefers-reduced-motion: reduce) {
     .sb-ring-arc { animation-duration: 6s, 6s; }
+    .sb-ring-trail { animation-duration: 14s, 10s; }
+    .sb-loader::before { animation-duration: 9s; }
   }
   .sb-fatal { max-width: 460px; text-align: center; line-height: 1.55; padding: 0 24px; }
   .sb-fatal h2 { margin: 0 0 8px; font-size: 16px; color: var(--sb-text); font-weight: 600; }
@@ -96,7 +143,8 @@
     if (localStorage.getItem('sb_theme_cache') !== 'light') return;   // dark is the default above
     var s = document.createElement('style');
     s.textContent = ':root{--sb-page:#F7F9FC;--sb-text:#1A2433;--sb-dim:#5B6B82;' +
-      '--sb-card:#FFFFFF;--sb-border:#DCE3EE;--sb-accent:#2A5FA8;--sb-warn:#B5502E}';
+      '--sb-card:#FFFFFF;--sb-border:#DCE3EE;--sb-accent:#2A5FA8;--sb-warn:#B5502E;' +
+      '--sb-glow:rgba(42,95,168,0.10)}';
     document.head.appendChild(s);
   } catch (e) {}
 })();
@@ -109,6 +157,7 @@
        out is gone, and the ring says nothing. -->
   <div class="sb-loader" role="status" aria-label="Loading">
     <svg viewBox="0 0 144 144" aria-hidden="true">
+      <circle class="sb-ring-trail" cx="72" cy="72" r="68" />
       <circle class="sb-ring-arc" cx="72" cy="72" r="60" />
     </svg>
     <div class="sb-mark"></div>

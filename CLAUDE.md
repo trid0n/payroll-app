@@ -282,17 +282,34 @@ a 144px loader ring, and **nothing else**.
   variable supplies the ink, so nothing outside the letterforms is ever painted,
   whatever a browser decides to do with alpha. That is also what
   `buildHeaderLogo()` does for the header bar, by canvas.
-- **The pattern is one accent arc on two clocks.** Its rotation (1.9s) and its
-  dash length (2.4s) are deliberately coprime-ish, so the sweep grows and
-  shrinks as it travels and never settles into a visible loop the way a
-  single-clock spinner does. It needs `transform-box: fill-box` with
-  `transform-origin: center`, or an SVG circle rotates about the user-space
-  origin and swings off the screen.
+- **The pattern is two arcs turning opposite ways, each on two clocks.** The
+  accent one at r=60 (rotation 1.9s, dash 2.4s) and a thinner, slower one in the
+  border colour at r=68 going the other way (5.6s / 4.3s). Within each arc the
+  two periods are deliberately coprime-ish, so the sweep grows and shrinks as it
+  travels instead of settling into a visible loop the way a single-clock spinner
+  does. Both need `transform-box: fill-box` with `transform-origin: center`, or
+  an SVG circle rotates about the user-space origin and swings off the screen.
 
-  There was a second circle outside it — a dotted track at r=68, drifting round
-  every 18s — until Liam asked for the dotted lines gone. So r=60 is now the
-  visible diameter while `.sb-loader` stays a 144px box; the 12px of slack is
-  centred along with everything else, and nothing else reads that box.
+  **A dash figure belongs to its own radius.** Each arc's keyframes are written
+  against its own circumference — 377 at r=60, 427 at r=68 — so reusing one
+  set on the other radius leaves the gap not closing where the stroke started.
+
+  The outer ring was a dotted track first; Liam asked for the dots gone, and
+  with the one arc left he said it looked empty, so it came back as a single
+  smooth stroke. Forty-odd discrete dots were what made it busy, not the ring.
+- **Neither arc shrinks to a stub.** The accent one used to breathe down to 18
+  of its 377 — about 17° — which read fine with a dotted track behind it, but
+  with nothing behind it the moments when both arcs were at their shortest were
+  exactly what "looks a bit empty" meant. The floor is about a fifth of the
+  circle now (70/377 and 100/427), checked by stepping both dash animations
+  through a full cycle.
+- **A blurred disc behind the mark, not a radial-gradient** (`.sb-loader::before`,
+  `--sb-glow`, breathing on 3.8s). Without it the bird's dark underside blends
+  into the page. A gradient's falloff is linear, so wherever the transparent
+  stop sits there is a visible edge and it reads as a plate rather than as
+  light; blur is Gaussian and has no edge. It is the pseudo-element's document
+  order that keeps it under the svg and the mark. Only the glow breathes —
+  something that also turned or pulsed would compete with the arcs.
 - It is an indeterminate loader on purpose. The load is one Supabase round trip
   of unknown length; a progress bar would have to lie.
 - `prefers-reduced-motion` slows both rings to 6s rather than stopping them —
