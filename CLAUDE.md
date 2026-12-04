@@ -615,24 +615,56 @@ invisible, because nothing is there to notice.
 The table reads **Name, Level, Km YTD, Km rate now, Km to threshold, then the
 six rates** — km first, at Liam's request, because the km figures are what gets
 read and acted on every week and the rate card is reference. The rate cells
-carry their own roomier padding (`rateTdStyle`/`rateThStyle`, 15px × 18px) and
-80px click targets: eight click-to-copy figures at the table's ordinary 9px
-were fiddly to hit, and a mis-click copies the wrong rate into Payroller with
-nothing on screen to show it happened. A hairline on the Hourly column's left
-edge separates the two groups.
+carry their own roomier padding (`rateTdStyle`/`rateThStyle`, 15px ×
+`RATE_CELL_PAD`) and 80px click targets: eight click-to-copy figures at the
+table's ordinary 9px were fiddly to hit, and a mis-click copies the wrong rate
+into Payroller with nothing on screen to show it happened. A hairline on the
+Hourly column's left edge separates the two groups.
 
-**That hairline is centred by `KM_DIVIDER_PAD`, and the figure is empirical.**
-It is the Hourly column's left border, so the space either side of it is
-whatever the two neighbours' padding happens to be — and they are not alike:
-the km cells carry the table's ordinary 9px while a rate cell carries 18px
-*plus* the slack inside an 80px `ClickCopyEdit` holding a ~38px figure. That
-put the line 9px from the km figures and 43px from the dollar ones, hugging one
-group, which is what Liam spotted. 34px of right padding on "Km to threshold"
-lands it at 41px either side on a data row (36/42 on the header, whose text is
-wider). Re-measure it if either padding changes or the rate cells stop being
-80px. It costs nothing in layout: the table is already as wide as its
-container, so the columns only redistribute, and the header wraps at exactly
-the same width it did before.
+**Three constants hold that hairline in place, and all three are empirical.**
+They answer two different questions, and conflating them cost a round of
+fixes — Liam asked twice to "centre that middle line" and meant the second one
+both times.
+
+1. **`KM_DIVIDER_PAD` (34) centres the line in its own gap.** It is the Hourly
+   column's left border, so the space either side is whatever the two
+   neighbours' padding happens to be, and they are not alike: the km cells
+   carry the table's ordinary 9px while a rate cell carries `RATE_CELL_PAD`
+   *plus* the slack inside an 80px `ClickCopyEdit` holding a ~38px figure.
+   Without the extra right padding on "Km to threshold" the line sat 9px from
+   the km figures and 43px from the dollar ones. It now measures 36.5 / 35.7
+   on a data row.
+2. **`RATE_CELL_PAD` (13) and `KM_GROUP_PAD` (3) make the two halves equal.**
+   That is the thing Liam was actually pointing at — he sent a screenshot with
+   an arrow drawn under each half and wrote "the left looks smaller than the
+   right". It was: 632px of km columns against 710px of rates, because there
+   are five columns on the left and six on the right. A line centred in its own
+   gap to the pixel still reads as off-centre when it divides the table
+   unevenly, which is why centring the gap alone changed nothing he could see.
+
+**The mechanism is worth knowing before touching either figure.** Once
+`KM_GROUP_PAD` makes the km columns hungry enough, the rate group settles at
+exactly its own minimum — `6 × (80 + 2 × RATE_CELL_PAD)` — and the km group
+takes the whole remainder. So `RATE_CELL_PAD` *is* the dial: it sets the right
+half directly, and the left half is whatever is left. That also makes the split
+stable, which the old arrangement was not: it is 10px out of ~1310 at every
+width from 1366 up, because both sides are pinned rather than sharing surplus.
+
+- **`KM_GROUP_PAD` goes on the four columns BEFORE the divider column, never on
+  the divider column itself.** Widening that one pushes the line right and
+  leaves the "Km to threshold" text stranded behind it; widening the four
+  before it carries that text along, so `KM_DIVIDER_PAD`'s balance survives
+  untouched.
+- **The km cells are `whiteSpace: nowrap`, and the Name column opts back out.**
+  The extra padding costs each km column content width, which is what made
+  "over threshold" and "$1.05/km exempt" break across two lines at Liam's own
+  window size. nowrap fixes that but raises the table's minimum width, and with
+  it on every km column the table began scrolling sideways at 1395 rather than
+  1272. Name is the one column whose content wraps harmlessly when squeezed, so
+  it keeps `whiteSpace: "normal"` and the scroll threshold lands back at ~1300.
+- **Re-measure all three if the rate cells stop being 80px, or if the roster
+  gains a name longer than "Melanie J Butler".** The km group's minimum is the
+  sum of its text, so a longer name moves the scroll threshold.
 
 Clicking someone's **Km YTD** figure opens their week-by-week km for the current
 financial year, with a running total — the breakdown behind that one number.

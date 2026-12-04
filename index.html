@@ -1850,12 +1850,21 @@ function makeStyles(T) {
     tableStyle: { width: "100%", borderCollapse: "collapse", fontSize: 13 },
     thStyle: { textAlign: "left", padding: "8px 9px", borderBottom: `2px solid ${T.divider}`, color: T.textDim, fontWeight: 600, fontSize: 11.5 },
     tdStyle: { padding: "8px 9px", borderBottom: `1px solid ${T.divider}`, color: T.text },
+    /* The km columns in Employee Rates. KM_GROUP_PAD costs each one content
+       width, which is what made "over threshold" and "$1.05/km exempt" break
+       across two lines; nowrap stops that, at the price of a higher minimum
+       table width. Name opts back out (whiteSpace: "normal" at the three call
+       sites) because it is the one column that wraps harmlessly when squeezed,
+       and with it included the table began scrolling sideways at 1395 rather
+       than ~1300. */
+    kmThStyle: { textAlign: "left", whiteSpace: "nowrap", padding: `8px ${9 + KM_GROUP_PAD}px`, borderBottom: `2px solid ${T.divider}`, color: T.textDim, fontWeight: 600, fontSize: 11.5 },
+    kmTdStyle: { whiteSpace: "nowrap", padding: `8px ${9 + KM_GROUP_PAD}px`, borderBottom: `1px solid ${T.divider}`, color: T.text },
     /* The rate columns in Employee Rates get their own roomier padding. Eight
        click-to-copy figures at the table's ordinary 9px were close enough
        together to be hit by mistake, and a mis-click copies the wrong rate into
        Payroller with nothing to show it happened. */
-    rateThStyle: { textAlign: "left", padding: "8px 18px", borderBottom: `2px solid ${T.divider}`, color: T.textDim, fontWeight: 600, fontSize: 11.5 },
-    rateTdStyle: { padding: "15px 18px", borderBottom: `1px solid ${T.divider}`, color: T.text },
+    rateThStyle: { textAlign: "left", padding: `8px ${RATE_CELL_PAD}px`, borderBottom: `2px solid ${T.divider}`, color: T.textDim, fontWeight: 600, fontSize: 11.5 },
+    rateTdStyle: { padding: `15px ${RATE_CELL_PAD}px`, borderBottom: `1px solid ${T.divider}`, color: T.text },
     badgeStyle: { marginLeft: 8, fontSize: 10, background: T.warnSoft, color: T.warn, borderRadius: 999, padding: "2px 7px", fontWeight: 600 },
     chipStyle: { fontSize: 10.5, background: T.accentSoft, color: T.textDim, borderRadius: 999, padding: "3px 8px", fontWeight: 600 },
     /* The ledger's figures. Not the serif the name above them uses: Georgia's
@@ -4877,8 +4886,8 @@ function App() {
                       acted on every week, the rate card is reference. The rates
                       also carry their own roomier padding, so grouping them at
                       the end keeps that spacing out of the km columns. */}
-                  <th style={S.thStyle}>Name</th><th style={S.thStyle}>Level</th><th style={S.thStyle}>Km YTD</th>
-                  <th style={S.thStyle}>Km rate now</th><th style={{ ...S.thStyle, paddingRight: KM_DIVIDER_PAD }}>Km to threshold</th>
+                  <th style={{ ...S.kmThStyle, whiteSpace: "normal" }}>Name</th><th style={S.kmThStyle}>Level</th><th style={S.kmThStyle}>Km YTD</th>
+                  <th style={S.kmThStyle}>Km rate now</th><th style={{ ...S.kmThStyle, paddingRight: KM_DIVIDER_PAD }}>Km to threshold</th>
                   <th style={{ ...S.rateThStyle, borderLeft: `1px solid ${T.divider}` }}>Hourly</th>
                   <th style={S.rateThStyle}>Afternoon</th><th style={S.rateThStyle}>Night</th><th style={S.rateThStyle}>Saturday</th>
                   <th style={S.rateThStyle}>Sunday</th><th style={S.rateThStyle}>Public holiday</th>
@@ -4894,9 +4903,9 @@ function App() {
                   return (
                     <React.Fragment key={p.id}>
                     <tr>
-                      <td style={{ ...S.tdStyle, fontWeight: 600 }}>{p.name}{p.flatRateOnly && <span style={S.badgeStyle}>flat rate only</span>}</td>
-                      <td style={S.tdStyle}>{lvl.label}</td>
-                      <td style={S.tdStyle}>
+                      <td style={{ ...S.kmTdStyle, whiteSpace: "normal", fontWeight: 600 }}>{p.name}{p.flatRateOnly && <span style={S.badgeStyle}>flat rate only</span>}</td>
+                      <td style={S.kmTdStyle}>{lvl.label}</td>
+                      <td style={S.kmTdStyle}>
                         <button
                           onClick={() => {
                             setExpandedKmPerson((prev) => ({ ...prev, [p.id]: !prev[p.id] }));
@@ -4915,8 +4924,8 @@ function App() {
                           </span>
                         </button>
                       </td>
-                      <td style={{ ...S.tdStyle, fontWeight: 600, color: over ? T.warn : T.good }}>{over ? `${money(kmSettings.overExempt)}/km exempt` : `${money(kmSettings.underTaxable)}+${money(kmSettings.underExempt)}/km`}</td>
-                      <td style={{ ...S.tdStyle, paddingRight: KM_DIVIDER_PAD }}>{over ? "over threshold" : `${remaining.toLocaleString()} km left`}</td>
+                      <td style={{ ...S.kmTdStyle, fontWeight: 600, color: over ? T.warn : T.good }}>{over ? `${money(kmSettings.overExempt)}/km exempt` : `${money(kmSettings.underTaxable)}+${money(kmSettings.underExempt)}/km`}</td>
+                      <td style={{ ...S.kmTdStyle, paddingRight: KM_DIVIDER_PAD }}>{over ? "over threshold" : `${remaining.toLocaleString()} km left`}</td>
                       <td style={{ ...S.rateTdStyle, borderLeft: `1px solid ${T.divider}` }}>{lvl.flat ? "—" : <ClickCopyEdit value={lvl.hourly} displayText={money(lvl.hourly)} copyText={lvl.hourly} editable={false} T={T} width={80} />}</td>
                       <td style={S.rateTdStyle}>{lvl.flat ? "—" : <ClickCopyEdit value={lvl.afternoon} displayText={money(lvl.afternoon)} copyText={lvl.afternoon} editable={false} T={T} width={80} />}</td>
                       <td style={S.rateTdStyle}>{lvl.flat ? "—" : <ClickCopyEdit value={lvl.night} displayText={money(lvl.night)} copyText={lvl.night} editable={false} T={T} width={80} />}</td>
@@ -4991,8 +5000,8 @@ function App() {
               </tbody>
               <tfoot>
                 <tr>
-                  <th style={S.thStyle}>Name</th><th style={S.thStyle}>Level</th><th style={S.thStyle}>Km YTD</th>
-                  <th style={S.thStyle}>Km rate now</th><th style={{ ...S.thStyle, paddingRight: KM_DIVIDER_PAD }}>Km to threshold</th>
+                  <th style={{ ...S.kmThStyle, whiteSpace: "normal" }}>Name</th><th style={S.kmThStyle}>Level</th><th style={S.kmThStyle}>Km YTD</th>
+                  <th style={S.kmThStyle}>Km rate now</th><th style={{ ...S.kmThStyle, paddingRight: KM_DIVIDER_PAD }}>Km to threshold</th>
                   <th style={{ ...S.rateThStyle, borderLeft: `1px solid ${T.divider}` }}>Hourly</th>
                   <th style={S.rateThStyle}>Afternoon</th><th style={S.rateThStyle}>Night</th><th style={S.rateThStyle}>Saturday</th>
                   <th style={S.rateThStyle}>Sunday</th><th style={S.rateThStyle}>Public holiday</th>
@@ -5575,19 +5584,39 @@ function shortText(s, len) { return s.length > len ? s.slice(0, len - 3) + "…"
 // text, which is what keeps every card's Yes/No in the same place.
 const KM_QUESTION_WIDTH = 440;
 
-/* The right padding on "Km to threshold", the last column before the hairline
-   that separates the km group from the rate group in Employee Rates.
+/* Three figures hold the hairline that separates the km group from the rate
+   group in Employee Rates. They answer two different questions, and taking one
+   for the other cost a round of fixes.
 
-   The line is the Hourly column's left border, and the two sides of it were
-   never padded alike: the km cells carry the table's ordinary 9px and sit
-   flush against it, while a rate cell carries 18px *plus* the slack inside an
-   80px ClickCopyEdit holding a ~38px figure. Measured, that left the line 9px
-   from the km figures and 43px from the dollar ones — a divider hugging one
-   group. This is the km side's matching inset: 41px either side on a data row.
+   KM_DIVIDER_PAD centres the line in its own gap. The line is the Hourly
+   column's left border, and the two sides of it are not padded alike: the km
+   cells sit flush against it while a rate cell carries RATE_CELL_PAD *plus*
+   the slack inside an 80px ClickCopyEdit holding a ~38px figure. Without this
+   the line sat 9px from the km figures and 43px from the dollar ones; with it,
+   36.5 and 35.7 on a data row.
 
-   It is an empirical figure, so re-measure it if either padding changes or the
-   rate cells stop being 80px. Nothing grows when it does: the table is already
-   as wide as its container, so the columns only redistribute. */
+   RATE_CELL_PAD and KM_GROUP_PAD make the two HALVES of the table equal, which
+   is the thing Liam was actually pointing at. Five km columns against six rate
+   columns put the line 39px left of the table's own midpoint — and a line
+   centred in its own gap to the pixel still reads as off-centre when it
+   divides the table unevenly, which is why centring the gap alone changed
+   nothing he could see.
+
+   The mechanism: once KM_GROUP_PAD makes the km columns hungry enough, the
+   rate group settles at exactly its own minimum, 6 * (80 + 2 * RATE_CELL_PAD),
+   and the km group takes the whole remainder. So RATE_CELL_PAD is the dial —
+   it sets the right half directly, and the left half is what is left over.
+   Both sides being pinned is also what makes the split stable, which the old
+   arrangement was not: 10px out of ~1310 at every width from 1366 up.
+
+   KM_GROUP_PAD goes on the four columns BEFORE the divider column, never on
+   the divider column itself. Widening that one pushes the line right and
+   leaves the "Km to threshold" text stranded behind it; widening the four
+   before it carries that text along, so KM_DIVIDER_PAD's balance survives.
+
+   All three are empirical. Re-measure if the rate cells stop being 80px. */
+const RATE_CELL_PAD = 13;
+const KM_GROUP_PAD = 3;
 const KM_DIVIDER_PAD = 34;
 
 /* The "Show shift detail" chip only renders for someone who DID work, so its row
