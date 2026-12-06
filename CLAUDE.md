@@ -1338,15 +1338,24 @@ so one key covers Jibble's "Melanie J Butler" style and Payroller's hyphenated
     without a render of their own — a figure switching into its editor, a
     sleepover note expanding.
 
-    **It is held `LEDGER_RAIL_INSET` (8px) off the top and bottom of its row,
-    and never within `LEDGER_CARD_RADIUS` of the card's own top or bottom.**
-    Run the full height of the row it marks, the bar is eaten by the corner on
-    the last row: `overflow: hidden` clips it to the rounded corner, and since
-    the bar sits in the leftmost 3px the arc takes its left column 14px before
-    the card's bottom and its right column only 5px before it. What you see is
-    a blunt stub stopping short of a corner it never reaches, which is what
-    Liam sent a screenshot of. The radius is a constant rather than a number in
-    the style precisely because the bar's arithmetic has to know it.
+    **It spans its row exactly, and sits `LEDGER_RAIL_LEFT` (9px) in from the
+    card's edge so that it can.** Those two go together; changing one without
+    the other brings back a bug Liam has already reported twice.
+
+    Flush against the edge, a full-height bar cannot reach the bottom of the
+    last row. The card clips to a 14px radius, so at x=0 the card's own bottom
+    boundary is already 14px up, and the arc takes the bar's left column 14px
+    before the bottom and its right column 5px before — a blunt stub hanging
+    above a corner it never reaches (screenshot one). Holding it clear of both
+    corners instead left it covering two-thirds of its row, which reads as a
+    bar that has failed to grow (screenshot two).
+
+    The corner's reach falls away fast, though: `14 - sqrt(14² - (14-x)²)` is
+    under a pixel by x=9, which the bar's own 2px radius hides completely. So
+    the bar sits in the row's left gutter — 7px clear of the label text — and
+    spans top border to bottom border on every row, last one included. The
+    radius is a constant rather than a number in the style because that
+    arithmetic needs it.
   - **A strip above the ledger** carries the two things you want before you
     start typing — how many rate rows Payroller needs beyond the Hourly one it
     already has, and `n of m copied`. It had a 2px accent fill along its bottom

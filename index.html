@@ -5807,16 +5807,20 @@ const AUTO_ADVANCE_MS = 1500;
    time, 11% at 30%, half at half, 89% at 70%, 99% at 90% — so half the travel
    happens in the middle fifth. Liam asked for exactly that shape, and for
    it to take a little longer than the 340ms it started at. */
-/* The card's corner radius, and how far the bar is held off the top and bottom
-   of the row it marks. Both are needed by the bar's own arithmetic, so the
-   radius can't just live in the style: a bar run full height to the card's own
-   edge is eaten by the corner on the last row — the arc takes the leftmost
-   column 14px before the bottom and the rightmost only 5px before it, so the
-   bar ends in a blunt stub hanging above a corner it never reaches. Liam sent a
-   screenshot of exactly that. Held clear of both corners it can't happen on any
-   row, and the inset reads as deliberate rather than as a clipped edge. */
+/* The bar runs the full height of the row it marks, and it is held
+   LEDGER_RAIL_LEFT in from the card's edge to make that possible.
+
+   Flush against the edge it cannot reach the bottom of the last row, and no
+   amount of styling changes that: the card clips to a 14px radius, so at x=0
+   the card's own bottom boundary is already 14px up. A full-height bar there is
+   cut into a blunt stub hanging above a corner it never reaches (Liam sent a
+   screenshot), and an inset short enough to look deliberate left it covering
+   two-thirds of its row (he sent a screenshot of that too). The corner's reach
+   falls away fast, though: at 9px in it eats less than a pixel, which a 2px
+   radius on the bar hides completely. So the bar sits in the row's left gutter
+   — 7px clear of the label — and spans its row exactly, top border to bottom. */
 const LEDGER_CARD_RADIUS = 14;
-const LEDGER_RAIL_INSET = 8;
+const LEDGER_RAIL_LEFT = 9;
 const LEDGER_RAIL_TRANSITION =
   "transform 0.46s cubic-bezier(.65,0,.35,1), height 0.46s cubic-bezier(.65,0,.35,1), opacity 0.2s linear";
 // The bucket Payroller already has a row for, so it is the one rate that never
@@ -5945,12 +5949,10 @@ function LedgerCard({ activeRowId, T, children }) {
       // Nothing left to point at: every figure is copied. Fade, don't cut.
       if (!row) { rail.style.opacity = "0"; return; }
       const at = () => {
-        // offsetTop and clientHeight are both against the card's padding box.
-        const top = Math.max(row.offsetTop + LEDGER_RAIL_INSET, LEDGER_CARD_RADIUS);
-        const bottom = Math.min(row.offsetTop + row.offsetHeight - LEDGER_RAIL_INSET,
-                                box.clientHeight - LEDGER_CARD_RADIUS);
-        rail.style.height = `${Math.max(0, bottom - top)}px`;
-        rail.style.transform = `translateY(${top}px)`;
+        // offsetTop is against the card's padding box, which is what the rail
+        // is positioned in, so the two need no correction between them.
+        rail.style.height = `${row.offsetHeight}px`;
+        rail.style.transform = `translateY(${row.offsetTop}px)`;
       };
       /* Sliding is only right between two rows. Coming back from nothing — the
          card has just mounted, or an edit has un-ticked a figure on a person who
@@ -5980,8 +5982,8 @@ function LedgerCard({ activeRowId, T, children }) {
                                border: `1px solid ${T.divider}`, borderRadius: LEDGER_CARD_RADIUS, overflow: "hidden" }}>
       {children}
       <div ref={railRef} aria-hidden
-           style={{ position: "absolute", left: 0, top: 0, width: 3, height: 0, opacity: 0,
-                    background: T.accent, borderRadius: "0 2px 2px 0", pointerEvents: "none", transition: "none" }} />
+           style={{ position: "absolute", left: LEDGER_RAIL_LEFT, top: 0, width: 3, height: 0, opacity: 0,
+                    background: T.accent, borderRadius: 2, pointerEvents: "none", transition: "none" }} />
     </div>
   );
 }
