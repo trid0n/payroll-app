@@ -3236,14 +3236,20 @@ function App() {
     }
     const nextCommittedSheets = [...committedSheets, record];
     const nextRoster = roster.map((r) => { const snap = record.perEmployee[r.id]; return snap && snap.weekKm > 0 ? { ...r, kmYTD: (r.kmYTD || 0) + snap.weekKm } : r; });
+    /* resetImport() goes in the SAME batch as setCommittedSheets, not after the
+       await. importWeekCheck asks whether the loaded week is already committed,
+       so a render that has the new sheet while the import is still on screen
+       answers yes — and for however long the save takes, the card accuses you of
+       re-importing the week you are in the middle of committing. React batches
+       these three, so no render ever sees that pairing. */
     setCommittedSheets(nextCommittedSheets);
     setRoster(nextRoster);
+    resetImport();
     // Committing used to write a backup file, and the save to storage rode along
     // inside that. Now that every change goes straight to the database, the file
     // was just noise on every commit — but the save still has to happen, so it is
     // called directly here rather than as a side effect of the backup.
     await persist({ committedSheets: nextCommittedSheets, roster: nextRoster });
-    resetImport();
     setCommitted(true);
     openSection("sec-committed");
     setTimeout(() => { setCommitted(false); }, 6000);

@@ -735,6 +735,15 @@ accent blue. Liam asked for green specifically here because this line is read in
 passing. **Don't spread it:** if every confirmation is green the tick stops
 carrying any information.
 
+**`commitSheet` clears the import in the same batch as it adds the sheet**, and
+that ordering is load-bearing. The check reads `committedSheets`, so any render
+that has the new sheet while the week is still loaded answers "already
+committed" — and `resetImport()` used to come *after* the `await persist(...)`,
+so for the length of two Supabase round trips the card accused you of
+re-importing the week you were in the middle of committing. Liam saw it as an
+error flashing up on commit. There is nothing to catch this but the ordering:
+`persist` swallows its own failures, so moving the reset earlier costs nothing.
+
 ### The holiday list running out (`holidayYearPrompt`)
 
 Once the last date on the holiday list has gone past, a banner sits above every
