@@ -1314,9 +1314,31 @@ so one key covers Jibble's "Melanie J Butler" style and Payroller's hyphenated
     are all copied fades its label with them. The bar rather than a tint: the
     rows behind you already say so by fading, and a second background colour
     inside a block this small fights the total row's.
+  - **That bar is ONE element for the whole ledger** (`LedgerCard`), moved to
+    the active row with `transform` and `height` on `LEDGER_RAIL_TRANSITION`
+    (340ms). It began as a bar rendered inside each row, which meant it vanished
+    from one and appeared on the next — two different elements have nothing to
+    animate between, and the jump read as a redraw rather than as progress down
+    a list. Rows find it by `data-lrow`; `offsetTop` is why the card is
+    `position: relative`, and the 0.45-faded rows are why it needs
+    `pointerEvents: none`.
+
+    **It only slides between two rows.** Coming back from nothing — a fresh card
+    (every step to another person mounts one), or an edit that un-ticks a figure
+    on someone who was finished — it is placed with the transition off and left
+    to fade in, or it flies down from the top of the card. The test is
+    `rail.style.opacity !== "1"`, and the `void rail.offsetHeight` next to it is
+    load-bearing: without that flush the browser never sees the un-transitioned
+    value.
+
+    A `ResizeObserver` on the card re-places it, because rows change height
+    without a render of their own — a figure switching into its editor, a
+    sleepover note expanding.
   - **A strip above the ledger** carries the two things you want before you
     start typing — how many rate rows Payroller needs beyond the Hourly one it
-    already has, and `n of m copied` with a 2px fill along its bottom edge.
+    already has, and `n of m copied`. It had a 2px accent fill along its bottom
+    edge as well; Liam had it removed — it read as a page-loading bar, which is
+    exactly what the splash's ring is for.
   - **Copy the last figure and the run advances by itself** after
     `AUTO_ADVANCE_MS` (1500). The pause is the point: the card going as you
     click reads as a misclick. It scrolls only if the card isn't fully on

@@ -4269,9 +4269,14 @@ function App() {
                       const tick = (key, value) => ({ onCopied: () => markCopied(fe.id, key, value) });
                       const faded = (key) => (cp && cp.copied[key] ? { opacity: 0.45 } : null);
                       const rowAt = (...keys) => ({
-                        current: !!(cp && keys.includes(cp.nextKey)),
                         labelDim: !!(cp && keys.length > 0 && keys.every((k) => cp.copied[k])),
                       });
+                      /* Which row the rail sits against. A row owns two fields and
+                         the rail marks the row, so both of a row's keys map back to
+                         it — and `km`, which has no prefix, maps to itself. */
+                      const activeRowId = cp && cp.nextKey
+                        ? (cp.nextKey.startsWith("s:") ? "sleep" : cp.nextKey.split(":").pop())
+                        : null;
                       const km = weeklyKmFor(fe.id);
                       const threshold = kmSettings.threshold || 5000;
                       const crosses = fe.kmInfo.startYTD < threshold && fe.kmInfo.endYTD >= threshold;
@@ -4281,7 +4286,7 @@ function App() {
                         if (!fe.buckets[bucketKey]) return;
                         const isOverridden = hourOverride?.[fe.id]?.[bucketKey] !== undefined && hourOverride[fe.id][bucketKey] !== "";
                         rows.push(
-                          <LedgerRow key={bucketKey} label={label} copyLabel={copyWord} first={!cp && !rows.length} T={T}
+                          <LedgerRow key={bucketKey} rowId={bucketKey} label={label} copyLabel={copyWord} first={!cp && !rows.length} T={T}
                             {...rowAt(`h:${bucketKey}`, ...(bucketKey === LEDGER_HOURLY_BUCKET ? [] : [`r:${bucketKey}`]))}
                             sub={bucketKey === "otTier2" && fe.otSource && fe.otSource.saturday > 0 && fe.buckets.otTier2 > fe.otSource.saturday + 0.001
                               ? `${truncate2(fe.buckets.otTier2 - fe.otSource.saturday)} weekly + ${truncate2(fe.otSource.saturday)} Saturday`
@@ -4315,7 +4320,7 @@ function App() {
                       [[c1, "break1", "Breaks"], [c2, "break2", "Breaks"]].forEach(([count, field, label], i) => {
                         if (!count) return;
                         rows.push(
-                          <LedgerRow key={field} label={label} sub={`${money(allowances[field])} each`} first={!cp && !rows.length} T={T}
+                          <LedgerRow key={field} rowId={field} label={label} sub={`${money(allowances[field])} each`} first={!cp && !rows.length} T={T}
                             {...rowAt(`b:${field}`)}>
                             <ClickCopyEdit value={count} displayText={String(count)} copyText={count} onCommit={() => {}} {...tick(`b:${field}`, count)}
                               width={LEDGER_FIGURE_WIDTH} displayStyle={{ ...S.ledgerFigure, color: T.warn, ...faded(`b:${field}`) }} T={T}
@@ -4333,7 +4338,7 @@ function App() {
                         );
                       });
                       if (sc) rows.push(
-                        <LedgerRow key="sleep" label="Sleepovers" first={!cp && !rows.length} T={T}
+                        <LedgerRow key="sleep" rowId="sleep" label="Sleepovers" first={!cp && !rows.length} T={T}
                           {...rowAt("s:count", "s:rate")}
                           rate={<ClickCopyEdit value={allowances.sleepover} displayText={money(allowances.sleepover)} copyText={allowances.sleepover}
                             onCommit={(v) => updateAllowance("sleepover", v)} inputType="number" inputStep="0.01" {...tick("s:rate", allowances.sleepover)}
@@ -4367,7 +4372,7 @@ function App() {
                         </LedgerRow>
                       );
                       rows.push(
-                        <LedgerRow key="km" label="Km this week" first={!cp && !rows.length} T={T} {...rowAt("km")}
+                        <LedgerRow key="km" rowId="km" label="Km this week" first={!cp && !rows.length} T={T} {...rowAt("km")}
                           sub={crosses
                             ? <span style={{ color: T.warn, fontWeight: 700 }}>⚠ crosses 5,000km — update Payroller rate</span>
                             : <span style={{ display: "inline-block", background: T.warnSoft, color: T.warn, borderRadius: 4, padding: "1px 5px", fontWeight: 700 }}>{over ? "99¢/km" : "8¢+91¢/km"}</span>}>
@@ -4378,11 +4383,11 @@ function App() {
                         </LedgerRow>
                       );
                       return (
-                        <div style={{ maxWidth: LEDGER_WIDTH, margin: "0 auto", border: `1px solid ${T.divider}`, borderRadius: 14, overflow: "hidden" }}>
+                        <LedgerCard activeRowId={activeRowId} T={T}>
                           {cp && <LedgerProgressHead extraRows={cp.extraRows} done={cp.done} total={cp.total}
                                                      complete={cp.complete} movingOn={cp.movingOn} T={T} />}
                           {rows}
-                        </div>
+                        </LedgerCard>
                       );
                   })()}
                 </FocusSlide>
@@ -5795,6 +5800,10 @@ const LEDGER_RATE_WIDTH = 70;
 // Long enough for the "all copied" line to register, short enough not to be a
 // wait. Liam asked for "a second or two".
 const AUTO_ADVANCE_MS = 1500;
+// Slower than a hover, faster than the card's own moves: it has to read as one
+// bar travelling, not as a bar being redrawn.
+const LEDGER_RAIL_TRANSITION =
+  "transform 0.34s cubic-bezier(.4,0,.2,1), height 0.34s cubic-bezier(.4,0,.2,1), opacity 0.2s linear";
 // The bucket Payroller already has a row for, so it is the one rate that never
 // needs copying and the one that isn't an extra row.
 const LEDGER_HOURLY_BUCKET = "weekday";
@@ -5875,14 +5884,11 @@ function FocusSlide({ enabled, animClass, slideKey, minHeight = 0, center, margi
   );
 }
 
-function LedgerRow({ label, copyLabel, sub, rate, children, footer, tint, first, current, labelDim, T }) {
+function LedgerRow({ label, copyLabel, sub, rate, children, footer, tint, first, rowId, labelDim, T }) {
   const labelStyle = { fontSize: 12.5, fontWeight: tint ? 700 : 600, color: tint ? T.text : T.textDim, opacity: labelDim ? 0.45 : 1 };
   return (
-    <div style={{ position: "relative", borderTop: first ? "none" : `1px solid ${T.divider}`, background: tint ? T.accentSoft : "transparent" }}>
-      {/* The row you're up to. A bar on the container's own edge rather than a
-          background: the rows behind you already say so by fading, and a second
-          tint inside a block this small competes with the total row's. */}
-      {current && <div aria-hidden style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: 3, background: T.accent }} />}
+    // data-lrow is how LedgerCard's rail finds the row it has to sit against.
+    <div data-lrow={rowId} style={{ position: "relative", borderTop: first ? "none" : `1px solid ${T.divider}`, background: tint ? T.accentSoft : "transparent" }}>
       <div style={{ display: "flex", alignItems: "baseline", gap: 12, padding: "11px 16px" }}>
         {/* .sb-card centres everything in a card, so the label says left explicitly. */}
         <div style={{ flex: 1, minWidth: 0, textAlign: "left", ...labelStyle }}>
@@ -5906,14 +5912,65 @@ function LedgerRow({ label, copyLabel, sub, rate, children, footer, tint, first,
   );
 }
 
+/* The accent bar saying which row you're up to is ONE element for the whole
+   ledger, moved to the active row. A bar rendered inside each row vanished from
+   one and appeared on the next — two different elements have nothing to animate
+   between — and the jump read as a redraw rather than as progress down a list.
+
+   It is the last child, so it paints over the rows; `pointerEvents: none` keeps
+   it clear of the figures it sits beside. */
+function LedgerCard({ activeRowId, T, children }) {
+  const boxRef = useRef(null);
+  const railRef = useRef(null);
+  useLayoutEffect(() => {
+    const rail = railRef.current, box = boxRef.current;
+    if (!rail || !box) return;
+    const place = () => {
+      const row = activeRowId ? box.querySelector(`[data-lrow="${activeRowId}"]`) : null;
+      // Nothing left to point at: every figure is copied. Fade, don't cut.
+      if (!row) { rail.style.opacity = "0"; return; }
+      const at = () => { rail.style.height = `${row.offsetHeight}px`; rail.style.transform = `translateY(${row.offsetTop}px)`; };
+      /* Sliding is only right between two rows. Coming back from nothing — the
+         card has just mounted, or an edit has un-ticked a figure on a person who
+         was finished — the bar has no row to have travelled from, and animating
+         it flies it in from the top of the card. So it is placed with the
+         transition off and only the fade is left to do. */
+      if (rail.style.opacity !== "1") {
+        rail.style.transition = "none";
+        at();
+        void rail.offsetHeight;  // flushed, or the transition picks it up anyway
+        rail.style.transition = LEDGER_RAIL_TRANSITION;
+        rail.style.opacity = "1";
+        return;
+      }
+      at();
+    };
+    place();
+    /* Rows change height without a render of their own — a figure switching into
+       its editor, a sleepover note expanding — and a stale rail is the wrong
+       height against the row it is marking. */
+    const ro = new ResizeObserver(place);
+    ro.observe(box);
+    return () => ro.disconnect();
+  });
+  return (
+    <div ref={boxRef} style={{ position: "relative", maxWidth: LEDGER_WIDTH, margin: "0 auto",
+                               border: `1px solid ${T.divider}`, borderRadius: 14, overflow: "hidden" }}>
+      {children}
+      <div ref={railRef} aria-hidden
+           style={{ position: "absolute", left: 0, top: 0, width: 3, height: 0, opacity: 0,
+                    background: T.accent, pointerEvents: "none", transition: "none" }} />
+    </div>
+  );
+}
+
 /* The two things you need to know before typing a person into Payroller: how
    many rate rows to add there, and how far through the figures you are. One
    strip, not two cards: it sits above a ledger that is itself only a few lines,
    and the row count is read once while the progress is read continuously. */
 function LedgerProgressHead({ extraRows, done, total, complete, movingOn, T }) {
-  const pct = total ? (done / total) * 100 : 0;
   return (
-    <div style={{ position: "relative", display: "flex", alignItems: "baseline", justifyContent: "space-between",
+    <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between",
                   gap: 10, padding: "7px 14px", background: T.accentSoft, textAlign: "left" }}>
       <span style={{ fontSize: 11.5, fontWeight: 700, color: T.text }}>
         {extraRows === 0 ? "No extra rows in Payroller" : `${extraRows} extra row${extraRows === 1 ? "" : "s"} in Payroller`}
@@ -5922,9 +5979,6 @@ function LedgerProgressHead({ extraRows, done, total, complete, movingOn, T }) {
                      color: complete ? T.good : T.textDim }}>
         {movingOn ? "all copied — moving on…" : complete ? "all copied" : `${done} of ${total} copied`}
       </span>
-      {/* Reads at a glance from across the desk, which the counter doesn't. */}
-      <div aria-hidden style={{ position: "absolute", left: 0, bottom: 0, height: 2, width: `${pct}%`,
-                                background: T.accent, transition: "width 0.3s cubic-bezier(.4,0,.2,1)" }} />
     </div>
   );
 }
