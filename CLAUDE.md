@@ -1346,10 +1346,18 @@ so one key covers Jibble's "Melanie J Butler" style and Payroller's hyphenated
   describes one sitting in front of Payroller, not the week; `resetImport()`
   clears both it and the ref.
 
-  **Editing a figure does not un-tick it.** Copy a figure, then change it, and
-  the ledger still says it is done. Left alone because the normal order is to
-  check the week and then copy it — but it is the obvious next thing if the
-  ticks ever lie.
+  **A tick is the VALUE that went on the clipboard, not a flag.** A field counts
+  as copied only while what it shows still matches what was copied, so editing a
+  figure after copying it un-ticks it: it comes back to full strength, the bar
+  returns to its row and the person is short of finished again. That is why
+  `markCopied` takes the value and `focusCopy` carries each field's current one.
+
+  Matching on the value rather than hooking the editors is what makes this true
+  **however the figure changed** — and the routes are not alike. The hours and
+  the rates commit through `onCommit`, but the break and sleepover counts are
+  `StepperInput`s whose `onCommit` is a no-op and whose change happens in
+  `onChange`; a rate can also be edited on the Rates tab, and km can move when a
+  km candidate is approved. Hooking the editors would have missed four of those.
 
 - **The focus arrows carry no inline style.** They were reset with
   `all: "unset"` plus an inline colour — and an inline declaration beats any

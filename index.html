@@ -2878,20 +2878,33 @@ function App() {
   const focusCopy = (() => {
     const fe = perEmployee[safeFocusIndex];
     if (!focusMode || isCrossCheck || !fe || !fe.hasShifts) return null;
+    const lvl = levels[fe.level] || levels.l21;
     const [c1, c2] = ledgerBreakCounts(fe);
     const sc = ledgerSleepCount(fe);
+    const km = weeklyKmFor(fe.id);
+    /* Each field is carried with the value it currently shows. What was copied
+       is remembered as the text that went on the clipboard, so a figure that has
+       since been edited stops counting as copied: it un-fades, the bar comes
+       back to its row and the person is short of finished again. Matching on the
+       value rather than hooking every editor is what makes that true however the
+       figure changed — the stepper, a rate edited on this card, a rate edited on
+       the Rates tab, an approved km candidate. */
     const fields = [];
+    const shown = {};
+    const need = (key, value) => { fields.push(key); shown[key] = String(value); };
     let extraRows = 0;
-    LEDGER_BUCKETS.forEach(([bucketKey]) => {
+    LEDGER_BUCKETS.forEach(([bucketKey, , rateField]) => {
       if (!fe.buckets[bucketKey]) return;
-      fields.push(`h:${bucketKey}`);
-      if (bucketKey !== LEDGER_HOURLY_BUCKET) { fields.push(`r:${bucketKey}`); extraRows++; }
+      need(`h:${bucketKey}`, fe.buckets[bucketKey]);
+      if (bucketKey !== LEDGER_HOURLY_BUCKET) { need(`r:${bucketKey}`, lvl[rateField]); extraRows++; }
     });
-    if (c1) fields.push("b:break1");
-    if (c2) fields.push("b:break2");
-    if (sc) { fields.push("s:count"); fields.push("s:rate"); }
-    if (weeklyKmFor(fe.id)) fields.push("km");
-    const copied = copiedFields[fe.id] || {};
+    if (c1) need("b:break1", c1);
+    if (c2) need("b:break2", c2);
+    if (sc) { need("s:count", sc); need("s:rate", allowances.sleepover); }
+    if (km) need("km", km);
+    const stored = copiedFields[fe.id] || {};
+    const copied = {};
+    fields.forEach((k) => { if (stored[k] !== undefined && stored[k] === shown[k]) copied[k] = true; });
     const done = fields.filter((k) => copied[k]).length;
     const complete = fields.length > 0 && done === fields.length;
     return {
@@ -2902,8 +2915,11 @@ function App() {
       movingOn: complete && !autoAdvanced.current[fe.id],
     };
   })();
-  const markCopied = (empId, key) =>
-    setCopiedFields((prev) => (prev[empId] && prev[empId][key] ? prev : { ...prev, [empId]: { ...prev[empId], [key]: true } }));
+  // The value that went on the clipboard, not a flag — see focusCopy.
+  const markCopied = (empId, key, value) =>
+    setCopiedFields((prev) => (prev[empId] && prev[empId][key] === String(value)
+      ? prev
+      : { ...prev, [empId]: { ...prev[empId], [key]: String(value) } }));
   /* One-at-a-time no longer renders the table at all — it renders a ledger, one
      line per rate. The table stays exactly as it was for "Show all".
 
@@ -3259,7 +3275,10 @@ function App() {
   const copyComplete = !!(focusCopy && focusCopy.complete);
   const copyPersonId = focusCopy ? focusCopy.id : null;
   useEffect(() => {
-    if (!copyComplete || !copyPersonId) return;
+    if (!copyPersonId) return;
+    // Edit a figure after copying it and the person is unfinished again, so the
+    // move is armed afresh — finishing a second time should still move on.
+    if (!copyComplete) { autoAdvanced.current[copyPersonId] = false; return; }
     if (autoAdvanced.current[copyPersonId]) return;
     autoAdvanced.current[copyPersonId] = true;
     const t = setTimeout(() => {
@@ -4247,7 +4266,7 @@ function App() {
                          with its figures. The Hourly rate is the one figure with
                          no tick — Payroller already has that row. */
                       const cp = focusCopy && focusCopy.id === fe.id ? focusCopy : null;
-                      const tick = (key) => ({ onCopied: () => markCopied(fe.id, key) });
+                      const tick = (key, value) => ({ onCopied: () => markCopied(fe.id, key, value) });
                       const faded = (key) => (cp && cp.copied[key] ? { opacity: 0.45 } : null);
                       const rowAt = (...keys) => ({
                         current: !!(cp && keys.includes(cp.nextKey)),
@@ -4270,7 +4289,7 @@ function App() {
                             rate={<ClickCopyEdit value={lvl[field]} displayText={money(lvl[field])} copyText={lvl[field]}
                               onCommit={(v) => updateLevelRate(fe.level, field, parseFloat(v) || 0)}
                               inputType="number" inputStep="0.01" width={LEDGER_RATE_WIDTH}
-                              {...(bucketKey === LEDGER_HOURLY_BUCKET ? {} : tick(`r:${bucketKey}`))}
+                              {...(bucketKey === LEDGER_HOURLY_BUCKET ? {} : tick(`r:${bucketKey}`, lvl[field]))}
                               /* The Hourly rate is the one figure here that never gets copied, so it
                                  is drawn as reference rather than in the accent every other rate
                                  carries — otherwise it is the one bright thing left in a row that
@@ -4279,7 +4298,7 @@ function App() {
                                               ...faded(`r:${bucketKey}`) }} T={T} />}>
                             <ClickCopyEdit value={fe.buckets[bucketKey]} displayText={fmtHrs(fe.buckets[bucketKey])} copyText={fe.buckets[bucketKey]}
                               onCommit={(v) => setHourOverride((prev) => ({ ...prev, [fe.id]: { ...prev[fe.id], [bucketKey]: v } }))}
-                              inputType="number" inputStep="0.01" width={LEDGER_FIGURE_WIDTH} {...tick(`h:${bucketKey}`)}
+                              inputType="number" inputStep="0.01" width={LEDGER_FIGURE_WIDTH} {...tick(`h:${bucketKey}`, fe.buckets[bucketKey])}
                               displayStyle={{ ...S.ledgerFigure, color: isOverridden ? T.accent : T.text, ...faded(`h:${bucketKey}`) }} T={T} />
                           </LedgerRow>
                         );
@@ -4298,7 +4317,7 @@ function App() {
                         rows.push(
                           <LedgerRow key={field} label={label} sub={`${money(allowances[field])} each`} first={!cp && !rows.length} T={T}
                             {...rowAt(`b:${field}`)}>
-                            <ClickCopyEdit value={count} displayText={String(count)} copyText={count} onCommit={() => {}} {...tick(`b:${field}`)}
+                            <ClickCopyEdit value={count} displayText={String(count)} copyText={count} onCommit={() => {}} {...tick(`b:${field}`, count)}
                               width={LEDGER_FIGURE_WIDTH} displayStyle={{ ...S.ledgerFigure, color: T.warn, ...faded(`b:${field}`) }} T={T}
                               renderEditor={({ commit }) => (
                                 <StepperInput autoFocus onBlur={commit} value={String(count)}
@@ -4317,7 +4336,7 @@ function App() {
                         <LedgerRow key="sleep" label="Sleepovers" first={!cp && !rows.length} T={T}
                           {...rowAt("s:count", "s:rate")}
                           rate={<ClickCopyEdit value={allowances.sleepover} displayText={money(allowances.sleepover)} copyText={allowances.sleepover}
-                            onCommit={(v) => updateAllowance("sleepover", v)} inputType="number" inputStep="0.01" {...tick("s:rate")}
+                            onCommit={(v) => updateAllowance("sleepover", v)} inputType="number" inputStep="0.01" {...tick("s:rate", allowances.sleepover)}
                             width={LEDGER_RATE_WIDTH} displayStyle={{ ...S.ledgerRate, color: T.accent, ...faded("s:rate") }} T={T} />}
                           footer={fe.sleepInfo.quotes.length > 0 ? (
                             <div style={{ ...S.quoteStyle, maxWidth: "none", marginTop: 6 }}>
@@ -4338,7 +4357,7 @@ function App() {
                               )}
                             </div>
                           ) : null}>
-                          <ClickCopyEdit value={sc} displayText={String(sc)} copyText={sc} onCommit={() => {}} {...tick("s:count")}
+                          <ClickCopyEdit value={sc} displayText={String(sc)} copyText={sc} onCommit={() => {}} {...tick("s:count", sc)}
                             width={LEDGER_FIGURE_WIDTH} displayStyle={{ ...S.ledgerFigure, color: T.warn, ...faded("s:count") }} T={T}
                             renderEditor={({ commit }) => (
                               <StepperInput autoFocus onBlur={commit} value={soRaw ?? ""} placeholder={String(fe.sleepInfo.autoCount)}
@@ -4354,7 +4373,7 @@ function App() {
                             : <span style={{ display: "inline-block", background: T.warnSoft, color: T.warn, borderRadius: 4, padding: "1px 5px", fontWeight: 700 }}>{over ? "99¢/km" : "8¢+91¢/km"}</span>}>
                           <ClickCopyEdit value={km} displayText={String(km)} copyText={km}
                             onCommit={(v) => setWeeklyKmOverride((prev) => ({ ...prev, [fe.id]: v }))}
-                            inputType="number" inputStep="1" width={LEDGER_FIGURE_WIDTH} {...tick("km")}
+                            inputType="number" inputStep="1" width={LEDGER_FIGURE_WIDTH} {...tick("km", km)}
                             displayStyle={{ ...S.ledgerFigure, ...faded("km") }} T={T} />
                         </LedgerRow>
                       );
