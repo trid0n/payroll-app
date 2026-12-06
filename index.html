@@ -5807,6 +5807,16 @@ const AUTO_ADVANCE_MS = 1500;
    time, 11% at 30%, half at half, 89% at 70%, 99% at 90% — so half the travel
    happens in the middle fifth. Liam asked for exactly that shape, and for
    it to take a little longer than the 340ms it started at. */
+/* The card's corner radius, and how far the bar is held off the top and bottom
+   of the row it marks. Both are needed by the bar's own arithmetic, so the
+   radius can't just live in the style: a bar run full height to the card's own
+   edge is eaten by the corner on the last row — the arc takes the leftmost
+   column 14px before the bottom and the rightmost only 5px before it, so the
+   bar ends in a blunt stub hanging above a corner it never reaches. Liam sent a
+   screenshot of exactly that. Held clear of both corners it can't happen on any
+   row, and the inset reads as deliberate rather than as a clipped edge. */
+const LEDGER_CARD_RADIUS = 14;
+const LEDGER_RAIL_INSET = 8;
 const LEDGER_RAIL_TRANSITION =
   "transform 0.46s cubic-bezier(.65,0,.35,1), height 0.46s cubic-bezier(.65,0,.35,1), opacity 0.2s linear";
 // The bucket Payroller already has a row for, so it is the one rate that never
@@ -5934,7 +5944,14 @@ function LedgerCard({ activeRowId, T, children }) {
       const row = activeRowId ? box.querySelector(`[data-lrow="${activeRowId}"]`) : null;
       // Nothing left to point at: every figure is copied. Fade, don't cut.
       if (!row) { rail.style.opacity = "0"; return; }
-      const at = () => { rail.style.height = `${row.offsetHeight}px`; rail.style.transform = `translateY(${row.offsetTop}px)`; };
+      const at = () => {
+        // offsetTop and clientHeight are both against the card's padding box.
+        const top = Math.max(row.offsetTop + LEDGER_RAIL_INSET, LEDGER_CARD_RADIUS);
+        const bottom = Math.min(row.offsetTop + row.offsetHeight - LEDGER_RAIL_INSET,
+                                box.clientHeight - LEDGER_CARD_RADIUS);
+        rail.style.height = `${Math.max(0, bottom - top)}px`;
+        rail.style.transform = `translateY(${top}px)`;
+      };
       /* Sliding is only right between two rows. Coming back from nothing — the
          card has just mounted, or an edit has un-ticked a figure on a person who
          was finished — the bar has no row to have travelled from, and animating
@@ -5960,11 +5977,11 @@ function LedgerCard({ activeRowId, T, children }) {
   });
   return (
     <div ref={boxRef} style={{ position: "relative", maxWidth: LEDGER_WIDTH, margin: "0 auto",
-                               border: `1px solid ${T.divider}`, borderRadius: 14, overflow: "hidden" }}>
+                               border: `1px solid ${T.divider}`, borderRadius: LEDGER_CARD_RADIUS, overflow: "hidden" }}>
       {children}
       <div ref={railRef} aria-hidden
            style={{ position: "absolute", left: 0, top: 0, width: 3, height: 0, opacity: 0,
-                    background: T.accent, pointerEvents: "none", transition: "none" }} />
+                    background: T.accent, borderRadius: "0 2px 2px 0", pointerEvents: "none", transition: "none" }} />
     </div>
   );
 }

@@ -1337,6 +1337,16 @@ so one key covers Jibble's "Melanie J Butler" style and Payroller's hyphenated
     A `ResizeObserver` on the card re-places it, because rows change height
     without a render of their own — a figure switching into its editor, a
     sleepover note expanding.
+
+    **It is held `LEDGER_RAIL_INSET` (8px) off the top and bottom of its row,
+    and never within `LEDGER_CARD_RADIUS` of the card's own top or bottom.**
+    Run the full height of the row it marks, the bar is eaten by the corner on
+    the last row: `overflow: hidden` clips it to the rounded corner, and since
+    the bar sits in the leftmost 3px the arc takes its left column 14px before
+    the card's bottom and its right column only 5px before it. What you see is
+    a blunt stub stopping short of a corner it never reaches, which is what
+    Liam sent a screenshot of. The radius is a constant rather than a number in
+    the style precisely because the bar's arithmetic has to know it.
   - **A strip above the ledger** carries the two things you want before you
     start typing — how many rate rows Payroller needs beyond the Hourly one it
     already has, and `n of m copied`. It had a 2px accent fill along its bottom
