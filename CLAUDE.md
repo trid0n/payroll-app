@@ -1299,6 +1299,58 @@ so one key covers Jibble's "Melanie J Butler" style and Payroller's hyphenated
     icon and the amber badge, nothing else. A dashed box or a second line of
     context reads as a notice demanding to be dealt with, which an ordinary
     expected state should not.
+- **The ledger keeps your place while you re-key it into Payroller**
+  (`focusCopy`, `LedgerProgressHead`, `markCopied`). Liam's words were that he
+  was "getting lost as I copy back and forth knowing which one I'm up to and
+  which I've already done". Three parts, all driven by one thing: the figures
+  you have actually clicked.
+
+  - **`ClickCopyEdit` reports a successful copy** through a new optional
+    `onCopied`, called inside the same `try` as the "Copied" flash. A blocked
+    clipboard must not tick a figure off, which is why it is in the try and not
+    beside the click handler.
+  - **A figure that has been copied fades to 0.45; the row you're up to carries
+    a 3px accent bar** on the ledger's own left edge, and a row whose figures
+    are all copied fades its label with them. The bar rather than a tint: the
+    rows behind you already say so by fading, and a second background colour
+    inside a block this small fights the total row's.
+  - **A strip above the ledger** carries the two things you want before you
+    start typing — how many rate rows Payroller needs beyond the Hourly one it
+    already has, and `n of m copied` with a 2px fill along its bottom edge.
+  - **Copy the last figure and the run advances by itself** after
+    `AUTO_ADVANCE_MS` (1500). The pause is the point: the card going as you
+    click reads as a misclick. It scrolls only if the card isn't fully on
+    screen.
+
+  **What counts as required is every copyable figure the ledger shows, except
+  the Hourly rate.** Payroller already has that row, so its rate is never
+  copied — but its hours still are, which is why it can't simply be "skip the
+  Hourly row". The figure is drawn in `T.textDim` rather than the accent every
+  other rate carries, or it would be the one bright thing left in a finished
+  row and read as outstanding. Km and the allowances are required when the
+  person has them and are *not* extra rows: Liam's rule was "all other rates
+  count, k's and breaks do not".
+
+  **Nothing is required that isn't on screen.** A quiet week is four copies and
+  a heavy one is a dozen, which is also what stops the auto-advance waiting
+  forever on a figure that was never shown.
+
+  **It advances once per person** (`autoAdvanced`, a ref). Without that,
+  stepping back to someone finished bounces you straight forward again and
+  going back is impossible. That ref is also read *during render*, which is why
+  it is declared above `focusCopy` and not next to its effect: it is what turns
+  "all copied — moving on…" into a plain "all copied" on a revisit, so the
+  strip never promises a move that isn't coming.
+
+  **It is deliberately not persisted and not in the committed sheet.** It
+  describes one sitting in front of Payroller, not the week; `resetImport()`
+  clears both it and the ref.
+
+  **Editing a figure does not un-tick it.** Copy a figure, then change it, and
+  the ledger still says it is done. Left alone because the normal order is to
+  check the week and then copy it — but it is the obvious next thing if the
+  ticks ever lie.
+
 - **The focus arrows carry no inline style.** They were reset with
   `all: "unset"` plus an inline colour — and an inline declaration beats any
   stylesheet rule, so the `:hover` rule sitting right next to them had never
