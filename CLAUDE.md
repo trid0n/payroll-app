@@ -941,9 +941,16 @@ so one key covers Jibble's "Melanie J Butler" style and Payroller's hyphenated
   starts and there is no animation at all. That is why `kmWeeksByPerson` is a
   memo over everyone rather than a per-row call gated on the open flag.
 - **One-at-a-time is a ledger, not the table** (`LedgerRow`). One line per rate
-  — label, rate, hours — read top to bottom in the order a Payroller payslip
+  — label, hours, rate — read top to bottom in the order a Payroller payslip
   prints them, which is the thing it gets read against. Breaks and sleepovers
   get their own named lines there rather than three mostly-empty columns.
+
+  **Hours before the rate, both columns flush right.** The rate used to come
+  first and was centred in its column, because flush right would have pushed it
+  hard against the hours and the two would have read as one number. On the
+  right-hand end that reverses — flush right pushes the rate *away* from the
+  hours and gives the card a clean right edge — so `S.ledgerRate` is
+  `textAlign: "right"` now. Swapping them back means swapping that too.
 
   It replaced a single `<tr>` of the fourteen-column table with the empty
   columns hidden by nth-child CSS. That meant the table's furniture — header

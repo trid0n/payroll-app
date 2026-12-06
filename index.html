@@ -1875,7 +1875,7 @@ function makeStyles(T) {
        `width: 100%` makes them sit flush right inside ClickCopyEdit's fixed,
        centring box. */
     ledgerFigure: { fontSize: 15, fontWeight: 650, color: T.text, width: "100%", textAlign: "right", fontVariantNumeric: "tabular-nums lining-nums", letterSpacing: "-0.01em" },
-    ledgerRate: { fontSize: 11.5, fontWeight: 600, width: "100%", textAlign: "center", fontVariantNumeric: "tabular-nums" },
+    ledgerRate: { fontSize: 11.5, fontWeight: 600, width: "100%", textAlign: "right", fontVariantNumeric: "tabular-nums" },
     monthCardStyle: { background: T.accentSoft, border: `1px solid ${T.divider}`, borderRadius: 12, padding: "10px 12px" },
     monthHeaderStyle: { fontSize: 11, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.06em", color: T.textDim, marginBottom: 6, borderBottom: `1px solid ${T.divider}`, paddingBottom: 4 },
     holidayRowStyle: { display: "flex", justifyContent: "space-between", alignItems: "center", padding: "2px 0" },
@@ -5744,11 +5744,11 @@ function LedgerRow({ label, copyLabel, sub, rate, children, footer, tint, first,
             : label}
           {sub && <span style={{ display: "block", fontSize: 10, color: T.textFaint, fontWeight: 400, marginTop: 3 }}>{sub}</span>}
         </div>
-        {/* Centred in its column rather than flush right: hard against the figures
-            the two read as one number. The figures stay flush right, which is what
-            lines the decimal points up. */}
-        <div style={{ width: LEDGER_RATE_WIDTH, flexShrink: 0, display: "flex", justifyContent: "center" }}>{rate}</div>
+        {/* Hours first, then the rate, and both flush right: that lines each column's
+            decimal points up, and the rate's column is wide enough that the two can
+            never be hard against each other and read as one number. */}
         <div style={{ width: LEDGER_FIGURE_WIDTH, flexShrink: 0, display: "flex", justifyContent: "flex-end" }}>{children}</div>
+        <div style={{ width: LEDGER_RATE_WIDTH, flexShrink: 0, display: "flex", justifyContent: "flex-end" }}>{rate}</div>
       </div>
       {footer && <div style={{ padding: "0 16px 11px", textAlign: "left" }}>{footer}</div>}
     </div>
