@@ -5800,10 +5800,15 @@ const LEDGER_RATE_WIDTH = 70;
 // Long enough for the "all copied" line to register, short enough not to be a
 // wait. Liam asked for "a second or two".
 const AUTO_ADVANCE_MS = 1500;
-// Slower than a hover, faster than the card's own moves: it has to read as one
-// bar travelling, not as a bar being redrawn.
+/* A symmetric ease, not the card's (.4,0,.2,1): that one leaves at speed and
+   only decelerates, so the bar looked like it was dropping rather than
+   travelling. This eases out of the row it is leaving, covers the middle
+   quickly and settles into the next one. Measured: 1% of the way at 10% of the
+   time, 11% at 30%, half at half, 89% at 70%, 99% at 90% — so half the travel
+   happens in the middle fifth. Liam asked for exactly that shape, and for
+   it to take a little longer than the 340ms it started at. */
 const LEDGER_RAIL_TRANSITION =
-  "transform 0.34s cubic-bezier(.4,0,.2,1), height 0.34s cubic-bezier(.4,0,.2,1), opacity 0.2s linear";
+  "transform 0.46s cubic-bezier(.65,0,.35,1), height 0.46s cubic-bezier(.65,0,.35,1), opacity 0.2s linear";
 // The bucket Payroller already has a row for, so it is the one rate that never
 // needs copying and the one that isn't an extra row.
 const LEDGER_HOURLY_BUCKET = "weekday";

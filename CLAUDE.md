@@ -1316,8 +1316,11 @@ so one key covers Jibble's "Melanie J Butler" style and Payroller's hyphenated
     inside a block this small fights the total row's.
   - **That bar is ONE element for the whole ledger** (`LedgerCard`), moved to
     the active row with `transform` and `height` on `LEDGER_RAIL_TRANSITION`
-    (340ms). It began as a bar rendered inside each row, which meant it vanished
-    from one and appeared on the next — two different elements have nothing to
+    (460ms on a symmetric ease, `cubic-bezier(.65,0,.35,1)` — slow out of the
+    row it leaves, quick through the middle, slow into the next; the card's own
+    (.4,0,.2,1) left at speed and read as the bar dropping). It began as a
+    bar rendered inside each row, which meant it vanished from one and
+    appeared on the next — two different elements have nothing to
     animate between, and the jump read as a redraw rather than as progress down
     a list. Rows find it by `data-lrow`; `offsetTop` is why the card is
     `position: relative`, and the 0.45-faded rows are why it needs
