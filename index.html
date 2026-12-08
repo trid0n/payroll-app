@@ -5818,7 +5818,7 @@ const AUTO_ADVANCE_MS = 1500;
    two-thirds of its row (he sent a screenshot of that too). The corner's reach
    falls away fast, though: at 9px in it eats less than a pixel, which a 2px
    radius on the bar hides completely. So the bar sits in the row's left gutter
-   — 7px clear of the label — and spans its row exactly, top border to bottom. */
+   — 7px clear of the label — and spans the gap between its row's hairlines. */
 const LEDGER_CARD_RADIUS = 14;
 const LEDGER_RAIL_LEFT = 9;
 const LEDGER_RAIL_TRANSITION =
@@ -5949,10 +5949,19 @@ function LedgerCard({ activeRowId, T, children }) {
       // Nothing left to point at: every figure is copied. Fade, don't cut.
       if (!row) { rail.style.opacity = "0"; return; }
       const at = () => {
-        // offsetTop is against the card's padding box, which is what the rail
-        // is positioned in, so the two need no correction between them.
-        rail.style.height = `${row.offsetHeight}px`;
-        rail.style.transform = `translateY(${row.offsetTop}px)`;
+        /* The row's PADDING box, not its border box. A row's border box opens
+           at the TOP of the hairline that divides it from the row above, so a
+           bar sized to offsetHeight paints over that hairline while stopping
+           clean of the next one — a pixel of overhang at one end only, which
+           is what reads as the bar poking up out of its row. clientTop and
+           clientHeight take the border off, so it fills the gap between the
+           two hairlines instead. The last row has no hairline below it, so
+           this still carries the bar to the card's inner bottom edge.
+
+           offsetTop is against the card's padding box, which is what the rail
+           is positioned in, so the two need no correction between them. */
+        rail.style.height = `${row.clientHeight}px`;
+        rail.style.transform = `translateY(${row.offsetTop + row.clientTop}px)`;
       };
       /* Sliding is only right between two rows. Coming back from nothing — the
          card has just mounted, or an edit has un-ticked a figure on a person who

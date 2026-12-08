@@ -1353,9 +1353,20 @@ so one key covers Jibble's "Melanie J Butler" style and Payroller's hyphenated
     The corner's reach falls away fast, though: `14 - sqrt(14² - (14-x)²)` is
     under a pixel by x=9, which the bar's own 2px radius hides completely. So
     the bar sits in the row's left gutter — 7px clear of the label text — and
-    spans top border to bottom border on every row, last one included. The
+    runs the full height of the row on every row, last one included. The
     radius is a constant rather than a number in the style because that
     arithmetic needs it.
+
+    **"Full height" is the row's PADDING box — `clientTop`/`clientHeight`, not
+    `offsetTop`/`offsetHeight`.** A row's border box opens at the *top* of the
+    hairline that divides it from the row above, so a bar sized to
+    `offsetHeight` paints over that hairline and stops clean of the next one:
+    one pixel of overhang, at one end only. Liam reported it as the bar
+    overstepping the row — read off his screenshot, the dividers were at y=198
+    and y=241 and the bar ran 198–240. Taking the border off both ends fills
+    the gap between the hairlines instead, and since the last row has no
+    hairline below it the bar still reaches the card's inner bottom edge
+    (measured: 306–366 in a card whose padding box is 366 tall).
   - **A strip above the ledger** carries the two things you want before you
     start typing — how many rate rows Payroller needs beyond the Hourly one it
     already has, and `n of m copied`. It had a 2px accent fill along its bottom
