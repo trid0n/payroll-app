@@ -5816,11 +5816,21 @@ const AUTO_ADVANCE_MS = 1500;
    cut into a blunt stub hanging above a corner it never reaches (Liam sent a
    screenshot), and an inset short enough to look deliberate left it covering
    two-thirds of its row (he sent a screenshot of that too). The corner's reach
-   falls away fast, though: at 9px in it eats less than a pixel, which a 2px
-   radius on the bar hides completely. So the bar sits in the row's left gutter
-   — 7px clear of the label — and spans the gap between its row's hairlines. */
+   falls away fast, though, so the bar sits in the row's left gutter instead
+   and spans the gap between its row's hairlines.
+
+   Where in the gutter is the other half of it. A row's label starts 16px in,
+   so a 3px bar has 13px to share between the two sides. At 9 it had 9px to
+   the card's edge and 4px to the label and read as hugging the text — Liam's
+   "still off". At 7 it is 7 and 6, which is as near centred as a whole pixel
+   gets (a half-pixel offset would just render the bar blurred). The cost is
+   the corner: `14 - sqrt(14² - (14-x)²)` takes 1.9px off the bar's left
+   column at x=7 against 0.9px at x=9, but the bar's own radius — 2px, clamped
+   to half of its 3px width — swallows most of that. Measured at 5.3x on the
+   last row's foot: 0.57px of diagonal at x=7, against 1.13px at x=6, which is
+   where it does start to read as a cut. */
 const LEDGER_CARD_RADIUS = 14;
-const LEDGER_RAIL_LEFT = 9;
+const LEDGER_RAIL_LEFT = 7;
 const LEDGER_RAIL_TRANSITION =
   "transform 0.46s cubic-bezier(.65,0,.35,1), height 0.46s cubic-bezier(.65,0,.35,1), opacity 0.2s linear";
 // The bucket Payroller already has a row for, so it is the one rate that never

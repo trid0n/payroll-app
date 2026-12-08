@@ -1338,9 +1338,9 @@ so one key covers Jibble's "Melanie J Butler" style and Payroller's hyphenated
     without a render of their own — a figure switching into its editor, a
     sleepover note expanding.
 
-    **It spans its row exactly, and sits `LEDGER_RAIL_LEFT` (9px) in from the
+    **It spans its row exactly, and sits `LEDGER_RAIL_LEFT` (7px) in from the
     card's edge so that it can.** Those two go together; changing one without
-    the other brings back a bug Liam has already reported twice.
+    the other brings back a bug Liam has already reported three times.
 
     Flush against the edge, a full-height bar cannot reach the bottom of the
     last row. The card clips to a 14px radius, so at x=0 the card's own bottom
@@ -1350,12 +1350,21 @@ so one key covers Jibble's "Melanie J Butler" style and Payroller's hyphenated
     corners instead left it covering two-thirds of its row, which reads as a
     bar that has failed to grow (screenshot two).
 
-    The corner's reach falls away fast, though: `14 - sqrt(14² - (14-x)²)` is
-    under a pixel by x=9, which the bar's own 2px radius hides completely. So
-    the bar sits in the row's left gutter — 7px clear of the label text — and
-    runs the full height of the row on every row, last one included. The
-    radius is a constant rather than a number in the style because that
-    arithmetic needs it.
+    The corner's reach falls away fast, though — `14 - sqrt(14² - (14-x)²)`,
+    and the bar's own radius (2px, clamped to half of its 3px width) swallows
+    most of what is left. So the bar sits in the row's left gutter and runs
+    the full height of the row on every row, last one included. The radius is
+    a constant rather than a number in the style because that arithmetic
+    needs it.
+
+    **Where in the gutter is a separate question, and 9px was wrong.** A row's
+    label starts 16px in, so a 3px bar has 13px to share. At 9 that was 9px to
+    the card's edge against 4px to the label — the bar hugged the text, and
+    Liam said so ("still off"). At 7 it is 7 and 6, as near centred as a whole
+    pixel gets; a half-pixel would only render the bar blurred. Moving it left
+    costs a little more corner on the last row's foot, and the amount was
+    measured at 5.3× rather than guessed: 0.57px of diagonal at x=7 against
+    1.13px at x=6, which is where it starts to read as a cut.
 
     **"Full height" is the row's PADDING box — `clientTop`/`clientHeight`, not
     `offsetTop`/`offsetHeight`.** A row's border box opens at the *top* of the
