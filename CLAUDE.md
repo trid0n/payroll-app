@@ -1338,44 +1338,46 @@ so one key covers Jibble's "Melanie J Butler" style and Payroller's hyphenated
     without a render of their own — a figure switching into its editor, a
     sleepover note expanding.
 
-    **It spans its row exactly, and sits `LEDGER_RAIL_LEFT` (7px) in from the
-    card's edge so that it can.** Those two go together; changing one without
-    the other brings back a bug Liam has already reported three times.
+    **It is the active row's LEFT BORDER, not a bar sitting in the row.** That
+    distinction took four rounds to land, so don't undo it casually. Anywhere
+    inside the card the bar is a second vertical line running parallel to the
+    card's own border a few pixels away, and no position along that gutter
+    reads as anything but misplaced — at 9px in it hugged the label ("still
+    off"), at 7 it was centred in the gutter to the pixel ("cmon…"). Liam
+    settled it by drawing an arrow from the bar to the card's border.
 
-    Flush against the edge, a full-height bar cannot reach the bottom of the
-    last row. The card clips to a 14px radius, so at x=0 the card's own bottom
-    boundary is already 14px up, and the arc takes the bar's left column 14px
-    before the bottom and its right column 5px before — a blunt stub hanging
-    above a corner it never reaches (screenshot one). Holding it clear of both
-    corners instead left it covering two-thirds of its row, which reads as a
-    bar that has failed to grow (screenshot two).
+    **So it is not a rectangle.** A straight bar flush at x=0 cannot reach the
+    bottom of the last row: the card clips to a 14px radius, so at x=0 its own
+    bottom boundary is already 14px up, and the arc takes the bar's left column
+    14px before the bottom and its right column 5px before — the blunt stub
+    hanging above a corner it never reaches that started all of this. Holding
+    it clear of both corners instead left it covering two-thirds of its row,
+    which reads as a bar that failed to grow.
 
-    The corner's reach falls away fast, though — `14 - sqrt(14² - (14-x)²)`,
-    and the bar's own radius (2px, clamped to half of its 3px width) swallows
-    most of what is left. So the bar sits in the row's left gutter and runs
-    the full height of the row on every row, last one included. The radius is
-    a constant rather than a number in the style because that arithmetic
-    needs it.
+    Instead the rail is a **3px `border-left` on a ghost of the card's own
+    inner box** — `inset: 0`, radius `LEDGER_CARD_RADIUS - 1` (13, the card's
+    14 less its 1px border) — **cut down to the active row's band with
+    `clip-path: inset()`**. The accent follows the card's curve because it *is*
+    a border on that shape, so on the last row it bends away with the corner
+    rather than being chopped by it. Everything that was fought over here
+    disappears: there is no gutter position to get wrong, no corner arithmetic,
+    and no rounded end that stops short of a hairline.
 
-    **Where in the gutter is a separate question, and 9px was wrong.** A row's
-    label starts 16px in, so a 3px bar has 13px to share. At 9 that was 9px to
-    the card's edge against 4px to the label — the bar hugged the text, and
-    Liam said so ("still off"). At 7 it is 7 and 6, as near centred as a whole
-    pixel gets; a half-pixel would only render the bar blurred. Moving it left
-    costs a little more corner on the last row's foot, and the amount was
-    measured at 5.3× rather than guessed: 0.57px of diagonal at x=7 against
-    1.13px at x=6, which is where it starts to read as a cut.
+    `clip-path: inset()` also interpolates, so the slide is **one** animated
+    property instead of a transform and a height that have to be kept in step.
+    Measured across a move: 0.8% of the way at 10% of the time, 11% at 30%,
+    half at half, 89% at 70% — the same `cubic-bezier(.65,0,.35,1)` shape as
+    before, with both edges of the band travelling together.
 
-    **"Full height" is the row's PADDING box — `clientTop`/`clientHeight`, not
+    **The band is the row's PADDING box — `clientTop`/`clientHeight`, not
     `offsetTop`/`offsetHeight`.** A row's border box opens at the *top* of the
-    hairline that divides it from the row above, so a bar sized to
+    hairline that divides it from the row above, so a band taken from
     `offsetHeight` paints over that hairline and stops clean of the next one:
-    one pixel of overhang, at one end only. Liam reported it as the bar
-    overstepping the row — read off his screenshot, the dividers were at y=198
-    and y=241 and the bar ran 198–240. Taking the border off both ends fills
-    the gap between the hairlines instead, and since the last row has no
-    hairline below it the bar still reaches the card's inner bottom edge
-    (measured: 306–366 in a card whose padding box is 366 tall).
+    one pixel of overhang, at one end only. Liam reported that too — read off
+    his screenshot, the dividers were at y=198 and y=241 and the bar ran
+    198–240. Taking the border off both ends fills the gap between the
+    hairlines, and since the last row has no hairline below it the bar still
+    reaches the card's inner bottom edge (306–366 in a 366px padding box).
   - **A strip above the ledger** carries the two things you want before you
     start typing — how many rate rows Payroller needs beyond the Hourly one it
     already has, and `n of m copied`. It had a 2px accent fill along its bottom

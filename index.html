@@ -5807,32 +5807,29 @@ const AUTO_ADVANCE_MS = 1500;
    time, 11% at 30%, half at half, 89% at 70%, 99% at 90% — so half the travel
    happens in the middle fifth. Liam asked for exactly that shape, and for
    it to take a little longer than the 340ms it started at. */
-/* The bar runs the full height of the row it marks, and it is held
-   LEDGER_RAIL_LEFT in from the card's edge to make that possible.
+/* The bar is the ACTIVE ROW'S LEFT BORDER, not a stick floating in the row's
+   gutter, and that distinction cost four rounds of this.
 
-   Flush against the edge it cannot reach the bottom of the last row, and no
-   amount of styling changes that: the card clips to a 14px radius, so at x=0
-   the card's own bottom boundary is already 14px up. A full-height bar there is
-   cut into a blunt stub hanging above a corner it never reaches (Liam sent a
-   screenshot), and an inset short enough to look deliberate left it covering
-   two-thirds of its row (he sent a screenshot of that too). The corner's reach
-   falls away fast, though, so the bar sits in the row's left gutter instead
-   and spans the gap between its row's hairlines.
+   Anywhere inside the card it is a second vertical line running parallel to the
+   card's own border a few pixels away, and moving it along that gutter never
+   made it read as anything else: at 9px in it hugged the label, at 7 it was
+   centred in the gutter to the pixel, and both drew the same answer. Liam
+   settled it with an arrow drawn from the bar to the card's border.
 
-   Where in the gutter is the other half of it. A row's label starts 16px in,
-   so a 3px bar has 13px to share between the two sides. At 9 it had 9px to
-   the card's edge and 4px to the label and read as hugging the text — Liam's
-   "still off". At 7 it is 7 and 6, which is as near centred as a whole pixel
-   gets (a half-pixel offset would just render the bar blurred). The cost is
-   the corner: `14 - sqrt(14² - (14-x)²)` takes 1.9px off the bar's left
-   column at x=7 against 0.9px at x=9, but the bar's own radius — 2px, clamped
-   to half of its 3px width — swallows most of that. Measured at 5.3x on the
-   last row's foot: 0.57px of diagonal at x=7, against 1.13px at x=6, which is
-   where it does start to read as a cut. */
+   On the edge it cannot be a plain rectangle, though. The card clips to a 14px
+   radius, so a straight bar at x=0 loses its last 14px on the last row — the
+   blunt stub hanging above a corner it never reaches that started all of this.
+   So the bar is not a rectangle: it is a 3px LEFT BORDER on a ghost of the
+   card's own inner box (inset 0, radius 13 = the card's 14 less its 1px
+   border), clipped down to the active row's band with clip-path. The border
+   follows the card's curve because it IS a border on that shape, so on the last
+   row it bends away with the corner instead of being chopped by it. clip-path
+   inset() also interpolates, so the slide is one animated property rather than
+   a transform and a height that have to be kept in step. */
 const LEDGER_CARD_RADIUS = 14;
-const LEDGER_RAIL_LEFT = 7;
+const LEDGER_RAIL_WIDTH = 3;
 const LEDGER_RAIL_TRANSITION =
-  "transform 0.46s cubic-bezier(.65,0,.35,1), height 0.46s cubic-bezier(.65,0,.35,1), opacity 0.2s linear";
+  "clip-path 0.46s cubic-bezier(.65,0,.35,1), opacity 0.2s linear";
 // The bucket Payroller already has a row for, so it is the one rate that never
 // needs copying and the one that isn't an extra row.
 const LEDGER_HOURLY_BUCKET = "weekday";
@@ -5959,19 +5956,20 @@ function LedgerCard({ activeRowId, T, children }) {
       // Nothing left to point at: every figure is copied. Fade, don't cut.
       if (!row) { rail.style.opacity = "0"; return; }
       const at = () => {
-        /* The row's PADDING box, not its border box. A row's border box opens
-           at the TOP of the hairline that divides it from the row above, so a
-           bar sized to offsetHeight paints over that hairline while stopping
-           clean of the next one — a pixel of overhang at one end only, which
-           is what reads as the bar poking up out of its row. clientTop and
-           clientHeight take the border off, so it fills the gap between the
-           two hairlines instead. The last row has no hairline below it, so
-           this still carries the bar to the card's inner bottom edge.
+        /* The band is the row's PADDING box, not its border box. A row's border
+           box opens at the TOP of the hairline dividing it from the row above,
+           so a band taken from offsetTop/offsetHeight paints over that hairline
+           while stopping clean of the next one — a pixel of overhang at one end
+           only, which read as the bar poking out of its row. clientTop and
+           clientHeight take the border off both ends, so the bar fills the gap
+           between the two hairlines. The last row has no hairline below it, so
+           this still carries it to the card's inner bottom edge.
 
-           offsetTop is against the card's padding box, which is what the rail
-           is positioned in, so the two need no correction between them. */
-        rail.style.height = `${row.clientHeight}px`;
-        rail.style.transform = `translateY(${row.offsetTop + row.clientTop}px)`;
+           offsetTop is against the card's padding box, which is the box the
+           rail spans, so the two need no correction between them. */
+        const top = row.offsetTop + row.clientTop;
+        const bottom = box.clientHeight - top - row.clientHeight;
+        rail.style.clipPath = `inset(${top}px 0px ${bottom}px 0px)`;
       };
       /* Sliding is only right between two rows. Coming back from nothing — the
          card has just mounted, or an edit has un-ticked a figure on a person who
@@ -6001,8 +5999,11 @@ function LedgerCard({ activeRowId, T, children }) {
                                border: `1px solid ${T.divider}`, borderRadius: LEDGER_CARD_RADIUS, overflow: "hidden" }}>
       {children}
       <div ref={railRef} aria-hidden
-           style={{ position: "absolute", left: LEDGER_RAIL_LEFT, top: 0, width: 3, height: 0, opacity: 0,
-                    background: T.accent, borderRadius: 2, pointerEvents: "none", transition: "none" }} />
+           style={{ position: "absolute", inset: 0, opacity: 0,
+                    borderLeft: `${LEDGER_RAIL_WIDTH}px solid ${T.accent}`,
+                    borderRadius: LEDGER_CARD_RADIUS - 1,
+                    clipPath: "inset(0px 0px 100% 0px)",
+                    pointerEvents: "none", transition: "none" }} />
     </div>
   );
 }
