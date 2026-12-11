@@ -3584,8 +3584,6 @@ function App() {
     byMonth.forEach((arr) => arr.sort((a, b) => a.date.localeCompare(b.date)));
     return byMonth;
   }, [holidays]);
-  const holidayMonthCount = holidaysByMonth.filter((m) => m.length > 0).length;
-  const holidayCols = Math.max(1, Math.ceil(holidayMonthCount / Math.ceil(holidayMonthCount / 4 || 1)));
 
   /* Once the last holiday on the list has gone past, the list has run out — and
      a run-out list is invisible: every week simply prices as if there were no
@@ -5303,12 +5301,14 @@ function App() {
               </div>
             )}
 
-            {/* As few rows as the months need, then as even as they can be: seven
-                months are 4 + 3 rather than 6 + 1, and a short last row is centred
-                instead of hanging off the left edge. */}
-            <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "center", gap: HOLIDAY_CARD_GAP }}>
+            {/* One panel with the months flowing down balanced columns, not a box
+                per month. Boxes in a row all stretch to the busiest month, so a
+                one-holiday month sat in a box sized for April's five; here a
+                month is exactly as tall as its holidays. A month never splits
+                across a column. */}
+            <div style={{ ...S.monthCardStyle, padding: "14px 20px 4px", textAlign: "left", columns: "3 220px", columnGap: 40, columnRule: `1px solid ${T.divider}` }}>
               {holidaysByMonth.map((items, mIdx) => items.length === 0 ? null : (
-                <div key={mIdx} style={{ ...S.monthCardStyle, boxSizing: "border-box", minWidth: 190, flex: `0 0 calc((100% - ${(holidayCols - 1) * HOLIDAY_CARD_GAP}px) / ${holidayCols})` }}>
+                <div key={mIdx} style={{ breakInside: "avoid", paddingBottom: 12 }}>
                   <div style={S.monthHeaderStyle}>{MONTH_NAMES[mIdx]}</div>
                   {items.map((h) => (
                     <div key={h.date} style={S.holidayRowStyle}>
@@ -5841,7 +5841,6 @@ const LEDGER_RAIL_TRANSITION =
 // A copied figure eases down rather than snapping, so the click reads as
 // having landed instead of the figure blinking out.
 const LEDGER_FADE_TRANSITION = "opacity 0.3s ease-out";
-const HOLIDAY_CARD_GAP = 14;
 const footTh = { borderBottom: "none" };
 // The bucket Payroller already has a row for, so it is the one rate that never
 // needs copying and the one that isn't an extra row.
