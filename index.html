@@ -4984,19 +4984,25 @@ function App() {
                   <div key={sheet.id} id={`kmsheet-${sheet.id}`} style={{ border: `1px solid ${T.divider}`, borderRadius: 10, overflow: "hidden" }}>
                     {/* The text is centred across the whole strip, with equal room
                         kept either side so the × in the corner doesn't pull it off
-                        centre. The × sits over the strip rather than beside it. */}
+                        centre. The × sits over the strip rather than beside it.
+
+                        Fixed columns, not a flex row: with each row sized to its
+                        own text, a longer date pushed that row's staff and km
+                        along, and the figures zig-zagged down the list. Every row
+                        has the same column widths, so the group centres identically
+                        and the columns line up from one week to the next. */}
                     <div className="sb-kmweek" style={{ position: "relative" }}>
                       <button onClick={() => {
                           setExpandedKmSheet((prev) => ({ ...prev, [sheet.id]: !prev[sheet.id] }));
                           if (!open) revealAfterExpand(`kmsheet-${sheet.id}`);
                         }}
-                        style={{ all: "unset", boxSizing: "border-box", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 64, width: "100%", padding: "10px 40px" }}>
-                        <span style={{ display: "inline-flex", alignItems: "center", gap: 10 }}>
+                        style={{ all: "unset", boxSizing: "border-box", cursor: "pointer", display: "grid", gridTemplateColumns: "170px 80px 100px", columnGap: 110, justifyContent: "center", alignItems: "center", width: "100%", padding: "10px 40px" }}>
+                        <span style={{ display: "inline-flex", alignItems: "center", gap: 10, whiteSpace: "nowrap" }}>
                           <ChevronDown size={15} style={{ transform: open ? "rotate(180deg)" : "rotate(0deg)", transition: "transform 0.2s ease", color: T.textDim, flexShrink: 0 }} />
                           <span style={{ fontWeight: 700, fontSize: 12.5, color: T.text }}>{formatWeekRange(sheet.dateFrom, sheet.dateTo)}</span>
                         </span>
-                        <span style={{ fontSize: 11, color: T.textFaint }}>{people.length} staff</span>
-                        <span style={{ fontSize: 13, fontWeight: 700, color: T.accent }}>{totalKm.toLocaleString()} km</span>
+                        <span style={{ fontSize: 11, color: T.textFaint, textAlign: "center", whiteSpace: "nowrap" }}>{people.length} staff</span>
+                        <span style={{ fontSize: 13, fontWeight: 700, color: T.accent, textAlign: "right", whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>{totalKm.toLocaleString()} km</span>
                       </button>
                       <button className="sb-icon-btn" onClick={() => deleteSheet(sheet.id)} aria-label={`Delete ${formatWeekRange(sheet.dateFrom, sheet.dateTo)}`} title="Delete this week"
                         style={{ ...S.holidayXStyle, width: 22, height: 22, color: T.textFaint, position: "absolute", right: 8, top: "50%", marginTop: -11 }}><X size={13} /></button>
