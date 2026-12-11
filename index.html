@@ -735,6 +735,9 @@ const DEFAULT_LEVELS = {
 
 const DEFAULT_LEVEL_ORDER = ["l21", "l22", "l24", "custom13", "admin"];
 const RATE_FIELDS = ["hourly", "afternoon", "night", "saturday", "sunday", "publicHoliday", "otTier1", "otTier2"];
+// The column a flat-rate level's one field sits in on the Rates tab — where
+// it had been landing by chance, centred across all eight.
+const FLAT_RATE_COLUMN = RATE_FIELDS.indexOf("saturday");
 const RATE_FIELD_LABELS = { hourly: "Hourly", afternoon: "Afternoon", night: "Night", saturday: "Saturday", sunday: "Sunday", publicHoliday: "Public holiday", otTier1: "OT <2hrs", otTier2: "OT 2hrs+" };
 
 const AWARD_LEVEL_GUESS = { "2-1": "l21", "2-2": "l22", "2-4": "l24", "1-3": "custom13" };
@@ -5192,11 +5195,17 @@ function App() {
                       }}>
                       <td style={{ ...S.tdStyle, color: T.textFaint, width: 20, textAlign: "center", cursor: "grab" }}>⠿</td>
                       <td style={{ ...S.tdStyle, fontWeight: 600 }}>{lvl.label}</td>
+                      {/* The flat rate gets a real column's cell, so it lines up with
+                          the field above it exactly. Centred across one cell
+                          spanning all eight, it only landed near a column. */}
                       {lvl.flat ? (
-                        <td style={S.tdStyle} colSpan={RATE_FIELDS.length}>
-                          <RateInput value={lvl.hourly} onChange={(v) => applyFlatToAll(lk, v)} T={T} />
-                          <span style={{ fontSize: 12, color: T.textDim, marginLeft: 8 }}>applies to every hour</span>
-                        </td>
+                        <>
+                          <td style={S.tdStyle} colSpan={FLAT_RATE_COLUMN} />
+                          <td style={S.tdStyle}><RateInput value={lvl.hourly} onChange={(v) => applyFlatToAll(lk, v)} T={T} /></td>
+                          <td style={{ ...S.tdStyle, paddingLeft: 0 }} colSpan={RATE_FIELDS.length - FLAT_RATE_COLUMN - 1}>
+                            <div style={{ textAlign: "left", fontSize: 12, color: T.textDim }}>applies to every hour</div>
+                          </td>
+                        </>
                       ) : RATE_FIELDS.map((f) => (
                         <td style={S.tdStyle} key={f}><RateInput value={lvl[f]} onChange={(v) => updateLevelRate(lk, f, v)} T={T} /></td>
                       ))}
