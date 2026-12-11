@@ -841,6 +841,10 @@ function toISODate(dateStr) {
   if (parts.length !== 3) return null;
   const mo = parseInt(parts[0], 10), da = parseInt(parts[1], 10), yr = parseInt(parts[2], 10);
   if (!mo || !da || !yr) return null;
+  // Out of range means the export isn't in the month/day order this reads —
+  // "28/11/2026" would otherwise become month 28. Rejected so the import can
+  // say so, rather than pricing a shift on a day that doesn't exist.
+  if (mo > 12 || da > 31) return null;
   const pad = (n) => String(n).padStart(2, "0");
   return `${yr}-${pad(mo)}-${pad(da)}`;
 }
@@ -1280,13 +1284,23 @@ function parseJibbleCSV(text) {
   const rows = parseCSVRows(text);
   if (rows.length < 2) return { shifts: [], error: "No data rows found in that CSV." };
   const format = detectFormat(rows[0]);
+  /* A shift whose date can't be read can't be priced: with no day it falls
+     through to the weekday rate, so a Sunday would be quietly underpaid,
+     and the shift detail can't place it on a day at all. Refuse the file and
+     name the value, rather than run a pay week on a guess. */
+  const checked = (r) => {
+    const bad = r.shifts.filter((s) => !s.dateISO);
+    if (!bad.length) return { ...r, shifts: mergeContinuousSegments(r.shifts), error: null };
+    const example = bad[0].dateRaw ? `"${bad[0].dateRaw}"` : "a blank date";
+    return { shifts: [], error: `${bad.length} shift${bad.length === 1 ? "" : "s"} had a date this couldn't read (${example}, ${bad[0].name}). Jibble's dates should look like 11/28/2026 — month first. Check the export's date format and try again.` };
+  };
   if (format === "timeEntries") {
     const r = parseTimeEntriesRows(rows);
-    return { ...r, shifts: mergeContinuousSegments(r.shifts), error: null };
+    return checked(r);
   }
   if (format === "dailyRaw") {
     const r = parseDailyRawRows(rows);
-    return { ...r, shifts: mergeContinuousSegments(r.shifts), error: null };
+    return checked(r);
   }
   return { shifts: [], error: "Couldn't recognise this CSV — export a Jibble Time Entries report and try again." };
 }
@@ -4923,7 +4937,7 @@ function App() {
           {committedSheets.length === 0 ? (
             <p style={{ fontSize: 13, color: T.textDim, marginTop: 10 }}>Nothing committed yet.</p>
           ) : (
-            <div style={{ marginTop: 12, display: "flex", flexDirection: "column", gap: 8 }}>
+            <div style={{ margin: "12px auto 0", width: "100%", maxWidth: KM_HISTORY_WIDTH, display: "flex", flexDirection: "column", gap: 8 }}>
               {(() => {
                 /* Sheets newest-first as before, with a placeholder dropped in
                    wherever a week between two of them has nothing committed. */
@@ -4968,18 +4982,22 @@ function App() {
                 const open = !!expandedKmSheet[sheet.id];
                 return (
                   <div key={sheet.id} id={`kmsheet-${sheet.id}`} style={{ border: `1px solid ${T.divider}`, borderRadius: 10, overflow: "hidden" }}>
-                    <div className="sb-kmweek" style={{ display: "flex", alignItems: "stretch", justifyContent: "space-between" }}>
+                    {/* The text is centred across the whole strip, with equal room
+                        kept either side so the × in the corner doesn't pull it off
+                        centre. The × sits over the strip rather than beside it. */}
+                    <div className="sb-kmweek" style={{ position: "relative" }}>
                       <button onClick={() => {
                           setExpandedKmSheet((prev) => ({ ...prev, [sheet.id]: !prev[sheet.id] }));
                           if (!open) revealAfterExpand(`kmsheet-${sheet.id}`);
                         }}
-                        style={{ all: "unset", cursor: "pointer", display: "flex", alignItems: "center", gap: 10, flex: 1, minWidth: 0, padding: "10px 0 10px 12px" }}>
+                        style={{ all: "unset", boxSizing: "border-box", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 10, width: "100%", padding: "10px 40px" }}>
                         <ChevronDown size={15} style={{ transform: open ? "rotate(180deg)" : "rotate(0deg)", transition: "transform 0.2s ease", color: T.textDim, flexShrink: 0 }} />
                         <span style={{ fontWeight: 700, fontSize: 12.5, color: T.text }}>{formatWeekRange(sheet.dateFrom, sheet.dateTo)}</span>
                         <span style={{ fontSize: 11, color: T.textFaint }}>{people.length} staff</span>
-                        <span style={{ fontSize: 13, fontWeight: 700, color: T.accent, marginLeft: "auto", marginRight: 8 }}>{totalKm.toLocaleString()} km</span>
+                        <span style={{ fontSize: 13, fontWeight: 700, color: T.accent }}>{totalKm.toLocaleString()} km</span>
                       </button>
-                      <div style={{ display: "flex", alignItems: "center", paddingRight: 12 }}><IconButton icon={Trash2} label="Delete" onClick={() => deleteSheet(sheet.id)} T={T} /></div>
+                      <button className="sb-icon-btn" onClick={() => deleteSheet(sheet.id)} aria-label={`Delete ${formatWeekRange(sheet.dateFrom, sheet.dateTo)}`} title="Delete this week"
+                        style={{ ...S.holidayXStyle, width: 22, height: 22, color: T.textFaint, position: "absolute", right: 8, top: "50%", marginTop: -11 }}><X size={13} /></button>
                     </div>
                     {/* CollapseBody, not a bare conditional — it animates the height
                         rather than snapping it, which is what the rest of the app does. */}
@@ -5863,6 +5881,9 @@ const LEDGER_RAIL_TRANSITION =
 // A copied figure eases down rather than snapping, so the click reads as
 // having landed instead of the figure blinking out.
 const LEDGER_FADE_TRANSITION = "opacity 0.3s ease-out";
+// Km's History weeks hold a date, a count and a total, and open onto a
+// three-column table, so full card width was mostly empty strip.
+const KM_HISTORY_WIDTH = 640;
 const footTh = { borderBottom: "none" };
 // The bucket Payroller already has a row for, so it is the one rate that never
 // needs copying and the one that isn't an extra row.

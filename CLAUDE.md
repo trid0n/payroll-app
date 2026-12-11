@@ -362,6 +362,19 @@ otTier2` — except `admin`, which has `flat: true` and pays every hour at
 `hourly`. `custom13` is a negotiated individual rate structure, not a standard
 award level.
 
+### Dates in the export are month first
+
+`toISODate` reads Jibble's dates as **month/day/year** (`11/28/2026`), and
+**`parseJibbleCSV` refuses the whole file if any shift's date can't be read**,
+naming the value. An unreadable date used to come through as `null`, which did
+two things: `baseDayType` priced the shift at the weekday rate (a Sunday quietly
+underpaid), and `shiftDetailDays` threw on it and blanked the page. Out-of-range
+values are rejected too, so a day-first export (`28/11/2026` → "month 28")
+fails loudly instead of landing on days that don't exist.
+
+**Write test CSVs month first.** A day-first test file used to import "fine" as
+nonsense dates — weeks labelled "May 12 – Jul 12" — and now it is refused.
+
 ### Stitching split entries back together (`mergeContinuousSegments`)
 
 Jibble sometimes records one unbroken stretch of work as two entries — a clock
