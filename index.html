@@ -5146,6 +5146,18 @@ function App() {
                   );
                     })}
               </tbody>
+              {/* The headings again at the foot, for a long roster, without the
+                  heavy rule a header carries: under the last row it reads as a
+                  stray grey bar. */}
+              <tfoot>
+                <tr>
+                  <th style={{ ...S.kmThStyle, ...footTh, whiteSpace: "normal" }}>Name</th><th style={{ ...S.kmThStyle, ...footTh }}>Level</th><th style={{ ...S.kmThStyle, ...footTh }}>Km YTD</th>
+                  <th style={{ ...S.kmThStyle, ...footTh }}>Km rate now</th><th style={{ ...S.kmThStyle, ...footTh, paddingRight: KM_DIVIDER_PAD }}>Km to threshold</th>
+                  <th style={{ ...S.rateThStyle, ...footTh, borderLeft: `1px solid ${T.divider}` }}>Hourly</th>
+                  <th style={{ ...S.rateThStyle, ...footTh }}>Afternoon</th><th style={{ ...S.rateThStyle, ...footTh }}>Night</th><th style={{ ...S.rateThStyle, ...footTh }}>Saturday</th>
+                  <th style={{ ...S.rateThStyle, ...footTh }}>Sunday</th><th style={{ ...S.rateThStyle, ...footTh }}>Public holiday</th>
+                </tr>
+              </tfoot>
             </table>
           </div>
           </CollapseBody>
@@ -5830,6 +5842,7 @@ const LEDGER_RAIL_TRANSITION =
 // having landed instead of the figure blinking out.
 const LEDGER_FADE_TRANSITION = "opacity 0.3s ease-out";
 const HOLIDAY_CARD_GAP = 14;
+const footTh = { borderBottom: "none" };
 // The bucket Payroller already has a row for, so it is the one rate that never
 // needs copying and the one that isn't an extra row.
 const LEDGER_HOURLY_BUCKET = "weekday";
