@@ -610,7 +610,7 @@ invisible, because nothing is there to notice.
 - Two sheets inside the same week collapse to one week, so a split import can't
   invent a gap.
 
-### Per-person km history (Employee Rates)
+### Per-person km history (Current Rates tab)
 
 The table reads **Name, Level, Km YTD, Km rate now, Km to threshold, then the
 six rates** — km first, at Liam's request, because the km figures are what gets
@@ -748,7 +748,7 @@ error flashing up on commit. There is nothing to catch this but the ordering:
 
 Once the last date on the holiday list has gone past, a banner sits above every
 tab until a new year's dates are loaded, with a button that switches to the
-Rates tab, opens the bulk-import disclosure and preselects the year.
+Edit Rates tab, opens the bulk-import disclosure and preselects the year.
 
 - **It is derived from the data, not dismissible.** The condition is simply
   "the latest holiday on the list is before today", so it clears the moment —
@@ -1424,7 +1424,7 @@ so one key covers Jibble's "Melanie J Butler" style and Payroller's hyphenated
   **however the figure changed** — and the routes are not alike. The hours and
   the rates commit through `onCommit`, but the break and sleepover counts are
   `StepperInput`s whose `onCommit` is a no-op and whose change happens in
-  `onChange`; a rate can also be edited on the Rates tab, and km can move when a
+  `onChange`; a rate can also be edited on the Edit Rates tab, and km can move when a
   km candidate is approved. Hooking the editors would have missed four of those.
 
 - **The focus arrows carry no inline style.** They were reset with
@@ -1573,7 +1573,7 @@ Facts about this harness worth knowing before you write one:
   `input[accept*="csv"]`. Grabbing the wrong one reads as "the import silently
   did nothing".
 - **Don't drive controls inside a closed `<details>`.** The holiday bulk-import
-  UI on the Rates tab lives inside a `<details>` whose summary reads "Load a
+  UI on the Edit Rates tab lives inside a `<details>` whose summary reads "Load a
   fresh year's list (replaces everything below)". Setting its textarea and
   clicking its buttons from script works perfectly *while the disclosure is
   still shut* — so the feature appears to function while its elements report

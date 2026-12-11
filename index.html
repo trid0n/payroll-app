@@ -811,8 +811,8 @@ const VIC_HOLIDAYS_URL = vicHolidaysUrl(new Date().getFullYear());
 const NAV_ITEMS = [
   { id: "sec-import", label: "Import" },
   { id: "sec-committed", label: "Km's History" },
-  { id: "sec-roster", label: "Employee Rates" },
-  { id: "sec-rates", label: "Rates" },
+  { id: "sec-roster", label: "Current Rates" },
+  { id: "sec-rates", label: "Edit Rates" },
   { id: "sec-award", label: "Award update" },
 ];
 
@@ -1880,7 +1880,7 @@ function makeStyles(T) {
     ledgerFigure: { fontSize: 15, fontWeight: 650, color: T.text, width: "100%", textAlign: "right", fontVariantNumeric: "tabular-nums lining-nums", letterSpacing: "-0.01em" },
     ledgerRate: { fontSize: 11.5, fontWeight: 600, width: "100%", textAlign: "right", fontVariantNumeric: "tabular-nums" },
     monthCardStyle: { background: T.accentSoft, border: `1px solid ${T.divider}`, borderRadius: 12, padding: "10px 12px" },
-    monthHeaderStyle: { fontSize: 11, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.06em", color: T.textDim, marginBottom: 6, borderBottom: `1px solid ${T.divider}`, paddingBottom: 4 },
+    settingsPanelStyle: { background: T.accentSoft, border: `1px solid ${T.divider}`, borderRadius: 12, padding: "14px 20px 16px" },
     holidayRowStyle: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, padding: "2px 0" },
     holidayXStyle: { width: 24, height: 24, borderRadius: "50%", display: "inline-flex", alignItems: "center", justifyContent: "center", background: "transparent", border: "none", cursor: "pointer", color: T.warn },
     quoteStyle: { fontSize: 10.5, color: T.textDim, fontStyle: "italic", marginTop: 3, maxWidth: 220, lineHeight: 1.4 },
@@ -5224,8 +5224,10 @@ function App() {
             <button className="sb-btn-hover" style={S.btnSecondary} onClick={() => { if (newLevelName.trim()) { addLevel(newLevelName); setNewLevelName(""); } }}><Plus size={14} /> Add level</button>
           </div>
 
-          <div style={{ display: "flex", gap: 28, flexWrap: "wrap", justifyContent: "center", marginTop: 22 }}>
-            <div>
+          {/* Each its own panel: side by side with only a gap between them, the
+              two read as one row of seven fields. */}
+          <div style={{ display: "flex", gap: 24, flexWrap: "wrap", justifyContent: "center", alignItems: "stretch", marginTop: 26 }}>
+            <div style={S.settingsPanelStyle}>
               <div style={{ fontWeight: 600, fontSize: 13.5, marginBottom: 8 }}>Km reimbursement</div>
               <div style={{ display: "flex", gap: 18, alignItems: "flex-end", justifyContent: "center", flexWrap: "wrap" }}>
                 <LabeledRateInput label="Under threshold — taxable $/km" value={kmSettings.underTaxable} onChange={(v) => updateKmSetting("underTaxable", v)} wide T={T} />
@@ -5234,7 +5236,7 @@ function App() {
                 <LabeledRateInput label="Threshold (km/FY)" value={kmSettings.threshold} onChange={(v) => updateKmSetting("threshold", v)} wide T={T} />
               </div>
             </div>
-            <div>
+            <div style={S.settingsPanelStyle}>
               <div style={{ fontWeight: 600, fontSize: 13.5, marginBottom: 8 }}>Allowances <span style={{ fontWeight: 400, color: T.textDim }}>(business-wide, every level)</span></div>
               <div style={{ display: "flex", gap: 18, alignItems: "flex-end", justifyContent: "center", flexWrap: "wrap" }}>
                 <LabeledRateInput label="1 unpaid break $" value={allowances.break1} onChange={(v) => updateAllowance("break1", v)} wide T={T} />
@@ -5314,18 +5316,24 @@ function App() {
                 per month. Boxes in a row all stretch to the busiest month, so a
                 one-holiday month sat in a box sized for April's five; here a
                 month is exactly as tall as its holidays. A month never splits
-                across a column. */}
-            <div style={{ ...S.monthCardStyle, padding: "14px 20px 4px", textAlign: "left", columns: "3 220px", columnGap: 40, columnRule: `1px solid ${T.divider}` }}>
+                across a column.
+
+                Each month is its own inset block with the month in a gutter
+                down the left, so where one month ends and the next begins is
+                read from the shape rather than from a heading's hairline. */}
+            <div style={{ ...S.monthCardStyle, padding: "12px 12px 2px", textAlign: "left", columns: "3 240px", columnGap: 10 }}>
               {holidaysByMonth.map((items, mIdx) => items.length === 0 ? null : (
-                <div key={mIdx} style={{ breakInside: "avoid", paddingBottom: 12 }}>
-                  <div style={S.monthHeaderStyle}>{MONTH_NAMES[mIdx]}</div>
-                  {items.map((h) => (
-                    <div key={h.date} style={S.holidayRowStyle}>
-                      <span style={{ fontWeight: 600, fontSize: 12.5, textAlign: "left" }}>{parseInt(h.date.split("-")[2], 10)} — {h.name}</span>
-                      <button className="sb-icon-btn" onClick={() => removeHoliday(h.date)} style={S.holidayXStyle} aria-label={`Remove ${h.name}`}><X size={15} /></button>
-                    </div>
-                  ))}
-                </div>
+                <div key={mIdx} style={{ breakInside: "avoid", paddingBottom: 10 }}><div style={{ display: "grid", gridTemplateColumns: "34px 1fr", columnGap: 10, alignItems: "start", background: T.inputBg, border: `1px solid ${T.divider}`, borderRadius: 9, padding: "6px 6px 6px 12px" }}>
+                  <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase", color: T.accent, paddingTop: 6 }}>{MONTH_NAMES[mIdx].slice(0, 3)}</div>
+                  <div>
+                    {items.map((h) => (
+                      <div key={h.date} style={S.holidayRowStyle}>
+                        <span style={{ fontWeight: 600, fontSize: 12.5, textAlign: "left" }}><span style={{ display: "inline-block", minWidth: 20, fontVariantNumeric: "tabular-nums", color: T.textDim }}>{parseInt(h.date.split("-")[2], 10)}</span> {h.name}</span>
+                        <button className="sb-icon-btn" onClick={() => removeHoliday(h.date)} style={S.holidayXStyle} aria-label={`Remove ${h.name}`}><X size={15} /></button>
+                      </div>
+                    ))}
+                  </div>
+                </div></div>
               ))}
             </div>
             <div className="sb-btnrow" style={{ display: "flex", gap: 8, marginTop: 14, flexWrap: "wrap", alignItems: "center" }}>
