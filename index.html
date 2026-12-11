@@ -1878,7 +1878,7 @@ function makeStyles(T) {
     ledgerRate: { fontSize: 11.5, fontWeight: 600, width: "100%", textAlign: "right", fontVariantNumeric: "tabular-nums" },
     monthCardStyle: { background: T.accentSoft, border: `1px solid ${T.divider}`, borderRadius: 12, padding: "10px 12px" },
     monthHeaderStyle: { fontSize: 11, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.06em", color: T.textDim, marginBottom: 6, borderBottom: `1px solid ${T.divider}`, paddingBottom: 4 },
-    holidayRowStyle: { display: "flex", justifyContent: "space-between", alignItems: "center", padding: "2px 0" },
+    holidayRowStyle: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, padding: "2px 0" },
     holidayXStyle: { width: 24, height: 24, borderRadius: "50%", display: "inline-flex", alignItems: "center", justifyContent: "center", background: "transparent", border: "none", cursor: "pointer", color: T.warn },
     quoteStyle: { fontSize: 10.5, color: T.textDim, fontStyle: "italic", marginTop: 3, maxWidth: 220, lineHeight: 1.4 },
     confirmBoxStyle: { marginTop: 12, fontSize: 13, background: T.accentSoft, border: `1px solid ${T.cardBorder}`, borderRadius: 10, padding: "10px 12px" },
@@ -3584,6 +3584,8 @@ function App() {
     byMonth.forEach((arr) => arr.sort((a, b) => a.date.localeCompare(b.date)));
     return byMonth;
   }, [holidays]);
+  const holidayMonthCount = holidaysByMonth.filter((m) => m.length > 0).length;
+  const holidayCols = Math.max(1, Math.ceil(holidayMonthCount / Math.ceil(holidayMonthCount / 4 || 1)));
 
   /* Once the last holiday on the list has gone past, the list has run out — and
      a run-out list is invisible: every week simply prices as if there were no
@@ -4267,7 +4269,7 @@ function App() {
                          no tick — Payroller already has that row. */
                       const cp = focusCopy && focusCopy.id === fe.id ? focusCopy : null;
                       const tick = (key, value) => ({ onCopied: () => markCopied(fe.id, key, value) });
-                      const faded = (key) => (cp && cp.copied[key] ? { opacity: 0.45 } : null);
+                      const faded = (key) => ({ opacity: cp && cp.copied[key] ? 0.45 : 1, transition: LEDGER_FADE_TRANSITION });
                       const rowAt = (...keys) => ({
                         labelDim: !!(cp && keys.length > 0 && keys.every((k) => cp.copied[k])),
                       });
@@ -5144,15 +5146,6 @@ function App() {
                   );
                     })}
               </tbody>
-              <tfoot>
-                <tr>
-                  <th style={{ ...S.kmThStyle, whiteSpace: "normal" }}>Name</th><th style={S.kmThStyle}>Level</th><th style={S.kmThStyle}>Km YTD</th>
-                  <th style={S.kmThStyle}>Km rate now</th><th style={{ ...S.kmThStyle, paddingRight: KM_DIVIDER_PAD }}>Km to threshold</th>
-                  <th style={{ ...S.rateThStyle, borderLeft: `1px solid ${T.divider}` }}>Hourly</th>
-                  <th style={S.rateThStyle}>Afternoon</th><th style={S.rateThStyle}>Night</th><th style={S.rateThStyle}>Saturday</th>
-                  <th style={S.rateThStyle}>Sunday</th><th style={S.rateThStyle}>Public holiday</th>
-                </tr>
-              </tfoot>
             </table>
           </div>
           </CollapseBody>
@@ -5215,7 +5208,7 @@ function App() {
           <div style={{ display: "flex", gap: 28, flexWrap: "wrap", justifyContent: "center", marginTop: 22 }}>
             <div>
               <div style={{ fontWeight: 600, fontSize: 13.5, marginBottom: 8 }}>Km reimbursement</div>
-              <div style={{ display: "flex", gap: 10, alignItems: "center", justifyContent: "center", flexWrap: "wrap" }}>
+              <div style={{ display: "flex", gap: 18, alignItems: "flex-end", justifyContent: "center", flexWrap: "wrap" }}>
                 <LabeledRateInput label="Under threshold — taxable $/km" value={kmSettings.underTaxable} onChange={(v) => updateKmSetting("underTaxable", v)} wide T={T} />
                 <LabeledRateInput label="Under threshold — exempt $/km" value={kmSettings.underExempt} onChange={(v) => updateKmSetting("underExempt", v)} wide T={T} />
                 <LabeledRateInput label="Over threshold — exempt $/km" value={kmSettings.overExempt} onChange={(v) => updateKmSetting("overExempt", v)} wide T={T} />
@@ -5224,7 +5217,7 @@ function App() {
             </div>
             <div>
               <div style={{ fontWeight: 600, fontSize: 13.5, marginBottom: 8 }}>Allowances <span style={{ fontWeight: 400, color: T.textDim }}>(business-wide, every level)</span></div>
-              <div style={{ display: "flex", gap: 10, alignItems: "center", justifyContent: "center", flexWrap: "wrap" }}>
+              <div style={{ display: "flex", gap: 18, alignItems: "flex-end", justifyContent: "center", flexWrap: "wrap" }}>
                 <LabeledRateInput label="1 unpaid break $" value={allowances.break1} onChange={(v) => updateAllowance("break1", v)} wide T={T} />
                 <LabeledRateInput label="2 unpaid breaks $" value={allowances.break2} onChange={(v) => updateAllowance("break2", v)} wide T={T} />
                 <LabeledRateInput label="Sleepover $/night" value={allowances.sleepover} onChange={(v) => updateAllowance("sleepover", v)} wide T={T} />
@@ -5298,13 +5291,16 @@ function App() {
               </div>
             )}
 
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(190px, 1fr))", gap: 10 }}>
+            {/* As few rows as the months need, then as even as they can be: seven
+                months are 4 + 3 rather than 6 + 1, and a short last row is centred
+                instead of hanging off the left edge. */}
+            <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "center", gap: HOLIDAY_CARD_GAP }}>
               {holidaysByMonth.map((items, mIdx) => items.length === 0 ? null : (
-                <div key={mIdx} style={S.monthCardStyle}>
+                <div key={mIdx} style={{ ...S.monthCardStyle, boxSizing: "border-box", minWidth: 190, flex: `0 0 calc((100% - ${(holidayCols - 1) * HOLIDAY_CARD_GAP}px) / ${holidayCols})` }}>
                   <div style={S.monthHeaderStyle}>{MONTH_NAMES[mIdx]}</div>
                   {items.map((h) => (
                     <div key={h.date} style={S.holidayRowStyle}>
-                      <span style={{ fontWeight: 600, fontSize: 12.5 }}>{parseInt(h.date.split("-")[2], 10)} — {h.name}</span>
+                      <span style={{ fontWeight: 600, fontSize: 12.5, textAlign: "left" }}>{parseInt(h.date.split("-")[2], 10)} — {h.name}</span>
                       <button className="sb-icon-btn" onClick={() => removeHoliday(h.date)} style={S.holidayXStyle} aria-label={`Remove ${h.name}`}><X size={15} /></button>
                     </div>
                   ))}
@@ -5830,6 +5826,10 @@ const LEDGER_CARD_RADIUS = 14;
 const LEDGER_RAIL_WIDTH = 3;
 const LEDGER_RAIL_TRANSITION =
   "clip-path 0.46s cubic-bezier(.65,0,.35,1), opacity 0.2s linear";
+// A copied figure eases down rather than snapping, so the click reads as
+// having landed instead of the figure blinking out.
+const LEDGER_FADE_TRANSITION = "opacity 0.3s ease-out";
+const HOLIDAY_CARD_GAP = 14;
 // The bucket Payroller already has a row for, so it is the one rate that never
 // needs copying and the one that isn't an extra row.
 const LEDGER_HOURLY_BUCKET = "weekday";
@@ -5911,7 +5911,7 @@ function FocusSlide({ enabled, animClass, slideKey, minHeight = 0, center, margi
 }
 
 function LedgerRow({ label, copyLabel, sub, rate, children, footer, tint, first, rowId, labelDim, T }) {
-  const labelStyle = { fontSize: 12.5, fontWeight: tint ? 700 : 600, color: tint ? T.text : T.textDim, opacity: labelDim ? 0.45 : 1 };
+  const labelStyle = { fontSize: 12.5, fontWeight: tint ? 700 : 600, color: tint ? T.text : T.textDim, opacity: labelDim ? 0.45 : 1, transition: LEDGER_FADE_TRANSITION };
   return (
     // data-lrow is how LedgerCard's rail finds the row it has to sit against.
     <div data-lrow={rowId} style={{ position: "relative", borderTop: first ? "none" : `1px solid ${T.divider}`, background: tint ? T.accentSoft : "transparent" }}>
@@ -6150,7 +6150,6 @@ function ClickCopyEdit({ value, displayText, copyText, editable = true, onCommit
   const [draft, setDraft] = useState("");
   const [justCopied, setJustCopied] = useState(false);
   const inputRef = useRef(null);
-  const clickTimer = useRef(null);
 
   useEffect(() => {
     if (editing) {
@@ -6183,14 +6182,18 @@ function ClickCopyEdit({ value, displayText, copyText, editable = true, onCommit
   };
   const cancel = () => setEditing(false);
 
+  // Copies on the first click, not after waiting to rule out a double-click:
+  // that wait was a quarter-second of nothing on every copy. The second click
+  // of a double-click (detail 2) is ignored, so it still copies only once, and
+  // the copy it does make is the figure's current value — true, if unneeded.
   const handleClick = (ev) => {
     ev.stopPropagation();
-    if (clickTimer.current) { clearTimeout(clickTimer.current); clickTimer.current = null; return; }
-    clickTimer.current = setTimeout(() => { doCopy(); clickTimer.current = null; }, 260);
+    if (ev.detail > 1) return;
+    doCopy();
   };
   const handleDoubleClick = (ev) => {
     ev.stopPropagation();
-    if (clickTimer.current) { clearTimeout(clickTimer.current); clickTimer.current = null; }
+    setJustCopied(false);
     if (editable) setEditing(true);
   };
 
@@ -6219,10 +6222,13 @@ function ClickCopyEdit({ value, displayText, copyText, editable = true, onCommit
 
 function LabeledRateInput({ label, value, onChange, wide, T }) {
   return (
-    <div style={{ display: "flex", flexDirection: "column", fontSize: 11, color: T.textDim }}>
+    // A <label>, flush left over a box as wide as the label: centred labels
+    // wider than their boxes floated in the gaps and read as belonging to
+    // whichever field was nearer.
+    <label style={{ display: "flex", flexDirection: "column", alignItems: "stretch", gap: 5, minWidth: wide ? 110 : 60, textAlign: "left", fontSize: 11.5, fontWeight: 600, color: T.textDim }}>
       {label}
-      <input type="number" step="0.01" value={value} onChange={(e) => onChange(e.target.value)} style={{ border: `1px solid ${T.inputBorder}`, borderRadius: 7, padding: "6px 9px", fontSize: 13, background: T.inputBg, color: T.text, width: wide ? 110 : 60 }} />
-    </div>
+      <input type="number" step="0.01" value={value} onChange={(e) => onChange(e.target.value)} style={{ border: `1px solid ${T.inputBorder}`, borderRadius: 7, padding: "6px 9px", fontSize: 13, background: T.inputBg, color: T.text, boxSizing: "border-box", width: 0, minWidth: "100%" }} />
+    </label>
   );
 }
 

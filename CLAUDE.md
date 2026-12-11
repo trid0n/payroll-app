@@ -911,8 +911,10 @@ so one key covers Jibble's "Melanie J Butler" style and Payroller's hyphenated
 
 ## Key reusable components
 
-- **`ClickCopyEdit`** — click to copy, double-click to edit in place. Debounces
-  the click so a double-click doesn't fire two copies first. **Always pass a
+- **`ClickCopyEdit`** — click to copy, double-click to edit in place. It copies
+  on the first click; the second click of a double-click (`ev.detail > 1`) is
+  ignored. It used to wait 260ms to rule out a double-click first, and Liam
+  found that pause on every copy jarring — don't reinstate it. **Always pass a
   fixed `width`** matching whatever editor replaces it, or switching in and out
   of edit mode visibly jolts the layout. This bit us once already.
 - **`StepperInput`** — −/+ counter. Manages its own focus via `useEffect` +
