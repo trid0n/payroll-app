@@ -4922,7 +4922,7 @@ function App() {
             </div>
           )}
           {committedSheets.length > 0 && (
-            <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 10, flexWrap: "wrap" }}>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 10, marginTop: 10, flexWrap: "wrap" }}>
               <button className="sb-btn-hover" style={{ ...S.btnGhost, color: confirmDeleteAllSheets ? T.warn : S.btnGhost.color }} onClick={() => {
                 if (!confirmDeleteAllSheets) { setConfirmDeleteAllSheets(true); setTimeout(() => setConfirmDeleteAllSheets(false), 4000); return; }
                 setConfirmDeleteAllSheets(false);
@@ -4990,9 +4990,11 @@ function App() {
                           setExpandedKmSheet((prev) => ({ ...prev, [sheet.id]: !prev[sheet.id] }));
                           if (!open) revealAfterExpand(`kmsheet-${sheet.id}`);
                         }}
-                        style={{ all: "unset", boxSizing: "border-box", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 10, width: "100%", padding: "10px 40px" }}>
-                        <ChevronDown size={15} style={{ transform: open ? "rotate(180deg)" : "rotate(0deg)", transition: "transform 0.2s ease", color: T.textDim, flexShrink: 0 }} />
-                        <span style={{ fontWeight: 700, fontSize: 12.5, color: T.text }}>{formatWeekRange(sheet.dateFrom, sheet.dateTo)}</span>
+                        style={{ all: "unset", boxSizing: "border-box", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 64, width: "100%", padding: "10px 40px" }}>
+                        <span style={{ display: "inline-flex", alignItems: "center", gap: 10 }}>
+                          <ChevronDown size={15} style={{ transform: open ? "rotate(180deg)" : "rotate(0deg)", transition: "transform 0.2s ease", color: T.textDim, flexShrink: 0 }} />
+                          <span style={{ fontWeight: 700, fontSize: 12.5, color: T.text }}>{formatWeekRange(sheet.dateFrom, sheet.dateTo)}</span>
+                        </span>
                         <span style={{ fontSize: 11, color: T.textFaint }}>{people.length} staff</span>
                         <span style={{ fontSize: 13, fontWeight: 700, color: T.accent }}>{totalKm.toLocaleString()} km</span>
                       </button>
