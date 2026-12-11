@@ -4937,7 +4937,7 @@ function App() {
           {committedSheets.length === 0 ? (
             <p style={{ fontSize: 13, color: T.textDim, marginTop: 10 }}>Nothing committed yet.</p>
           ) : (
-            <div style={{ margin: "12px auto 0", width: "100%", maxWidth: KM_HISTORY_WIDTH, display: "flex", flexDirection: "column", gap: 8 }}>
+            <div style={{ marginTop: 12, display: "flex", flexDirection: "column", gap: 8 }}>
               {(() => {
                 /* Sheets newest-first as before, with a placeholder dropped in
                    wherever a week between two of them has nothing committed. */
@@ -5881,9 +5881,6 @@ const LEDGER_RAIL_TRANSITION =
 // A copied figure eases down rather than snapping, so the click reads as
 // having landed instead of the figure blinking out.
 const LEDGER_FADE_TRANSITION = "opacity 0.3s ease-out";
-// Km's History weeks hold a date, a count and a total, and open onto a
-// three-column table, so full card width was mostly empty strip.
-const KM_HISTORY_WIDTH = 640;
 const footTh = { borderBottom: "none" };
 // The bucket Payroller already has a row for, so it is the one rate that never
 // needs copying and the one that isn't an extra row.
