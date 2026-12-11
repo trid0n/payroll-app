@@ -3713,6 +3713,11 @@ function App() {
            "even" had nothing to do with anything. In practice it was shading the
            detail containers and not the data. Rows are separated by rules already. */
         .sb-table > table > tbody > tr:hover > td { background: ${T.rowHover}; }
+        /* Km's History week strips: the tint is laid over the strip's own
+           background as an inset shadow, because a shadow animates and a
+           second background layer does not. */
+        .sb-kmweek { background: ${T.accentSoft}; transition: box-shadow 0.18s ease; }
+        .sb-kmweek:hover { box-shadow: inset 0 0 0 100vmax ${T.rowHover}; }
         /* the row holding the detail panel is a container, not data */
         .sb-table > table > tbody > tr.sb-detailrow > td,
         .sb-table > table > tbody > tr.sb-detailrow:hover > td { background: transparent; }
@@ -4963,18 +4968,18 @@ function App() {
                 const open = !!expandedKmSheet[sheet.id];
                 return (
                   <div key={sheet.id} id={`kmsheet-${sheet.id}`} style={{ border: `1px solid ${T.divider}`, borderRadius: 10, overflow: "hidden" }}>
-                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "10px 12px", background: T.accentSoft }}>
+                    <div className="sb-kmweek" style={{ display: "flex", alignItems: "stretch", justifyContent: "space-between" }}>
                       <button onClick={() => {
                           setExpandedKmSheet((prev) => ({ ...prev, [sheet.id]: !prev[sheet.id] }));
                           if (!open) revealAfterExpand(`kmsheet-${sheet.id}`);
                         }}
-                        style={{ all: "unset", cursor: "pointer", display: "flex", alignItems: "center", gap: 10, flex: 1, minWidth: 0 }}>
+                        style={{ all: "unset", cursor: "pointer", display: "flex", alignItems: "center", gap: 10, flex: 1, minWidth: 0, padding: "10px 0 10px 12px" }}>
                         <ChevronDown size={15} style={{ transform: open ? "rotate(180deg)" : "rotate(0deg)", transition: "transform 0.2s ease", color: T.textDim, flexShrink: 0 }} />
                         <span style={{ fontWeight: 700, fontSize: 12.5, color: T.text }}>{formatWeekRange(sheet.dateFrom, sheet.dateTo)}</span>
                         <span style={{ fontSize: 11, color: T.textFaint }}>{people.length} staff</span>
                         <span style={{ fontSize: 13, fontWeight: 700, color: T.accent, marginLeft: "auto", marginRight: 8 }}>{totalKm.toLocaleString()} km</span>
                       </button>
-                      <IconButton icon={Trash2} label="Delete" onClick={() => deleteSheet(sheet.id)} T={T} />
+                      <div style={{ display: "flex", alignItems: "center", paddingRight: 12 }}><IconButton icon={Trash2} label="Delete" onClick={() => deleteSheet(sheet.id)} T={T} /></div>
                     </div>
                     {/* CollapseBody, not a bare conditional — it animates the height
                         rather than snapping it, which is what the rest of the app does. */}
