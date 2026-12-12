@@ -5096,11 +5096,9 @@ function App() {
               })}
             </div>
           )}
-          <div className="sb-btnrow" style={{ display: "flex", gap: 10, alignItems: "flex-end", marginTop: 14, flexWrap: "wrap" }}>
-            <div style={{ display: "flex", flexDirection: "column", fontSize: 11, color: T.textDim }}>
-              Financial year
-              <Dropdown value={exportFY} onChange={(v) => setExportFY(v)} options={fyOptions} T={T} width={130} height={35} />
-            </div>
+          <div className="sb-btnrow" style={{ display: "flex", gap: 10, alignItems: "center", marginTop: 14, flexWrap: "wrap" }}>
+            {/* No "Financial year" label — the option text already says FY (Liam). */}
+            <Dropdown value={exportFY} onChange={(v) => setExportFY(v)} options={fyOptions} T={T} width={130} height={35} />
             <button className="sb-btn-hover" style={S.btnSecondary} onClick={exportFYPDF}><Download size={14} /> Download km summary (PDF)</button>
           </div>
           </CollapseBody>
@@ -6454,7 +6452,9 @@ function Dropdown({ value, onChange, options, placeholder, T, width, height }) {
   useEffect(() => {
     if (!open) return;
     reposition();
-    const onScrollOrResize = () => reposition();
+    // Scrolling the list itself is not the page moving; repositioning on it
+    // re-rendered the panel on every wheel tick for nothing.
+    const onScrollOrResize = (e) => { if (e && panelRef.current && e.target === panelRef.current) return; reposition(); };
     window.addEventListener("scroll", onScrollOrResize, true);
     window.addEventListener("resize", onScrollOrResize);
     return () => { window.removeEventListener("scroll", onScrollOrResize, true); window.removeEventListener("resize", onScrollOrResize); };
@@ -6481,8 +6481,15 @@ function Dropdown({ value, onChange, options, placeholder, T, width, height }) {
      scrollbar is the app's thin one rather than the browser's (Liam: "less
      browsery"). */
   const DD_FONT = "ui-sans-serif, system-ui, -apple-system, sans-serif";
+  /* Opens scrolled to the current choice — ONCE per opening. It waits for the
+     panel to exist (coords), so it has to re-check on coords changes, but the
+     panel repositions on every scroll; without the flag, scrolling the list
+     snapped it straight back to the current choice. */
+  const centredFor = useRef(false);
   useLayoutEffect(() => {
-    if (!open || !panelRef.current) return;
+    if (!open) { centredFor.current = false; return; }
+    if (centredFor.current || !panelRef.current) return;
+    centredFor.current = true;
     const sel = panelRef.current.querySelector('[aria-selected="true"]');
     if (sel) panelRef.current.scrollTop = sel.offsetTop - (panelRef.current.clientHeight - sel.offsetHeight) / 2;
   }, [open, coords]);

@@ -953,7 +953,9 @@ so one key covers Jibble's "Melanie J Butler" style and Payroller's hyphenated
   `<body>` and the trigger is a `<button>`, and neither inherits it, so they
   came out in the browser's default face. Text is centred in both, options are
   inset rounded rows with the current one in accent blue, the scrollbar is the
-  app's thin one, and the list opens scrolled to the current choice — all from
+  app's thin one, and the list opens scrolled to the current choice — once per
+  opening (`centredFor`): the panel repositions on every scroll, and re-running
+  it there snapped the list back whenever you tried to scroll it. All of this from
   Liam asking for it to be "less browsery". This applies to every dropdown.
 - **`CollapseBody`** — CSS grid `0fr`/`1fr` height animation. **Use this**, not
   ad-hoc `{condition && <div>}`, for any new expand/collapse UI. Inconsistency
