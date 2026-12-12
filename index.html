@@ -3792,7 +3792,11 @@ function App() {
         @keyframes sb-dd-in { from { opacity: 0; transform: translateY(-6px) scale(0.97); } to { opacity: 1; transform: translateY(0) scale(1); } }
         @keyframes sb-match-pop { 0% { opacity: 0; transform: scale(0.85); } 60% { opacity: 1; transform: scale(1.03); } 100% { opacity: 1; transform: scale(1); } }
         .sb-match-banner { animation: sb-match-pop 0.4s cubic-bezier(0.34, 1.56, 0.64, 1) both; }
-        .sb-dd-panel { animation: sb-dd-in 0.18s ease 0.03s both; }
+        .sb-dd-panel { animation: sb-dd-in 0.18s ease 0.03s both; scrollbar-width: thin; scrollbar-color: ${T.inputBorder} transparent; }
+        .sb-dd-panel::-webkit-scrollbar { width: 6px; }
+        .sb-dd-panel::-webkit-scrollbar-thumb { background: ${T.inputBorder}; border-radius: 999px; }
+        .sb-dd-option { transition: background 0.12s ease; }
+        .sb-dd-option[aria-selected="false"]:hover { background: ${T.rowHover} !important; }
         .sb-card { transition: border-color 0.2s ease; }
         /* The tick that acknowledges the chosen file, popping in on the upload
            button the instant it is picked. Same overshoot curve as sb-match-pop,
@@ -6470,21 +6474,38 @@ function Dropdown({ value, onChange, options, placeholder, T, width, height }) {
 
   const selected = options.find((o) => o.value === value);
 
+  /* The panel is portalled onto <body> and the trigger is a <button>, so
+     neither inherits the app's font — both name it explicitly, or the list
+     comes out in the browser's default face. Text is centred in both, the
+     options are inset rounded rows rather than full-bleed bands, and the
+     scrollbar is the app's thin one rather than the browser's (Liam: "less
+     browsery"). */
+  const DD_FONT = "ui-sans-serif, system-ui, -apple-system, sans-serif";
+  useLayoutEffect(() => {
+    if (!open || !panelRef.current) return;
+    const sel = panelRef.current.querySelector('[aria-selected="true"]');
+    if (sel) panelRef.current.scrollTop = sel.offsetTop - (panelRef.current.clientHeight - sel.offsetHeight) / 2;
+  }, [open, coords]);
+
   const panel = open && coords ? createPortal(
     <div ref={panelRef} role="listbox" className="sb-dd-panel" style={{
-      position: "fixed", top: coords.top, left: coords.left, minWidth: coords.width, zIndex: 1000,
-      background: T.card, border: `1px solid ${T.cardBorder}`, borderRadius: 10,
-      boxShadow: "0 14px 30px rgba(0,0,0,0.35)", overflow: "hidden", maxHeight: coords.maxHeight || 240, overflowY: "auto",
-      opacity: 1, transform: "translateY(0) scale(1)",
+      position: "fixed", top: coords.top, left: coords.left, minWidth: coords.width, zIndex: 1000, boxSizing: "border-box",
+      background: T.card, border: `1px solid ${T.cardBorder}`, borderRadius: 12, padding: 5,
+      boxShadow: "0 16px 36px rgba(0,0,0,0.35)", maxHeight: coords.maxHeight || 240, overflowY: "auto",
+      fontFamily: DD_FONT, display: "flex", flexDirection: "column", gap: 2,
     }}>
-      {options.map((o) => (
-        <div key={o.value} role="option" aria-selected={o.value === value} onClick={() => { onChange(o.value); setOpen(false); }}
-          style={{ padding: "9px 12px", fontSize: 13, cursor: "pointer", color: T.text, background: o.value === value ? T.accentSoft : "transparent" }}
-          onMouseEnter={(e) => (e.currentTarget.style.background = T.accentSoft)}
-          onMouseLeave={(e) => (e.currentTarget.style.background = o.value === value ? T.accentSoft : "transparent")}>
-          {o.label}
-        </div>
-      ))}
+      {options.map((o) => {
+        const isSel = o.value === value;
+        return (
+          <div key={o.value} role="option" aria-selected={isSel} onClick={() => { onChange(o.value); setOpen(false); }}
+            className="sb-dd-option"
+            style={{ padding: "7px 12px", borderRadius: 8, fontSize: 13, textAlign: "center", whiteSpace: "nowrap", cursor: "pointer",
+                     fontWeight: isSel ? 700 : 500, color: isSel ? T.accent : T.text, background: isSel ? T.accentSoft : "transparent",
+                     fontVariantNumeric: "tabular-nums" }}>
+            {o.label}
+          </div>
+        );
+      })}
     </div>,
     document.body
   ) : null;
@@ -6492,8 +6513,12 @@ function Dropdown({ value, onChange, options, placeholder, T, width, height }) {
   return (
     <div ref={wrapRef} style={{ position: "relative", display: "inline-block", width: width || "auto" }}>
       <button ref={btnRef} type="button" onClick={() => setOpen((o) => !o)} aria-haspopup="listbox" aria-expanded={open}
-        style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, width: "100%", height, boxSizing: "border-box", border: `1px solid ${T.inputBorder}`, borderRadius: 7, padding: "6px 8px 6px 10px", fontSize: 13, background: T.inputBg, color: selected ? T.text : T.textFaint, cursor: "pointer", transition: "border-color 0.15s ease, box-shadow 0.15s ease", boxShadow: open ? `0 0 0 3px ${T.accent}2A` : "none", borderColor: open ? T.accent : T.inputBorder }}>
-        <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{selected ? selected.label : placeholder || "— choose —"}</span>
+        style={{ display: "grid", gridTemplateColumns: "14px 1fr 14px", alignItems: "center", gap: 6, width: "100%", height, boxSizing: "border-box",
+                 border: `1px solid ${T.inputBorder}`, borderRadius: 9, padding: "6px 9px", fontFamily: DD_FONT, fontSize: 13, fontWeight: 600,
+                 background: T.inputBg, color: selected ? T.text : T.textFaint, cursor: "pointer",
+                 transition: "border-color 0.15s ease, box-shadow 0.15s ease", boxShadow: open ? `0 0 0 3px ${T.accent}2A` : "none", borderColor: open ? T.accent : T.inputBorder }}>
+        <span />
+        <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", textAlign: "center", fontVariantNumeric: "tabular-nums" }}>{selected ? selected.label : placeholder || "— choose —"}</span>
         <ChevronDown size={14} style={{ transform: open ? "rotate(180deg)" : "rotate(0deg)", transition: "transform 0.22s ease", flexShrink: 0, color: T.textDim }} />
       </button>
       {panel}

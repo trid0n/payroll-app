@@ -949,6 +949,12 @@ so one key covers Jibble's "Melanie J Butler" style and Payroller's hyphenated
   (clicking "Aft" copies "Afternoon").
 - **`Dropdown`** — custom select; portals its option list to `document.body` so
   it isn't clipped by scrolling containers, and flips upward if there's no room.
+  **Both halves name the app's font explicitly** (`DD_FONT`): the list is on
+  `<body>` and the trigger is a `<button>`, and neither inherits it, so they
+  came out in the browser's default face. Text is centred in both, options are
+  inset rounded rows with the current one in accent blue, the scrollbar is the
+  app's thin one, and the list opens scrolled to the current choice — all from
+  Liam asking for it to be "less browsery". This applies to every dropdown.
 - **`CollapseBody`** — CSS grid `0fr`/`1fr` height animation. **Use this**, not
   ad-hoc `{condition && <div>}`, for any new expand/collapse UI. Inconsistency
   here was a recurring complaint earlier in the build.
