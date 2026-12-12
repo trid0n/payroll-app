@@ -4079,12 +4079,12 @@ function App() {
           </div>
 
           {unmatchedCsvPeople.length > 0 && (
-            <div style={{ marginTop: 16 }}>
+            <div style={{ marginTop: 16, textAlign: "center" }}>
               <div style={{ fontSize: 13, fontWeight: 600, color: T.warn }}>{unmatchedCsvPeople.length} name{unmatchedCsvPeople.length === 1 ? "" : "s"} in the CSV didn't match anyone on the roster — pick who they are:</div>
-              <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 8 }}>
+              <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 8, marginTop: 10 }}>
                 {unmatchedCsvPeople.map((s) => (
-                  <div key={s.key} style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-                    <span style={{ fontSize: 13, width: 160 }}>{s.name}</span>
+                  <div key={s.key} style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 12, flexWrap: "wrap" }}>
+                    <span style={{ fontSize: 13, fontWeight: 600 }}>{s.name}</span>
                     <Dropdown value={mapping[s.key] || ""} onChange={(v) => setPersonMapping(s.key, v)} placeholder="— choose —" options={roster.map((r) => ({ value: r.id, label: r.name }))} T={T} width={210} />
                   </div>
                 ))}
@@ -4218,8 +4218,7 @@ function App() {
               : { marginTop: 22, paddingTop: 18, borderTop: `1px solid ${T.divider}` }}>
               {!focusMode && (
               <>
-              <div style={{ fontWeight: 700, fontSize: 13, color: T.text, marginBottom: 4 }}>Check this week, then commit it</div>
-              <div style={{ display: "flex", gap: 24, marginTop: 10, flexWrap: "wrap", alignItems: "center" }}>
+              <div style={{ display: "flex", gap: 24, flexWrap: "wrap", alignItems: "center" }}>
                 <SummaryStat label="Total hours" value={grandTotalHours.toFixed(2)} T={T} />
                 <SummaryStat label="Staff worked" value={String(activeEmployees.length)} T={T} />
                 <button className="sb-btn-hover" style={S.btnGhost} onClick={() => {
