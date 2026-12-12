@@ -1620,8 +1620,8 @@ Facts about this harness worth knowing before you write one:
   `input[accept*="csv"]`. Grabbing the wrong one reads as "the import silently
   did nothing".
 - **Don't drive controls inside a closed disclosure.** The holiday bulk-import
-  UI on the Edit Rates tab sits behind "Load a fresh year's list (replaces
-  everything below)". It was a `<details>` and is now a toggle over a
+  UI on the Edit Rates tab sits behind the "Load new holidays process" chip.
+  It was a `<details>` and is now a toggle over a
   `CollapseBody`; either way, setting its textarea and clicking its buttons from
   script works perfectly *while it is still shut* — so the feature appears to
   function while its elements report `innerText: ''`, sit past

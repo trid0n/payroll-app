@@ -5387,13 +5387,15 @@ function App() {
             </div>
 
             {/* A toggle and a CollapseBody, not a <details>: a native disclosure snaps
-                open in one frame, and Liam asked for this one to slide. The chevron
-                stands in for the marker the <summary> used to draw. */}
+                open in one frame, and Liam asked for this one to slide. It is a chip
+                with no arrow, at his request; filling it in is what says it is open. */}
             <div style={{ marginTop: 16 }}>
-              <button type="button" aria-expanded={holidayLoaderOpen} onClick={() => setHolidayLoaderOpen((o) => !o)}
-                style={{ all: "unset", cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 6, fontSize: 13, color: T.accent, fontWeight: 600 }}>
-                <ChevronDown size={14} style={{ transform: holidayLoaderOpen ? "rotate(0deg)" : "rotate(-90deg)", transition: "transform 0.25s ease", flexShrink: 0 }} />
-                Load a fresh year's list (replaces everything below)
+              <button type="button" className="sb-btn-hover" aria-expanded={holidayLoaderOpen} onClick={() => setHolidayLoaderOpen((o) => !o)}
+                style={{ display: "inline-flex", alignItems: "center", padding: "5px 14px", borderRadius: 999, fontSize: 12.5, fontWeight: 600, cursor: "pointer",
+                         border: `1px solid ${T.accent}`, background: holidayLoaderOpen ? T.accent : T.accentSoft,
+                         color: holidayLoaderOpen ? T.accentContrastText : T.accent, fontFamily: "inherit",
+                         transition: "background 0.2s ease, color 0.2s ease, filter 0.15s ease, transform 0.08s ease" }}>
+                Load new holidays process
               </button>
               <CollapseBody open={holidayLoaderOpen} topGap={0}>
               <div>
