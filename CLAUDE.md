@@ -1403,10 +1403,11 @@ so one key covers Jibble's "Melanie J Butler" style and Payroller's hyphenated
     198–240. Taking the border off both ends fills the gap between the
     hairlines, and since the last row has no hairline below it the bar still
     reaches the card's inner bottom edge (306–366 in a 366px padding box).
-  - **A strip above the ledger** carries the two things you want before you
+  - **A strip above the ledger** carries what you need before you
     start typing — how many rate rows Payroller needs beyond the Hourly one it
-    already has, and `n of m copied`. The count is one chip — a filled badge
-    and its words in a single pill. The rows were named beneath it as chips for
+    already has, as one centred chip — a filled badge and its words in a single
+    pill. The `n of m copied` counter beside it was removed at Liam's request;
+    the fades and the rail already show progress. The rows were named beneath it as chips for
     a while; Liam had them removed, since the ledger right below already lists
     them. It had a 2px accent fill along its bottom
     edge as well; Liam had it removed — it read as a page-loading bar, which is
@@ -1432,9 +1433,9 @@ so one key covers Jibble's "Melanie J Butler" style and Payroller's hyphenated
   **It advances once per person** (`autoAdvanced`, a ref). Without that,
   stepping back to someone finished bounces you straight forward again and
   going back is impossible. That ref is also read *during render*, which is why
-  it is declared above `focusCopy` and not next to its effect: it is what turns
-  "all copied — moving on…" into a plain "all copied" on a revisit, so the
-  strip never promises a move that isn't coming.
+  it is declared above `focusCopy` and not next to its effect: it used to turn
+  "all copied — moving on…" into a plain "all copied" on a revisit (that strip
+  text is gone now; the ref still stops the bounce).
 
   **It is deliberately not persisted and not in the committed sheet.** It
   describes one sitting in front of Payroller, not the week; `resetImport()`

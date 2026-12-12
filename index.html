@@ -2927,9 +2927,6 @@ function App() {
     return {
       id: fe.id, copied, done, extraRowNames, complete, total: fields.length,
       nextKey: fields.find((k) => !copied[k]) || null,
-      // Only while the move is actually coming. Stepping back to someone
-      // finished must not promise a move that will never happen.
-      movingOn: complete && !autoAdvanced.current[fe.id],
     };
   })();
   // The value that went on the clipboard, not a flag — see focusCopy.
@@ -4407,8 +4404,7 @@ function App() {
                       return (
                         <>
                         <LedgerCard activeRowId={activeRowId} T={T}>
-                          {cp && <LedgerProgressHead extraRowNames={cp.extraRowNames} done={cp.done} total={cp.total}
-                                                     complete={cp.complete} movingOn={cp.movingOn} T={T} />}
+                          {cp && <LedgerProgressHead extraRowNames={cp.extraRowNames} T={T} />}
                           {rows}
                         </LedgerCard>
                         {/* Each card runs its own rail off the same activeRowId; the
@@ -6081,16 +6077,15 @@ function LedgerCard({ activeRowId, background, T, children }) {
   );
 }
 
-/* The two things you need to know before typing a person into Payroller: how
-   many rate rows to add there, and how far through the figures you are. One
-   strip, not two cards: it sits above a ledger that is itself only a few lines,
-   and the row count is read once while the progress is read continuously. */
-function LedgerProgressHead({ extraRowNames, done, total, complete, movingOn, T }) {
+/* How many rate rows to add in Payroller beyond the Hourly one it already has.
+   The copy counter that shared this strip is gone at Liam's request — the faded
+   figures and the rail already say how far through a person you are. */
+function LedgerProgressHead({ extraRowNames, T }) {
   const n = extraRowNames.length;
   // One chip: the count badge and its words in the same pill. The rows aren't
   // named here — the ledger directly below already lists them.
   return (
-    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between",
+    <div style={{ display: "flex", alignItems: "center", justifyContent: "center",
                   gap: 12, padding: "9px 14px", background: T.accentSoft, textAlign: "left" }}>
       <span style={{ display: "inline-flex", alignItems: "center", gap: 7, padding: "3px 11px 3px 3px", borderRadius: 999,
                      fontSize: 12, fontWeight: 700, whiteSpace: "nowrap",
@@ -6099,10 +6094,6 @@ function LedgerProgressHead({ extraRowNames, done, total, complete, movingOn, T 
                        borderRadius: 999, fontSize: 12, fontWeight: 800, fontVariantNumeric: "tabular-nums",
                        background: n ? T.accent : T.divider, color: n ? T.accentContrastText : T.textDim }}>{n}</span>
         {n === 0 ? "No extra rows in Payroller" : `extra row${n === 1 ? "" : "s"} in Payroller`}
-      </span>
-      <span style={{ fontSize: 11, fontWeight: 700, flexShrink: 0, fontVariantNumeric: "tabular-nums",
-                     color: complete ? T.good : T.textDim }}>
-        {movingOn ? "all copied — moving on…" : complete ? "all copied" : `${done} of ${total} copied`}
       </span>
     </div>
   );
