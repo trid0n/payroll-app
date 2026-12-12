@@ -5035,15 +5035,17 @@ function App() {
                         <table style={S.tableStyle}>
                           <thead><tr><th style={S.thStyle}>Name</th><th style={S.thStyle}>Km this week</th><th style={S.thStyle}>Km YTD now</th></tr></thead>
                           <tbody>
-                            {people.sort((a, b) => a.name.localeCompare(b.name)).map((p) => {
+                            {people.sort((a, b) => a.name.localeCompare(b.name)).map((p, i, all) => {
                               const rosterPerson = roster.find((r) => r.id === p.id);
+                              // The strip's own edge closes the table, so the last row needs no rule of its own.
+                              const td = i === all.length - 1 ? { ...S.tdStyle, borderBottom: "none" } : S.tdStyle;
                               return (
                                 <tr key={p.id}>
-                                  <td style={{ ...S.tdStyle, fontWeight: 600 }}>{p.name}</td>
-                                  <td style={S.tdStyle}>
+                                  <td style={{ ...td, fontWeight: 600 }}>{p.name}</td>
+                                  <td style={td}>
                                     <input type="number" step="1" min="0" value={p.weekKm} onChange={(ev) => editSheetKm(sheet.id, p.id, ev.target.value)} style={{ ...S.inputStyle, width: 70 }} />
                                   </td>
-                                  <td style={S.tdStyle}>{rosterPerson ? rosterPerson.kmYTD.toLocaleString() : "—"} km</td>
+                                  <td style={td}>{rosterPerson ? rosterPerson.kmYTD.toLocaleString() : "—"} km</td>
                                 </tr>
                               );
                             })}
@@ -5210,7 +5212,10 @@ function App() {
         <section id="sec-rates" className="sb-card" style={S.cardStyle}>
           <SectionHeader id="sec-rates" title="Edit Employee rates/km's" icon={Wallet} T={T} />
           <CollapseBody open>
-          <div className="sb-table" style={{ overflowX: "auto", marginTop: 12 }}>
+          {/* Three blocks — rates, roster, holidays — each boxed with its own
+              heading, so the tab reads as three things rather than one long page. */}
+          <EditBlock title="Rates &amp; allowances" icon={Wallet} T={T} first>
+          <div className="sb-table" style={{ overflowX: "auto" }}>
             <table style={S.tableStyle}>
               <thead><tr><th style={S.thStyle}></th><th style={S.thStyle}>Level</th>{RATE_FIELDS.map((f) => <th style={S.thStyle} key={f}>{RATE_FIELD_LABELS[f]}</th>)}<th style={S.thStyle}></th></tr></thead>
               <tbody>
@@ -5287,9 +5292,9 @@ function App() {
               </div>
             </div>
           </div>
+          </EditBlock>
 
-          <div style={{ marginTop: 24 }}>
-            <div style={{ fontWeight: 600, fontSize: 13.5, marginBottom: 8 }}>Roster</div>
+          <EditBlock title="Roster" icon={Users} T={T}>
             <div className="sb-table" style={{ overflowX: "auto" }}>
               <table style={S.tableStyle}>
                 <thead><tr><th style={S.thStyle}></th><th style={S.thStyle}>Name</th><th style={S.thStyle}>Level</th><th style={S.thStyle}>Flat rate only</th><th style={S.thStyle}>Km YTD</th><th style={S.thStyle}></th></tr></thead>
@@ -5337,15 +5342,12 @@ function App() {
               {confirmKmReset && <span style={{ fontSize: 11.5, color: T.warn, fontWeight: 600 }}>Click again to confirm</span>}
               {confirmKmReset && <button className="sb-btn-hover" style={S.btnGhost} onClick={() => setConfirmKmReset(false)}>Cancel</button>}
             </div>
-          </div>
+          </EditBlock>
 
-          <div id="public-holidays" style={{ marginTop: 26, scrollMarginTop: 12 }}>
-            <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", flexWrap: "wrap", gap: 8, marginBottom: 10 }}>
-              <div style={{ fontWeight: 600, fontSize: 13.5 }}>Public holidays</div>
-              <a href={VIC_HOLIDAYS_URL} target="_blank" rel="noopener noreferrer" style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 12, fontWeight: 600, color: T.accent, textDecoration: "none" }}>
-                Official VIC dates on Business Victoria <ExternalLink size={12} />
-              </a>
-            </div>
+          <EditBlock id="public-holidays" title="Public holidays" icon={CalendarDays} T={T}
+            aside={<a href={VIC_HOLIDAYS_URL} target="_blank" rel="noopener noreferrer" style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 12, fontWeight: 600, color: T.accent, textDecoration: "none" }}>
+                     Official VIC dates on Business Victoria <ExternalLink size={12} />
+                   </a>}>
 
             {holidaysUndo && (
               <div style={{ ...S.confirmBoxStyle, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, marginTop: 0, marginBottom: 12 }}>
@@ -5423,7 +5425,7 @@ function App() {
                 </div>
               )}
             </details>
-          </div>
+          </EditBlock>
           </CollapseBody>
         </section>
         )}
@@ -6111,6 +6113,27 @@ function contextSnippet(note, pos, radius = 28) {
   if (start > 0) out = "…" + out;
   if (end < note.length) out = out + "…";
   return out;
+}
+
+/* One boxed group within a tab (Edit Rates has three). A hairline border and a
+   heading with its own icon chip, and real space between blocks — the groups
+   used to run on from each other under 13px labels and read as one long page.
+   No background tint: the panels inside already use accentSoft, and a tinted
+   box around them would be the grey-card look Liam has turned down before. */
+function EditBlock({ id, title, icon: Icon, aside, first, T, children }) {
+  return (
+    <div id={id} style={{ marginTop: first ? 14 : 28, scrollMarginTop: 12, border: `1px solid ${T.divider}`, borderRadius: 14, padding: "16px 20px 20px" }}>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 10,
+                    paddingBottom: 12, marginBottom: 16, borderBottom: `1px solid ${T.divider}` }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+          <span style={{ display: "inline-flex", width: 28, height: 28, borderRadius: 8, alignItems: "center", justifyContent: "center", background: T.accentSoft, color: T.accent, flexShrink: 0 }}><Icon size={15} /></span>
+          <span style={{ fontFamily: "ui-serif, Georgia, serif", fontSize: 16.5, fontWeight: 600, color: T.text }}>{title}</span>
+        </div>
+        {aside}
+      </div>
+      {children}
+    </div>
+  );
 }
 
 function SectionTitle({ title, icon: Icon, T }) {
