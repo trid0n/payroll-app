@@ -5054,10 +5054,14 @@ function App() {
                           detail uses. */}
                       <div style={{ padding: "0 0 4px" }}>
                       <div className="sb-table" style={{ overflowX: "auto" }}>
-                        <table style={S.tableStyle}>
+                        <table style={{ ...S.tableStyle, tableLayout: "fixed" }}>
                           {/* One hairline, under the headings and edge to edge; no rules between
                               people. Row rules inset from the edges, under a thicker heading rule,
                               read as stray strokes inside the strip's own border (Liam: "messy"). */}
+                          {/* Three equal columns, so the middle one is centred on the strip and
+                              "Km this week" sits straight under the "N staff" above it. Sized to
+                              content, it drifted off that line as names got longer. */}
+                          <colgroup><col style={{ width: "33.333%" }} /><col style={{ width: "33.334%" }} /><col style={{ width: "33.333%" }} /></colgroup>
                           <thead><tr>{["Name", "Km this week", "Km YTD now"].map((h) => <th key={h} style={{ ...S.thStyle, borderBottom: `1px solid ${T.divider}` }}>{h}</th>)}</tr></thead>
                           <tbody>
                             {people.sort((a, b) => a.name.localeCompare(b.name)).map((p) => {
