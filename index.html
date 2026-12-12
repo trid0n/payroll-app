@@ -5051,10 +5051,10 @@ function App() {
               })}
             </div>
           )}
-          <div className="sb-btnrow" style={{ display: "flex", gap: 10, alignItems: "center", marginTop: 14, flexWrap: "wrap" }}>
+          <div className="sb-btnrow" style={{ display: "flex", gap: 10, alignItems: "flex-end", marginTop: 14, flexWrap: "wrap" }}>
             <div style={{ display: "flex", flexDirection: "column", fontSize: 11, color: T.textDim }}>
               Financial year
-              <Dropdown value={exportFY} onChange={(v) => setExportFY(v)} options={fyOptions} T={T} width={130} />
+              <Dropdown value={exportFY} onChange={(v) => setExportFY(v)} options={fyOptions} T={T} width={130} height={35} />
             </div>
             <button className="sb-btn-hover" style={S.btnSecondary} onClick={exportFYPDF}><Download size={14} /> Download km summary (PDF)</button>
           </div>
@@ -6351,7 +6351,7 @@ function ThemeToggle({ mode, onToggle }) {
 // Custom dropdown — replaces native <select> so the open/close transition
 // can be a considered fade + rise instead of the browser's instant native
 // popup, and so it reads the same across every browser.
-function Dropdown({ value, onChange, options, placeholder, T, width }) {
+function Dropdown({ value, onChange, options, placeholder, T, width, height }) {
   const [open, setOpen] = useState(false);
   const [coords, setCoords] = useState(null);
   const wrapRef = useRef(null);
@@ -6414,7 +6414,7 @@ function Dropdown({ value, onChange, options, placeholder, T, width }) {
   return (
     <div ref={wrapRef} style={{ position: "relative", display: "inline-block", width: width || "auto" }}>
       <button ref={btnRef} type="button" onClick={() => setOpen((o) => !o)} aria-haspopup="listbox" aria-expanded={open}
-        style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, width: "100%", border: `1px solid ${T.inputBorder}`, borderRadius: 7, padding: "6px 8px 6px 10px", fontSize: 13, background: T.inputBg, color: selected ? T.text : T.textFaint, cursor: "pointer", transition: "border-color 0.15s ease, box-shadow 0.15s ease", boxShadow: open ? `0 0 0 3px ${T.accent}2A` : "none", borderColor: open ? T.accent : T.inputBorder }}>
+        style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, width: "100%", height, boxSizing: "border-box", border: `1px solid ${T.inputBorder}`, borderRadius: 7, padding: "6px 8px 6px 10px", fontSize: 13, background: T.inputBg, color: selected ? T.text : T.textFaint, cursor: "pointer", transition: "border-color 0.15s ease, box-shadow 0.15s ease", boxShadow: open ? `0 0 0 3px ${T.accent}2A` : "none", borderColor: open ? T.accent : T.inputBorder }}>
         <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{selected ? selected.label : placeholder || "— choose —"}</span>
         <ChevronDown size={14} style={{ transform: open ? "rotate(180deg)" : "rotate(0deg)", transition: "transform 0.22s ease", flexShrink: 0, color: T.textDim }} />
       </button>
