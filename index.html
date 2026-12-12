@@ -5030,15 +5030,17 @@ function App() {
                           size is zero, so CollapseBody's 1fr row collapsed to nothing
                           and the panel opened to a 16px sliver. Same nesting the shift
                           detail uses. */}
-                      <div style={{ padding: "0 10px 2px" }}>
+                      <div style={{ padding: "0 0 4px" }}>
                       <div className="sb-table" style={{ overflowX: "auto" }}>
                         <table style={S.tableStyle}>
-                          <thead><tr><th style={S.thStyle}>Name</th><th style={S.thStyle}>Km this week</th><th style={S.thStyle}>Km YTD now</th></tr></thead>
+                          {/* One hairline, under the headings and edge to edge; no rules between
+                              people. Row rules inset from the edges, under a thicker heading rule,
+                              read as stray strokes inside the strip's own border (Liam: "messy"). */}
+                          <thead><tr>{["Name", "Km this week", "Km YTD now"].map((h) => <th key={h} style={{ ...S.thStyle, borderBottom: `1px solid ${T.divider}` }}>{h}</th>)}</tr></thead>
                           <tbody>
-                            {people.sort((a, b) => a.name.localeCompare(b.name)).map((p, i, all) => {
+                            {people.sort((a, b) => a.name.localeCompare(b.name)).map((p) => {
                               const rosterPerson = roster.find((r) => r.id === p.id);
-                              // The strip's own edge closes the table, so the last row needs no rule of its own.
-                              const td = i === all.length - 1 ? { ...S.tdStyle, borderBottom: "none" } : S.tdStyle;
+                              const td = { ...S.tdStyle, borderBottom: "none" };
                               return (
                                 <tr key={p.id}>
                                   <td style={{ ...td, fontWeight: 600 }}>{p.name}</td>
