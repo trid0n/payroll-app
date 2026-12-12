@@ -969,6 +969,13 @@ so one key covers Jibble's "Melanie J Butler" style and Payroller's hyphenated
   prints them, which is the thing it gets read against. Breaks and sleepovers
   get their own named lines there rather than three mostly-empty columns.
 
+  **Two cards, not one.** The rate rows are the first card; breaks, sleepovers
+  and km are a second card beneath it, at Liam's request — they are not rate
+  rows and none of them is an extra Payroller row. There is no Total hours line
+  (also his call: Payroller never asks for it). Each card is its own
+  `LedgerCard` fed the same `activeRowId`, so the rail fades out of whichever
+  card no longer holds the active row and fades in on the other.
+
   **Hours before the rate, both columns flush right.** The rate used to come
   first and was centred in its column, because flush right would have pushed it
   hard against the hours and the two would have read as one number. On the

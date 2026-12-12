@@ -4330,19 +4330,19 @@ function App() {
                           </LedgerRow>
                         );
                       });
-                      if (fe.totalHours) rows.push(
-                        <LedgerRow key="total" label="Total hours" tint first={!cp && !rows.length} T={T}>
-                          <span style={{ ...S.ledgerFigure, fontSize: 16.5, fontWeight: 700 }}>{fe.totalHours.toFixed(2)}</span>
-                        </LedgerRow>
-                      );
+                      /* Total hours is gone at Liam's request — Payroller never asks for it,
+                         and it sat between the rates and the allowances looking like one.
+                         Breaks, sleepovers and km are a card of their own below the rates:
+                         they are not rate rows, and nothing there is an extra Payroller row. */
+                      const extras = [];
                       /* Breaks and sleepovers get their own named lines here rather than
                          three more mostly-empty columns, and the rate sits in the same
                          column the hourly rates do, so everything re-keyed into Payroller
                          is copied from one place. */
                       [[c1, "break1", "Breaks"], [c2, "break2", "Breaks"]].forEach(([count, field, label], i) => {
                         if (!count) return;
-                        rows.push(
-                          <LedgerRow key={field} rowId={field} label={label} sub={`${money(allowances[field])} each`} first={!cp && !rows.length} T={T}
+                        extras.push(
+                          <LedgerRow key={field} rowId={field} label={label} sub={`${money(allowances[field])} each`} first={!extras.length} T={T}
                             {...rowAt(`b:${field}`)}>
                             <ClickCopyEdit value={count} displayText={String(count)} copyText={count} onCommit={() => {}} {...tick(`b:${field}`, count)}
                               width={LEDGER_FIGURE_WIDTH} displayStyle={{ ...S.ledgerFigure, color: T.warn, ...faded(`b:${field}`) }} T={T}
@@ -4359,8 +4359,8 @@ function App() {
                           </LedgerRow>
                         );
                       });
-                      if (sc) rows.push(
-                        <LedgerRow key="sleep" rowId="sleep" label="Sleepovers" first={!cp && !rows.length} T={T}
+                      if (sc) extras.push(
+                        <LedgerRow key="sleep" rowId="sleep" label="Sleepovers" first={!extras.length} T={T}
                           {...rowAt("s:count", "s:rate")}
                           rate={<ClickCopyEdit value={allowances.sleepover} displayText={money(allowances.sleepover)} copyText={allowances.sleepover}
                             onCommit={(v) => updateAllowance("sleepover", v)} inputType="number" inputStep="0.01" {...tick("s:rate", allowances.sleepover)}
@@ -4393,8 +4393,8 @@ function App() {
                             )} />
                         </LedgerRow>
                       );
-                      rows.push(
-                        <LedgerRow key="km" rowId="km" label="Km this week" first={!cp && !rows.length} T={T} {...rowAt("km")}
+                      extras.push(
+                        <LedgerRow key="km" rowId="km" label="Km this week" first={!extras.length} T={T} {...rowAt("km")}
                           sub={crosses
                             ? <span style={{ color: T.warn, fontWeight: 700 }}>⚠ crosses 5,000km — update Payroller rate</span>
                             : <span style={{ display: "inline-block", background: T.warnSoft, color: T.warn, borderRadius: 4, padding: "1px 5px", fontWeight: 700 }}>{over ? "99¢/km" : "8¢+91¢/km"}</span>}>
@@ -4405,11 +4405,18 @@ function App() {
                         </LedgerRow>
                       );
                       return (
+                        <>
                         <LedgerCard activeRowId={activeRowId} T={T}>
                           {cp && <LedgerProgressHead extraRowNames={cp.extraRowNames} done={cp.done} total={cp.total}
                                                      complete={cp.complete} movingOn={cp.movingOn} T={T} />}
                           {rows}
                         </LedgerCard>
+                        {/* Each card runs its own rail off the same activeRowId; the
+                            one that doesn't hold that row fades its rail out. */}
+                        <div style={{ marginTop: 12 }}>
+                          <LedgerCard activeRowId={activeRowId} T={T}>{extras}</LedgerCard>
+                        </div>
+                        </>
                       );
                   })()}
                 </FocusSlide>
