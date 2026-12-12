@@ -5024,13 +5024,13 @@ function App() {
                     </div>
                     {/* CollapseBody, not a bare conditional — it animates the height
                         rather than snapping it, which is what the rest of the app does. */}
-                    <CollapseBody open={open}>
+                    <CollapseBody open={open} topGap={4}>
                       {/* The horizontal scroller has to sit inside a plain block, not be
                           the grid item itself: a scroll container's automatic minimum
                           size is zero, so CollapseBody's 1fr row collapsed to nothing
                           and the panel opened to a 16px sliver. Same nesting the shift
                           detail uses. */}
-                      <div style={{ padding: 10 }}>
+                      <div style={{ padding: "0 10px 2px" }}>
                       <div className="sb-table" style={{ overflowX: "auto" }}>
                         <table style={S.tableStyle}>
                           <thead><tr><th style={S.thStyle}>Name</th><th style={S.thStyle}>Km this week</th><th style={S.thStyle}>Km YTD now</th></tr></thead>
