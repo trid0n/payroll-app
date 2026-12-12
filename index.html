@@ -5071,7 +5071,7 @@ function App() {
                                 <tr key={p.id}>
                                   <td style={{ ...td, fontWeight: 600 }}>{p.name}</td>
                                   <td style={td}>
-                                    <input type="number" step="1" min="0" value={p.weekKm} onChange={(ev) => editSheetKm(sheet.id, p.id, ev.target.value)} style={{ ...S.inputStyle, width: 70 }} />
+                                    <input type="number" step="1" min="0" value={p.weekKm} onChange={(ev) => editSheetKm(sheet.id, p.id, ev.target.value)} style={{ ...S.inputStyle, width: 70, textAlign: "center" }} />
                                   </td>
                                   <td style={td}>{rosterPerson ? rosterPerson.kmYTD.toLocaleString() : "—"} km</td>
                                 </tr>
