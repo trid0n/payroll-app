@@ -760,6 +760,11 @@ const DEFAULT_ROSTER = [
   { id: "faith-winfield", name: "Faith Winfield", level: "admin", flatRateOnly: false, kmYTD: 0 },
 ];
 
+// An alias pointing here means "not someone this app pays": the name is skipped
+// on import instead of being asked about. Kept in aliases rather than a new key
+// so it is saved, undoable and backed up with no change to the online layer.
+const IGNORED_NAME = "__ignored__";
+
 // Merged under the saved aliases on every load (saved entries win), so a name
 // added here reaches the live data. Replacing instead would mean a new entry
 // only ever worked on a fresh database: the saved config already has an
@@ -2431,6 +2436,7 @@ function App() {
           if (next[s.key] !== undefined) continue;
           const norm = slugify(s.name).replace(/-/g, " ");
           let found = roster.find((r) => slugify(r.name) === slugify(s.name));
+          if (!found && aliases[norm] === IGNORED_NAME) { next[s.key] = IGNORED_NAME; continue; }
           if (!found && aliases[norm]) found = roster.find((r) => r.id === aliases[norm]);
           next[s.key] = found ? found.id : "";
         }
@@ -2703,7 +2709,7 @@ function App() {
 
   const shiftsByRoster = useMemo(() => {
     const map = {};
-    for (const s of shifts) { const rid = mapping[s.key]; if (!rid) continue; if (!map[rid]) map[rid] = []; map[rid].push(s); }
+    for (const s of shifts) { const rid = mapping[s.key]; if (!rid || rid === IGNORED_NAME) continue; if (!map[rid]) map[rid] = []; map[rid].push(s); }
     return map;
   }, [shifts, mapping]);
 
@@ -2712,6 +2718,25 @@ function App() {
     for (const s of shifts) { if (seen[s.key]) continue; seen[s.key] = true; if (!mapping[s.key]) list.push(s); }
     return list;
   }, [shifts, mapping]);
+  // Names in this import that were set aside on purpose. Listed on screen,
+  // never silent, so an ignore can be undone and a slip can't hide someone.
+  const ignoredCsvPeople = useMemo(() => {
+    const seen = {}; const list = [];
+    for (const s of shifts) { if (seen[s.key]) continue; seen[s.key] = true; if (mapping[s.key] === IGNORED_NAME) list.push(s); }
+    return list;
+  }, [shifts, mapping]);
+  const aliasKeyFor = (name) => slugify(name).replace(/-/g, " ");
+  // Remembered across weeks (Liam's S Winfield, who is in Jibble but never paid here).
+  const ignorePerson = (s) => {
+    setPersonMapping(s.key, IGNORED_NAME);
+    const next = { ...aliases, [aliasKeyFor(s.name)]: IGNORED_NAME };
+    setAliases(next); persist({ aliases: next });
+  };
+  const unignorePerson = (s) => {
+    setPersonMapping(s.key, "");
+    const next = { ...aliases }; delete next[aliasKeyFor(s.name)];
+    setAliases(next); persist({ aliases: next });
+  };
 
   const kmCandidatesFor = (rid) => {
     const rShifts = shiftsByRoster[rid] || [];
@@ -3916,7 +3941,7 @@ function App() {
         }
       `}</style>
 
-      <div className="sb-headerpad" style={{ background: T.header, color: HEADER_TEXT, padding: "24px 24px", borderBottom: `1px solid ${T.divider}` }}>
+      <div className="sb-headerpad" style={{ background: T.header, color: HEADER_TEXT, padding: "38px 24px 36px", borderBottom: `1px solid ${T.divider}` }}>
         {/* The logo and title are centred, with Undo and the theme toggle pinned to
             the right so they don't drag the title off centre. */}
         <div style={{ maxWidth: 1440, margin: "0 auto", position: "relative", display: "flex", flexDirection: "column", alignItems: "center", gap: 4 }}>
@@ -4080,15 +4105,26 @@ function App() {
 
           {unmatchedCsvPeople.length > 0 && (
             <div style={{ marginTop: 16, textAlign: "center" }}>
-              <div style={{ fontSize: 13, fontWeight: 600, color: T.warn }}>{unmatchedCsvPeople.length} name{unmatchedCsvPeople.length === 1 ? "" : "s"} in the CSV didn't match anyone on the roster — pick who they are:</div>
+              <div style={{ fontSize: 13, fontWeight: 600, color: T.warn }}>{unmatchedCsvPeople.length === 1 ? "A name isn't" : `${unmatchedCsvPeople.length} names aren't`} on the roster — pick who, or ignore:</div>
               <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 8, marginTop: 10 }}>
                 {unmatchedCsvPeople.map((s) => (
                   <div key={s.key} style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 12, flexWrap: "wrap" }}>
                     <span style={{ fontSize: 13, fontWeight: 600 }}>{s.name}</span>
                     <Dropdown value={mapping[s.key] || ""} onChange={(v) => setPersonMapping(s.key, v)} placeholder="— choose —" options={roster.map((r) => ({ value: r.id, label: r.name }))} T={T} width={210} />
+                    <button className="sb-btn-hover" style={S.btnGhost} onClick={() => ignorePerson(s)}
+                      title="Leave this name out of the pay run, this week and every week after">Ignore</button>
                   </div>
                 ))}
               </div>
+            </div>
+          )}
+          {/* Never silent: an ignored name is still named, with a way back. */}
+          {ignoredCsvPeople.length > 0 && (
+            <div style={{ marginTop: 10, textAlign: "center", fontSize: 12, color: T.textFaint }}>
+              {ignoredCsvPeople.map((s, i) => (
+                <span key={s.key}>{i > 0 && " · "}Ignoring {s.name} — <button className="sb-linkbtn" onClick={() => unignorePerson(s)}
+                  style={{ all: "unset", cursor: "pointer", color: T.accent, fontWeight: 600 }}>stop ignoring</button></span>
+              ))}
             </div>
           )}
           </>
@@ -4218,10 +4254,10 @@ function App() {
               : { marginTop: 22, paddingTop: 18, borderTop: `1px solid ${T.divider}` }}>
               {!focusMode && (
               <>
-              <div style={{ display: "flex", gap: 24, flexWrap: "wrap", alignItems: "center" }}>
+              <div style={{ display: "flex", gap: 24, flexWrap: "wrap", alignItems: "center", justifyContent: "center" }}>
                 <SummaryStat label="Total hours" value={grandTotalHours.toFixed(2)} T={T} />
                 <SummaryStat label="Staff worked" value={String(activeEmployees.length)} T={T} />
-                <button className="sb-btn-hover" style={S.btnGhost} onClick={() => {
+                <button className="sb-btn-hover" style={focusChip} onClick={() => {
                   const allOpen = activeEmployees.every((e) => expandedShiftDetail[e.id]);
                   setExpandedShiftDetail((prev) => {
                     const next = { ...prev };
@@ -4231,7 +4267,7 @@ function App() {
                 }}>
                   {activeEmployees.every((e) => expandedShiftDetail[e.id]) ? "Collapse all notes" : "Expand all notes"}
                 </button>
-                <button className="sb-btn-hover" style={S.btnGhost} onClick={() => switchFocusMode(true)}>
+                <button className="sb-btn-hover" style={focusChip} onClick={() => switchFocusMode(true)}>
                   One at a time
                 </button>
               </div>

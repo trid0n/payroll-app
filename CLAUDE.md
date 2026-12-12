@@ -951,6 +951,17 @@ punctuation, and the lookup tries the lowercased name then its slugified form,
 so one key covers Jibble's "Melanie J Butler" style and Payroller's hyphenated
 "Melanie-Jane Butler".
 
+**A name can be ignored** (`IGNORED_NAME`), for someone in Jibble who is never
+paid through this app — S Winfield was the first. It is stored as an alias
+pointing at `"__ignored__"`, so it is saved, undoable and backed up with no
+change to the online layer, and remembered every week after. An ignored
+person's shifts never reach `shiftsByRoster`, so they leave the pay run, and
+the km/overnight questions only ever cover roster people. **It is never
+silent:** Show all names everyone ignored in this import with a "stop
+ignoring" link, because an unmatched or ignored name is otherwise invisible —
+its hours just aren't there. The unmatched-name picker itself only shows in
+Show all.
+
 ---
 
 ## Key reusable components
