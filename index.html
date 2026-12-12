@@ -6167,13 +6167,17 @@ function contextSnippet(note, pos, radius = 28) {
 function EditBlock({ id, title, icon: Icon, aside, first, T, children }) {
   return (
     <div id={id} style={{ marginTop: first ? 14 : 28, scrollMarginTop: 12, border: `1px solid ${T.divider}`, borderRadius: 14, padding: "16px 20px 20px" }}>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 10,
+      {/* Title centred (Liam's request). A 1fr / auto / 1fr grid keeps it on the
+          centre line even when there is a link on the right, which a flex row
+          would push it off. */}
+      <div style={{ display: "grid", gridTemplateColumns: "1fr auto 1fr", alignItems: "center", gap: 10,
                     paddingBottom: 12, marginBottom: 16, borderBottom: `1px solid ${T.divider}` }}>
+        <span />
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
           <span style={{ display: "inline-flex", width: 28, height: 28, borderRadius: 8, alignItems: "center", justifyContent: "center", background: T.accentSoft, color: T.accent, flexShrink: 0 }}><Icon size={15} /></span>
           <span style={{ fontFamily: "ui-serif, Georgia, serif", fontSize: 16.5, fontWeight: 600, color: T.text }}>{title}</span>
         </div>
-        {aside}
+        <div style={{ justifySelf: "end" }}>{aside}</div>
       </div>
       {children}
     </div>
