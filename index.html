@@ -3116,12 +3116,13 @@ function App() {
      visible again never reads as having changed. */
   const FILE_TICK_DELAY_MS = 220;
   /* When the card opens, also from the pick: the tick's delay, plus its 460ms
-     bounce, plus four tenths of a second sitting still. The import controls
+     bounce, plus a fifth of a second sitting still. The import controls
      unmount the moment a week lands in one-at-a-time, so this is exactly how
-     long the acknowledgement gets and no longer. It has gone 180 → 420 → 700 →
-     1080 as Liam asked for more of a pause each time; anything shorter than the
+     long the acknowledgement gets and no longer. It has gone 180 → 420 → 700 → 1080 →
+     880: more of a pause each time Liam asked, then the hold halved when he found
+     it lingered "just slightly too long". Anything shorter than the
      tick's own animation pulls it away mid-bounce. */
-  const IMPORT_GROW_DELAY_MS = FILE_TICK_DELAY_MS + 460 + 400;
+  const IMPORT_GROW_DELAY_MS = FILE_TICK_DELAY_MS + 460 + 200;
   const IMPORT_GROW_MS = 620;
   /* Gentle at both ends. It was ease-out cubic, which leaves at full speed: the
      fastest part of the movement is its first few frames, which is both where

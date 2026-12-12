@@ -1180,11 +1180,12 @@ so one key covers Jibble's "Melanie J Butler" style and Payroller's hyphenated
            closing over the page — so a tick that has already finished by the
            time the button is visible again never reads as having changed.
         2. the crossfade and the 460ms bounce,
-        3. 400ms sitting ticked, and then the card opens.
+        3. 200ms sitting ticked, and then the card opens.
 
         `IMPORT_GROW_DELAY_MS` is the sum, and is written as the sum rather
         than as a number so the three can't drift apart. It has gone 180 → 420
-        → 700 → 1080 across Liam's rounds of feedback; the import controls
+        → 700 → 1080 → 880 across Liam's rounds of feedback (the last one halving
+        the hold, which "lingered just slightly too long"); the import controls
         unmount the instant a week lands in one-at-a-time, so this is exactly
         how long the acknowledgement gets and no longer, and anything shorter
         than the tick's own animation pulls it away mid-bounce.
