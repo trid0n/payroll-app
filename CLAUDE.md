@@ -975,9 +975,10 @@ so one key covers Jibble's "Melanie J Butler" style and Payroller's hyphenated
   (also his call: Payroller never asks for it). Each card is its own
   `LedgerCard` fed the same `activeRowId`, so the rail fades out of whichever
   card no longer holds the active row and fades in on the other.
-  The second card sits 26px down under a small centred "Allowances & km" heading, on a
-  `T.rowStripe` tint (`LedgerCard`'s `background` prop), so it reads as a
-  separate block rather than a continuation of the rates.
+  The second card sits 26px down under a small centred "Allowances & km"
+  heading, which is what sets it apart from the rates. It had a `T.rowStripe`
+  tint for a while; Liam found the greyed-out card threw him off, so it is
+  untinted like the rates card. Don't tint it again.
   A row with no rate (breaks, km) puts its figure in the rate column, flush
   with the card's right edge, rather than leaving it in the middle column.
 

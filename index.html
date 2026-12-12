@@ -4414,7 +4414,7 @@ function App() {
                                         fontSize: 10.5, fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", color: T.textFaint }}>
                             Allowances &amp; km
                           </div>
-                          <LedgerCard activeRowId={activeRowId} background={T.rowStripe} T={T}>{extras}</LedgerCard>
+                          <LedgerCard activeRowId={activeRowId} T={T}>{extras}</LedgerCard>
                         </div>
                         </>
                       );
@@ -6017,7 +6017,7 @@ function LedgerRow({ label, copyLabel, sub, rate, children, footer, tint, first,
 
    It is the last child, so it paints over the rows; `pointerEvents: none` keeps
    it clear of the figures it sits beside. */
-function LedgerCard({ activeRowId, background, T, children }) {
+function LedgerCard({ activeRowId, T, children }) {
   const boxRef = useRef(null);
   const railRef = useRef(null);
   useLayoutEffect(() => {
@@ -6067,7 +6067,7 @@ function LedgerCard({ activeRowId, background, T, children }) {
     return () => ro.disconnect();
   });
   return (
-    <div ref={boxRef} style={{ position: "relative", maxWidth: LEDGER_WIDTH, margin: "0 auto", background,
+    <div ref={boxRef} style={{ position: "relative", maxWidth: LEDGER_WIDTH, margin: "0 auto",
                                border: `1px solid ${T.divider}`, borderRadius: LEDGER_CARD_RADIUS, overflow: "hidden" }}>
       {children}
       <div ref={railRef} aria-hidden
