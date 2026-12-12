@@ -2909,11 +2909,11 @@ function App() {
     const fields = [];
     const shown = {};
     const need = (key, value) => { fields.push(key); shown[key] = String(value); };
-    let extraRows = 0;
-    LEDGER_BUCKETS.forEach(([bucketKey, , rateField]) => {
+    const extraRowNames = [];
+    LEDGER_BUCKETS.forEach(([bucketKey, , rateField, payrollerName]) => {
       if (!fe.buckets[bucketKey]) return;
       need(`h:${bucketKey}`, fe.buckets[bucketKey]);
-      if (bucketKey !== LEDGER_HOURLY_BUCKET) { need(`r:${bucketKey}`, lvl[rateField]); extraRows++; }
+      if (bucketKey !== LEDGER_HOURLY_BUCKET) { need(`r:${bucketKey}`, lvl[rateField]); extraRowNames.push(payrollerName); }
     });
     if (c1) need("b:break1", c1);
     if (c2) need("b:break2", c2);
@@ -2925,7 +2925,7 @@ function App() {
     const done = fields.filter((k) => copied[k]).length;
     const complete = fields.length > 0 && done === fields.length;
     return {
-      id: fe.id, copied, done, extraRows, complete, total: fields.length,
+      id: fe.id, copied, done, extraRowNames, complete, total: fields.length,
       nextKey: fields.find((k) => !copied[k]) || null,
       // Only while the move is actually coming. Stepping back to someone
       // finished must not promise a move that will never happen.
@@ -4406,7 +4406,7 @@ function App() {
                       );
                       return (
                         <LedgerCard activeRowId={activeRowId} T={T}>
-                          {cp && <LedgerProgressHead extraRows={cp.extraRows} done={cp.done} total={cp.total}
+                          {cp && <LedgerProgressHead extraRowNames={cp.extraRowNames} done={cp.done} total={cp.total}
                                                      complete={cp.complete} movingOn={cp.movingOn} T={T} />}
                           {rows}
                         </LedgerCard>
@@ -6074,13 +6074,29 @@ function LedgerCard({ activeRowId, T, children }) {
    many rate rows to add there, and how far through the figures you are. One
    strip, not two cards: it sits above a ledger that is itself only a few lines,
    and the row count is read once while the progress is read continuously. */
-function LedgerProgressHead({ extraRows, done, total, complete, movingOn, T }) {
+function LedgerProgressHead({ extraRowNames, done, total, complete, movingOn, T }) {
+  const n = extraRowNames.length;
+  // The rows are named as well as counted — in Payroller's own wording, since
+  // that is what gets picked there — so "3" never has to be worked back out
+  // from the ledger below it.
   return (
-    <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between",
-                  gap: 10, padding: "7px 14px", background: T.accentSoft, textAlign: "left" }}>
-      <span style={{ fontSize: 11.5, fontWeight: 700, color: T.text }}>
-        {extraRows === 0 ? "No extra rows in Payroller" : `${extraRows} extra row${extraRows === 1 ? "" : "s"} in Payroller`}
-      </span>
+    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between",
+                  gap: 12, padding: "10px 14px", background: T.accentSoft, textAlign: "left" }}>
+      <div style={{ display: "flex", flexDirection: "column", gap: 6, minWidth: 0 }}>
+        <span style={{ display: "inline-flex", alignItems: "center", gap: 8, fontSize: 12.5, fontWeight: 700, color: T.text }}>
+          <span style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", minWidth: 22, height: 22, padding: "0 6px", boxSizing: "border-box",
+                         borderRadius: 999, fontSize: 12.5, fontWeight: 800, fontVariantNumeric: "tabular-nums",
+                         background: n ? T.accent : T.divider, color: n ? T.accentContrastText : T.textDim }}>{n}</span>
+          {n === 0 ? "No extra rows in Payroller — Hourly only" : `extra row${n === 1 ? "" : "s"} to add in Payroller`}
+        </span>
+        {n > 0 && (
+          <span style={{ display: "flex", flexWrap: "wrap", gap: 5 }}>
+            {extraRowNames.map((name) => (
+              <span key={name} style={{ fontSize: 11, fontWeight: 600, color: T.accent, border: `1px solid ${T.accent}55`, borderRadius: 999, padding: "1px 8px", whiteSpace: "nowrap" }}>{name}</span>
+            ))}
+          </span>
+        )}
+      </div>
       <span style={{ fontSize: 11, fontWeight: 700, flexShrink: 0, fontVariantNumeric: "tabular-nums",
                      color: complete ? T.good : T.textDim }}>
         {movingOn ? "all copied — moving on…" : complete ? "all copied" : `${done} of ${total} copied`}

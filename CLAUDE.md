@@ -1395,7 +1395,11 @@ so one key covers Jibble's "Melanie J Butler" style and Payroller's hyphenated
     reaches the card's inner bottom edge (306–366 in a 366px padding box).
   - **A strip above the ledger** carries the two things you want before you
     start typing — how many rate rows Payroller needs beyond the Hourly one it
-    already has, and `n of m copied`. It had a 2px accent fill along its bottom
+    already has, and `n of m copied`. The count is a filled badge and the rows
+    are **named** beneath it as chips (`extraRowNames`), in Payroller's own
+    wording — the fourth element of `LEDGER_BUCKETS`, the same string the
+    label copies — so the number never has to be worked back out from the
+    ledger. It had a 2px accent fill along its bottom
     edge as well; Liam had it removed — it read as a page-loading bar, which is
     exactly what the splash's ring is for.
   - **Copy the last figure and the run advances by itself** after
