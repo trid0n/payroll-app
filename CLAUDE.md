@@ -787,9 +787,11 @@ Edit Rates tab, opens the bulk-import disclosure and preselects the year.
 - `vicHolidaysUrl(year)` replaced the hardcoded `VIC_HOLIDAYS_URL`, which
   pointed at the 2026 page — Business Victoria publishes one page per year, so
   a fixed link goes stale on 1 January, exactly when it is needed.
-- The bulk-import `<details>` is controlled (`holidayLoaderOpen`) so the button
-  can open it. Note the testing gotcha about driving controls inside a closed
-  `<details>` further down — it applies to this one.
+- The bulk-import loader is a toggle over a `CollapseBody`, controlled by
+  `holidayLoaderOpen` so the banner's button can open it. It was a native
+  `<details>` until Liam asked for it to slide open rather than snap. Note the
+  testing gotcha about driving controls inside a closed disclosure further
+  down — it applies to this one.
 
 ### The km rate lines (`kmCheck`)
 
@@ -1617,17 +1619,18 @@ Facts about this harness worth knowing before you write one:
   the *backup JSON* input, not the CSV one — the CSV input is
   `input[accept*="csv"]`. Grabbing the wrong one reads as "the import silently
   did nothing".
-- **Don't drive controls inside a closed `<details>`.** The holiday bulk-import
-  UI on the Edit Rates tab lives inside a `<details>` whose summary reads "Load a
-  fresh year's list (replaces everything below)". Setting its textarea and
-  clicking its buttons from script works perfectly *while the disclosure is
-  still shut* — so the feature appears to function while its elements report
-  `innerText: ''`, sit past `document.scrollHeight`, and fail every hit test.
-  That combination reads exactly like an unreachable-element bug, and it cost a
-  long detour chasing `CollapseBody`, which was entirely innocent. Open the
-  disclosure by clicking its `<summary>` first, then measure. More generally:
+- **Don't drive controls inside a closed disclosure.** The holiday bulk-import
+  UI on the Edit Rates tab sits behind "Load a fresh year's list (replaces
+  everything below)". It was a `<details>` and is now a toggle over a
+  `CollapseBody`; either way, setting its textarea and clicking its buttons from
+  script works perfectly *while it is still shut* — so the feature appears to
+  function while its elements report `innerText: ''`, sit past
+  `document.scrollHeight` (or in a zero-height row), and fail every hit test.
+  That combination reads exactly like an unreachable-element bug and once cost
+  a long detour. Click the toggle open first, then measure. More generally:
   `innerText === ''` on an element with a real bounding box means *not
-  rendered* — check for a closed `<details>` or a `visibility: hidden` ancestor
+  rendered* — check for a closed `<details>`, a closed CollapseBody or a
+  `visibility: hidden` ancestor before concluding the layout is broken.
   before concluding the layout is broken.
 
 ### Things the port left behind that had to be removed afterwards

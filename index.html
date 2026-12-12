@@ -5386,8 +5386,17 @@ function App() {
               <button className="sb-btn-hover" style={S.btnSecondary} onClick={addHoliday}><Plus size={14} /> Add holiday</button>
             </div>
 
-            <details open={holidayLoaderOpen} onToggle={(e) => setHolidayLoaderOpen(e.currentTarget.open)} style={{ marginTop: 16 }}>
-              <summary style={{ cursor: "pointer", fontSize: 13, color: T.accent, fontWeight: 600 }}>Load a fresh year's list (replaces everything below)</summary>
+            {/* A toggle and a CollapseBody, not a <details>: a native disclosure snaps
+                open in one frame, and Liam asked for this one to slide. The chevron
+                stands in for the marker the <summary> used to draw. */}
+            <div style={{ marginTop: 16 }}>
+              <button type="button" aria-expanded={holidayLoaderOpen} onClick={() => setHolidayLoaderOpen((o) => !o)}
+                style={{ all: "unset", cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 6, fontSize: 13, color: T.accent, fontWeight: 600 }}>
+                <ChevronDown size={14} style={{ transform: holidayLoaderOpen ? "rotate(0deg)" : "rotate(-90deg)", transition: "transform 0.25s ease", flexShrink: 0 }} />
+                Load a fresh year's list (replaces everything below)
+              </button>
+              <CollapseBody open={holidayLoaderOpen} topGap={0}>
+              <div>
               <p style={{ fontSize: 12.5, color: T.textDim, marginTop: 8 }}>
                 Open the <a href={VIC_HOLIDAYS_URL} target="_blank" rel="noopener noreferrer">Business Victoria public holidays page</a> for the year you need, select and copy the table, then paste it below.
                 This <strong>replaces your whole holiday list</strong> — the right move at the start of a new year. For a single one-off date, use "Add holiday" above instead.
@@ -5424,7 +5433,9 @@ function App() {
                   )}
                 </div>
               )}
-            </details>
+              </div>
+              </CollapseBody>
+            </div>
           </EditBlock>
           </CollapseBody>
         </section>
