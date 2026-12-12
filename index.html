@@ -2294,6 +2294,8 @@ function App() {
     return `${startYear}-${String(startYear + 1).slice(-2)}`;
   });
   const [activeTab, setActiveTab] = useState("sec-import");
+  // Import is the tab used nearly every time; the rest sit behind one "More" pill.
+  const [navMoreOpen, setNavMoreOpen] = useState(false);
   // Section collapsing is gone: only the active tab's section is rendered at all,
   // so its header chevron could never do anything but point at open. The nav pills
   // are the only way to change section, and openSection() below is how the app
@@ -3864,21 +3866,44 @@ function App() {
             {undoMsg || shareMsg}
           </div>
         )}
-        <div className="sb-nav" id="sb-tab-top" style={{ maxWidth: 1440, margin: "18px auto 0", display: "flex", justifyContent: "center", gap: 6, flexWrap: "wrap" }}>
-          {NAV_ITEMS.map((n) => {
-            const active = activeTab === n.id;
+        {/* Import is what gets used nearly every time, so it stands alone and the
+            other four fold behind one pill (Liam's request). Closed, that pill
+            carries the name of whichever hidden tab is open, so you can always
+            see where you are. The hidden tabs slide out sideways on the same
+            0fr -> 1fr grid trick CollapseBody uses vertically; picking one
+            folds them away again. */}
+        <div className="sb-nav" id="sb-tab-top" style={{ maxWidth: 1440, margin: "18px auto 0", display: "flex", justifyContent: "center", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+          {(() => {
+            const pill = (active) => ({
+              background: active ? HEADER_TEXT : "rgba(255,255,255,0.06)",
+              border: `1px solid ${active ? HEADER_TEXT : "rgba(255,255,255,0.14)"}`,
+              color: active ? T.header : HEADER_TEXT,
+              borderRadius: 999, padding: "6px 13px", fontSize: 12, fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap",
+            });
+            const [first, ...rest] = NAV_ITEMS;
+            const hiddenActive = rest.find((n) => n.id === activeTab);
+            const go = (id) => { setActiveTab(id); setNavMoreOpen(false); };
             return (
-              <button key={n.id} onClick={() => setActiveTab(n.id)} className="sb-navpill"
-                style={{
-                  background: active ? HEADER_TEXT : "rgba(255,255,255,0.06)",
-                  border: `1px solid ${active ? HEADER_TEXT : "rgba(255,255,255,0.14)"}`,
-                  color: active ? T.header : HEADER_TEXT,
-                  borderRadius: 999, padding: "6px 13px", fontSize: 12, fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap",
-                }}>
-                {n.label}
-              </button>
+              <>
+                <button onClick={() => go(first.id)} className="sb-navpill" style={pill(activeTab === first.id)}>{first.label}</button>
+                <button onClick={() => setNavMoreOpen((o) => !o)} className="sb-navpill" aria-expanded={navMoreOpen}
+                  style={{ ...pill(!!hiddenActive && !navMoreOpen), display: "inline-flex", alignItems: "center", gap: 5 }}>
+                  {hiddenActive && !navMoreOpen ? hiddenActive.label : "More"}
+                  <ChevronDown size={13} style={{ transform: navMoreOpen ? "rotate(90deg)" : "rotate(-90deg)", transition: "transform 0.3s ease" }} />
+                </button>
+                <div style={{ display: "grid", gridTemplateColumns: navMoreOpen ? "1fr" : "0fr", transition: "grid-template-columns 0.35s ease, opacity 0.25s ease", opacity: navMoreOpen ? 1 : 0 }}>
+                  <div style={{ overflow: "hidden", minWidth: 0 }}>
+                    <div style={{ display: "flex", gap: 6, padding: "2px 0" }}>
+                      {rest.map((n) => (
+                        <button key={n.id} onClick={() => go(n.id)} className="sb-navpill" tabIndex={navMoreOpen ? 0 : -1}
+                          style={pill(activeTab === n.id)}>{n.label}</button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              </>
             );
-          })}
+          })()}
         </div>
       </div>
 

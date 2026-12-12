@@ -1468,6 +1468,13 @@ so one key covers Jibble's "Melanie J Butler" style and Payroller's hyphenated
   `onChange`; a rate can also be edited on the Edit Rates tab, and km can move when a
   km candidate is approved. Hooking the editors would have missed four of those.
 
+- **The tab bar is Import plus one "More" pill** (`navMoreOpen`). Liam uses
+  Import almost exclusively and asked for the rest folded away. More slides the
+  other four out sideways (the CollapseBody `0fr`→`1fr` grid trick, turned on
+  its side), and picking one folds them back. Closed, the pill carries the name
+  of whichever hidden tab is open, highlighted, so the bar always says where you
+  are. In a throttled Browser pane the slide looks like a snap — drive the
+  transition's `currentTime` to check it (it interpolates 0 → 99 → 315 → 411px).
 - **The focus arrows carry no inline style.** They were reset with
   `all: "unset"` plus an inline colour — and an inline declaration beats any
   stylesheet rule, so the `:hover` rule sitting right next to them had never
