@@ -6106,15 +6106,18 @@ function LedgerProgressHead({ extraRowNames, T }) {
   const n = extraRowNames.length;
   // One chip: the count badge and its words in the same pill. The rows aren't
   // named here — the ledger directly below already lists them.
+  // The count is drawn in the card colour, not accentContrastText: white on the
+  // dark theme's light accent is ~2.8:1 and was hard to read; navy on it is ~6.7:1,
+  // and in light mode the card colour is white on a deep accent anyway.
   return (
     <div style={{ display: "flex", alignItems: "center", justifyContent: "center",
                   gap: 12, padding: "9px 14px", background: T.accentSoft, textAlign: "left" }}>
       <span style={{ display: "inline-flex", alignItems: "center", gap: 7, padding: "3px 11px 3px 3px", borderRadius: 999,
                      fontSize: 12, fontWeight: 700, whiteSpace: "nowrap",
                      background: n ? T.card : "transparent", border: `1px solid ${n ? T.accent : T.divider}`, color: n ? T.text : T.textDim }}>
-        <span style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", minWidth: 20, height: 20, padding: "0 5px", boxSizing: "border-box",
-                       borderRadius: 999, fontSize: 12, fontWeight: 800, fontVariantNumeric: "tabular-nums",
-                       background: n ? T.accent : T.divider, color: n ? T.accentContrastText : T.textDim }}>{n}</span>
+        <span style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", minWidth: 22, height: 22, padding: "0 6px", boxSizing: "border-box",
+                       borderRadius: 999, fontSize: 13.5, fontWeight: 800, lineHeight: 1, fontVariantNumeric: "tabular-nums lining-nums",
+                       background: n ? T.accent : T.divider, color: n ? T.card : T.text }}>{n}</span>
         {n === 0 ? "No extra rows in Payroller" : `extra row${n === 1 ? "" : "s"} in Payroller`}
       </span>
     </div>
