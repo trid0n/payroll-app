@@ -679,8 +679,17 @@ width from 1366 up, because both sides are pinned rather than sharing surplus.
   gains a name longer than "Melanie J Butler".** The km group's minimum is the
   sum of its text, so a longer name moves the scroll threshold.
 
-Clicking someone's **Km YTD** figure opens their week-by-week km for the current
-financial year, with a running total — the breakdown behind that one number.
+Clicking anywhere on a person's row opens their week-by-week km for the current
+financial year, with a running total — the breakdown behind their Km YTD.
+
+- **The whole row is the target**, not just the Km YTD figure behind a chevron,
+  which Liam found no one would guess. The chevron is gone. The cue is the
+  name: a real `<button>` (`.sb-personname`, so the row has a keyboard target
+  with `aria-expanded`) with a faint dotted underline that goes solid on row
+  hover and turns accent blue while open.
+- **The rate cells stop the click** (`stopPropagation`) and keep the default
+  cursor, because clicking a rate copies it — a copy must not also open the
+  row.
 
 - The financial year is derived from today (`fyOfISO`, 1 July to 30 June), not
   from the `exportFY` dropdown, which lives on a different tab and would be

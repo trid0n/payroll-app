@@ -3729,6 +3729,12 @@ function App() {
            second background layer does not. */
         .sb-kmweek { background: ${T.accentSoft}; transition: box-shadow 0.18s ease; }
         .sb-kmweek:hover { box-shadow: inset 0 0 0 100vmax ${T.rowHover}; }
+        /* Current Rates: the whole row opens that person's km by week, so it says so. */
+        .sb-rateperson { cursor: pointer; }
+        .sb-rateperson > td:nth-child(n+6) { cursor: default; }  /* the rates copy instead */
+        .sb-personname { all: unset; cursor: pointer; font-weight: 600; text-decoration: underline dotted; text-decoration-thickness: 1px; text-underline-offset: 4px; transition: color 0.15s ease, text-decoration-color 0.15s ease; }
+        .sb-rateperson:hover .sb-personname { text-decoration-style: solid; text-decoration-color: currentColor !important; }
+        .sb-personname:focus-visible { outline: 2px solid ${T.accent}; outline-offset: 3px; border-radius: 3px; }
         /* the row holding the detail panel is a container, not data */
         .sb-table > table > tbody > tr.sb-detailrow > td,
         .sb-table > table > tbody > tr.sb-detailrow:hover > td { background: transparent; }
@@ -5091,36 +5097,32 @@ function App() {
                   const kmWeeks = kmWeeksByPerson[p.id] || [];
                   return (
                     <React.Fragment key={p.id}>
-                    <tr>
-                      <td style={{ ...S.kmTdStyle, whiteSpace: "normal", fontWeight: 600 }}>{p.name}{p.flatRateOnly && <span style={S.badgeStyle}>flat rate only</span>}</td>
+                    {/* The whole row opens the person's km by week — it was only the
+                        Km YTD figure, behind a chevron, which nobody would guess. The
+                        name is a real button (dotted underline, firm on hover) so the
+                        row has a keyboard target and an obvious "this opens" cue; the
+                        rate cells stop the click, since clicking those copies. */}
+                    <tr className="sb-rateperson" onClick={() => {
+                          setExpandedKmPerson((prev) => ({ ...prev, [p.id]: !prev[p.id] }));
+                          if (!kmOpen) revealAfterExpand(`kmperson-${p.id}`);
+                        }}>
+                      <td style={{ ...S.kmTdStyle, whiteSpace: "normal", fontWeight: 600 }}>
+                        <button type="button" className="sb-personname" aria-expanded={kmOpen}
+                          style={{ color: kmOpen ? T.accent : T.text, textDecorationColor: kmOpen ? T.accent : T.textFaint }}>{p.name}</button>
+                        {p.flatRateOnly && <span style={S.badgeStyle}>flat rate only</span>}
+                      </td>
                       <td style={S.kmTdStyle}>{lvl.label}</td>
-                      <td style={S.kmTdStyle}>
-                        <button
-                          onClick={() => {
-                            setExpandedKmPerson((prev) => ({ ...prev, [p.id]: !prev[p.id] }));
-                            if (!kmOpen) revealAfterExpand(`kmperson-${p.id}`);
-                          }}
-                          /* Fixed width, not shrink-to-fit. Cards centre their table
-                             cells, so a button sized to its own text put the chevron
-                             somewhere different on every row — "0 km" pushed it right,
-                             "4,787 km" pulled it left. Every cell in a column is the
-                             same width, so a constant-width box centred in one lands
-                             the chevron at the same place down the whole column. */
-                          style={{ all: "unset", cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 6, width: 92, color: T.accent, fontWeight: 600 }}>
-                          <ChevronDown size={12} style={{ transform: kmOpen ? "rotate(180deg)" : "rotate(0deg)", transition: "transform 0.2s ease", flexShrink: 0 }} />
-                          <span style={{ flex: 1, textAlign: "right", fontVariantNumeric: "tabular-nums" }}>
-                            {p.kmYTD?.toLocaleString?.() ?? p.kmYTD} km
-                          </span>
-                        </button>
+                      <td style={{ ...S.kmTdStyle, color: T.accent, fontWeight: 600, fontVariantNumeric: "tabular-nums" }}>
+                        {p.kmYTD?.toLocaleString?.() ?? p.kmYTD} km
                       </td>
                       <td style={{ ...S.kmTdStyle, fontWeight: 600, color: over ? T.warn : T.good }}>{over ? `${money(kmSettings.overExempt)}/km exempt` : `${money(kmSettings.underTaxable)}+${money(kmSettings.underExempt)}/km`}</td>
                       <td style={{ ...S.kmTdStyle, paddingRight: KM_DIVIDER_PAD }}>{over ? "over threshold" : `${remaining.toLocaleString()} km left`}</td>
-                      <td style={{ ...S.rateTdStyle, borderLeft: `1px solid ${T.divider}` }}>{lvl.flat ? "—" : <ClickCopyEdit value={lvl.hourly} displayText={money(lvl.hourly)} copyText={lvl.hourly} editable={false} T={T} width={80} />}</td>
-                      <td style={S.rateTdStyle}>{lvl.flat ? "—" : <ClickCopyEdit value={lvl.afternoon} displayText={money(lvl.afternoon)} copyText={lvl.afternoon} editable={false} T={T} width={80} />}</td>
-                      <td style={S.rateTdStyle}>{lvl.flat ? "—" : <ClickCopyEdit value={lvl.night} displayText={money(lvl.night)} copyText={lvl.night} editable={false} T={T} width={80} />}</td>
-                      <td style={S.rateTdStyle}>{lvl.flat ? "—" : <ClickCopyEdit value={lvl.saturday} displayText={money(lvl.saturday)} copyText={lvl.saturday} editable={false} T={T} width={80} />}</td>
-                      <td style={S.rateTdStyle}>{lvl.flat ? "—" : <ClickCopyEdit value={lvl.sunday} displayText={money(lvl.sunday)} copyText={lvl.sunday} editable={false} T={T} width={80} />}</td>
-                      <td style={S.rateTdStyle}>{lvl.flat ? <ClickCopyEdit value={lvl.hourly} displayText={money(lvl.hourly)} copyText={lvl.hourly} editable={false} T={T} width={80} /> : <ClickCopyEdit value={lvl.publicHoliday} displayText={money(lvl.publicHoliday)} copyText={lvl.publicHoliday} editable={false} T={T} width={80} />}</td>
+                      <td onClick={(e) => e.stopPropagation()} style={{ ...S.rateTdStyle, borderLeft: `1px solid ${T.divider}` }}>{lvl.flat ? "—" : <ClickCopyEdit value={lvl.hourly} displayText={money(lvl.hourly)} copyText={lvl.hourly} editable={false} T={T} width={80} />}</td>
+                      <td onClick={(e) => e.stopPropagation()} style={S.rateTdStyle}>{lvl.flat ? "—" : <ClickCopyEdit value={lvl.afternoon} displayText={money(lvl.afternoon)} copyText={lvl.afternoon} editable={false} T={T} width={80} />}</td>
+                      <td onClick={(e) => e.stopPropagation()} style={S.rateTdStyle}>{lvl.flat ? "—" : <ClickCopyEdit value={lvl.night} displayText={money(lvl.night)} copyText={lvl.night} editable={false} T={T} width={80} />}</td>
+                      <td onClick={(e) => e.stopPropagation()} style={S.rateTdStyle}>{lvl.flat ? "—" : <ClickCopyEdit value={lvl.saturday} displayText={money(lvl.saturday)} copyText={lvl.saturday} editable={false} T={T} width={80} />}</td>
+                      <td onClick={(e) => e.stopPropagation()} style={S.rateTdStyle}>{lvl.flat ? "—" : <ClickCopyEdit value={lvl.sunday} displayText={money(lvl.sunday)} copyText={lvl.sunday} editable={false} T={T} width={80} />}</td>
+                      <td onClick={(e) => e.stopPropagation()} style={S.rateTdStyle}>{lvl.flat ? <ClickCopyEdit value={lvl.hourly} displayText={money(lvl.hourly)} copyText={lvl.hourly} editable={false} T={T} width={80} /> : <ClickCopyEdit value={lvl.publicHoliday} displayText={money(lvl.publicHoliday)} copyText={lvl.publicHoliday} editable={false} T={T} width={80} />}</td>
                     </tr>
                     {/* sb-detailrow: this row is a container, not data, so it opts out
                         of the row hover tint and out of the sticky first-column
