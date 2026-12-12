@@ -4410,7 +4410,7 @@ function App() {
                         {/* Each card runs its own rail off the same activeRowId; the
                             one that doesn't hold that row fades its rail out. */}
                         <div style={{ marginTop: 26 }}>
-                          <div style={{ maxWidth: LEDGER_WIDTH, margin: "0 auto 8px", padding: "0 4px", textAlign: "left",
+                          <div style={{ maxWidth: LEDGER_WIDTH, margin: "0 auto 8px", padding: "0 4px", textAlign: "center",
                                         fontSize: 10.5, fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", color: T.textFaint }}>
                             Allowances &amp; km
                           </div>
@@ -5998,9 +5998,12 @@ function LedgerRow({ label, copyLabel, sub, rate, children, footer, tint, first,
         </div>
         {/* Hours first, then the rate, and both flush right: that lines each column's
             decimal points up, and the rate's column is wide enough that the two can
-            never be hard against each other and read as one number. */}
-        <div style={{ width: LEDGER_FIGURE_WIDTH, flexShrink: 0, display: "flex", justifyContent: "flex-end" }}>{children}</div>
-        <div style={{ width: LEDGER_RATE_WIDTH, flexShrink: 0, display: "flex", justifyContent: "flex-end" }}>{rate}</div>
+            never be hard against each other and read as one number. A row with no
+            rate (breaks, km) puts its figure in the rate column instead, out at the
+            card's right edge, at Liam's request — the middle column is otherwise a
+            lone number floating halfway across the row. */}
+        <div style={{ width: LEDGER_FIGURE_WIDTH, flexShrink: 0, display: "flex", justifyContent: "flex-end" }}>{rate === undefined ? null : children}</div>
+        <div style={{ width: LEDGER_RATE_WIDTH, flexShrink: 0, display: "flex", justifyContent: "flex-end" }}>{rate === undefined ? children : rate}</div>
       </div>
       {footer && <div style={{ padding: "0 16px 11px", textAlign: "left" }}>{footer}</div>}
     </div>
