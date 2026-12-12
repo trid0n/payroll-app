@@ -767,7 +767,10 @@ a sheet is committed. The same tickGreen rule applies — it shows only on
 `correct`.
 
 **A wrong week shows only the dates and the warning icon**, with the reason as
-a hover tip (`.sb-weekwarn`/`.sb-weektip`, also on keyboard focus). Liam found
+a hover tip (`WeekWarn`, also on keyboard focus) that opens ABOVE the dates
+with a neutral border — below them it covered the km questions. It is
+portalled to `<body>`, because the line sits inside a CollapseBody whose
+`overflow: hidden` cut off anything drawn above it. Liam found
 the sentence across the card too much. A styled tip, not `title`, which is the
 browser's own. A script `.focus()` does not trigger `:focus-visible`, so test
 the tip with a real hover.
@@ -1481,17 +1484,16 @@ so one key covers Jibble's "Melanie J Butler" style and Payroller's hyphenated
   `onChange`; a rate can also be edited on the Edit Rates tab, and km can move when a
   km candidate is approved. Hooking the editors would have missed four of those.
 
-- **The tab bar is one cog** (`navMoreOpen`, `Cog` icon). Liam lives on
-  Import, so he asked for every tab folded away — first behind "More", then
-  a "Settings" pill, now a cog that turns half a circle as it opens and back as
-  it closes. It slides all five tabs out sideways (the CollapseBody `0fr`→`1fr`
-  grid trick, turned on its side). **Only the cog folds them** — picking a
-  tab, Import included, leaves the row open (his request, after an earlier
-  version folded on Import). The cog is drawn filled while you are on any tab
-  but Import with the row folded. The row has no flex gap — the 6px lives inside
-  the sliding part — or the closed zero-width menu would push the cog 3px off
-  centre. In a throttled Browser pane the slide looks like a snap — drive the
-  transition's `currentTime` to check it.
+- **The tabs live behind a cog beside Undo** (`#sb-navcog`, `navMoreOpen`).
+  Liam lives on Import, so he asked for every tab folded away — first behind
+  "More", then a "Settings" pill, then a cog in the tab row, and now a cog in
+  the header's top-right, left of Undo. It turns half a circle and the tab row
+  drops open under the header (`#sb-tab-top`, the CollapseBody `0fr`→`1fr`
+  trick on rows, its margin going with it so a folded row takes no space).
+  **Only the cog folds it** — picking a tab, Import included, leaves it open.
+  The cog is drawn filled while you are on any tab but Import with the row
+  folded. To drive tabs from a test: click `#sb-navcog`, `finish()` the
+  animations, then click the tab button by its text.
 - **The focus arrows carry no inline style.** They were reset with
   `all: "unset"` plus an inline colour — and an inline declaration beats any
   stylesheet rule, so the `:hover` rule sitting right next to them had never

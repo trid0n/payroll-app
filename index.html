@@ -2297,6 +2297,12 @@ function App() {
   const [activeTab, setActiveTab] = useState("sec-import");
   // Import is the tab used nearly every time; the rest sit behind one "More" pill.
   const [navMoreOpen, setNavMoreOpen] = useState(false);
+  const navPill = (active) => ({
+    background: active ? HEADER_TEXT : "rgba(255,255,255,0.06)",
+    border: `1px solid ${active ? HEADER_TEXT : "rgba(255,255,255,0.14)"}`,
+    color: active ? T.header : HEADER_TEXT,
+    borderRadius: 999, padding: "6px 13px", fontSize: 12, fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap",
+  });
   // Section collapsing is gone: only the active tab's section is rendered at all,
   // so its header chevron could never do anything but point at open. The nav pills
   // are the only way to change section, and openSection() below is how the app
@@ -3841,16 +3847,19 @@ function App() {
           background: ${T.page}E6; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
           animation: sb-weekok 1250ms ease both; }
         .sb-weekok .sb-tickpop { animation-delay: 120ms; }
-        /* The wrong-week reason, shown on hover or keyboard focus. */
-        .sb-weekwarn { position: relative; display: inline-flex; align-items: center; gap: 8px; cursor: help; border-radius: 6px; outline: none; }
+        /* The wrong-week reason, shown on hover or keyboard focus (WeekWarn). */
+        .sb-weekwarn { display: inline-flex; align-items: center; gap: 8px; cursor: help; border-radius: 6px; outline: none; }
         .sb-weekwarn:focus-visible { box-shadow: 0 0 0 2px ${T.warn}; }
-        .sb-weektip { position: absolute; top: calc(100% + 8px); left: 50%; z-index: 50; width: max-content; max-width: 340px;
-          transform: translate(-50%, -4px); opacity: 0; visibility: hidden; pointer-events: none;
-          padding: 8px 12px; border-radius: 9px; background: ${T.card}; border: 1px solid ${T.warn}66;
+        /* Portalled to <body> and placed ABOVE the dates. Below them it covered the
+           first line of the km questions (Liam); and inside the card it can't go
+           above either, because the line sits in a CollapseBody whose
+           overflow: hidden cuts off anything outside it. */
+        @keyframes sb-weektip-in { from { opacity: 0; transform: translate(-50%, calc(-100% + 4px)); } to { opacity: 1; transform: translate(-50%, -100%); } }
+        .sb-weektip { position: fixed; z-index: 1000; width: max-content; max-width: 420px; pointer-events: none;
+          transform: translate(-50%, -100%); animation: sb-weektip-in 0.15s ease both;
+          padding: 8px 12px; border-radius: 9px; background: ${T.card}; border: 1px solid ${T.cardBorder};
           box-shadow: 0 10px 26px rgba(0,0,0,0.3); color: ${T.text}; font-size: 12px; font-weight: 500; line-height: 1.45; text-align: center;
-          transition: opacity 0.15s ease, transform 0.15s ease, visibility 0s linear 0.15s; }
-        .sb-weekwarn:hover .sb-weektip, .sb-weekwarn:focus-visible .sb-weektip {
-          opacity: 1; visibility: visible; transform: translate(-50%, 0); transition: opacity 0.15s ease, transform 0.15s ease, visibility 0s; }
+          font-family: ui-sans-serif, system-ui, -apple-system, sans-serif; }
         /* The tick that acknowledges the chosen file, popping in on the upload
            button the instant it is picked. Same overshoot curve as sb-match-pop,
            so the app has one way of saying something landed. */
@@ -3917,6 +3926,15 @@ function App() {
             <h1 className="sb-h1" style={{ fontFamily: "ui-serif, Georgia, serif", fontSize: 30, fontWeight: 600, margin: 0, color: HEADER_TEXT }}>Timesheet calculator</h1>
           </div>
           <div className="sb-headeractions" style={{ position: "absolute", top: 0, right: 0, display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+            {/* The tabs live behind this cog, beside Undo (Liam). Half a turn each way,
+                so opening and closing read as one movement and its undo. Filled while
+                you are on any tab but Import with the row folded, so the header still
+                says you have left the usual page. */}
+            <button id="sb-navcog" onClick={() => setNavMoreOpen((o) => !o)} className="sb-navpill" aria-expanded={navMoreOpen}
+              aria-controls="sb-tab-top" aria-label="Settings" title="Settings"
+              style={{ ...navPill(activeTab !== "sec-import" && !navMoreOpen), width: 31, height: 31, padding: 0, display: "inline-flex", alignItems: "center", justifyContent: "center", boxSizing: "border-box" }}>
+              <Cog size={15} style={{ transform: navMoreOpen ? "rotate(180deg)" : "rotate(0deg)", transition: "transform 0.5s cubic-bezier(.4,0,.2,1)" }} />
+            </button>
             <button onClick={undo} disabled={undoStack.length === 0} title="Undo (Ctrl+Z)" style={{ display: "flex", alignItems: "center", gap: 8, background: "rgba(255,255,255,0.06)", border: "1px solid rgba(255,255,255,0.16)", borderRadius: 999, padding: "6px 14px 6px 10px", cursor: undoStack.length === 0 ? "default" : "pointer", color: HEADER_TEXT, fontSize: 12.5, fontWeight: 600, opacity: undoStack.length === 0 ? 0.45 : 1 }}>
               <Undo2 size={14} /> Undo
             </button>
@@ -3928,45 +3946,23 @@ function App() {
             {undoMsg || shareMsg}
           </div>
         )}
-        {/* The whole bar is one cog (Liam's request): Import is the page he lives
-            on, so nothing needs to be on show by default. The cog turns half a
-            circle and slides every tab out sideways on the same 0fr -> 1fr grid
-            trick CollapseBody uses vertically; the tabs stay out until the cog is
-            pressed again — picking a tab, Import included, never folds them. The
-            cog is drawn filled while you are on any tab but Import and the row is
-            folded, so the bar still says you have left the usual page. */}
-        <div className="sb-nav" id="sb-tab-top" style={{ maxWidth: 1440, margin: "18px auto 0", display: "flex", justifyContent: "center", alignItems: "center", flexWrap: "wrap" }}>
-          {(() => {
-            const pill = (active) => ({
-              background: active ? HEADER_TEXT : "rgba(255,255,255,0.06)",
-              border: `1px solid ${active ? HEADER_TEXT : "rgba(255,255,255,0.14)"}`,
-              color: active ? T.header : HEADER_TEXT,
-              borderRadius: 999, padding: "6px 13px", fontSize: 12, fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap",
-            });
-            const offImport = activeTab !== "sec-import";
-            // Picking a tab never folds the row: only the cog does (Liam's request).
-            const go = (id) => setActiveTab(id);
-            return (
-              <>
-                <button onClick={() => setNavMoreOpen((o) => !o)} className="sb-navpill" aria-expanded={navMoreOpen}
-                  aria-label="Settings" title="Settings"
-                  style={{ ...pill(offImport && !navMoreOpen), width: 32, height: 32, padding: 0, display: "inline-flex", alignItems: "center", justifyContent: "center", boxSizing: "border-box" }}>
-                  {/* Half a turn each way, so opening and closing read as one movement and its undo. */}
-                  <Cog size={16} style={{ transform: navMoreOpen ? "rotate(180deg)" : "rotate(0deg)", transition: "transform 0.5s cubic-bezier(.4,0,.2,1)" }} />
-                </button>
-                <div style={{ display: "grid", gridTemplateColumns: navMoreOpen ? "1fr" : "0fr", transition: "grid-template-columns 0.35s ease, opacity 0.25s ease", opacity: navMoreOpen ? 1 : 0 }}>
-                  <div style={{ overflow: "hidden", minWidth: 0 }}>
-                    <div style={{ display: "flex", gap: 6, padding: "2px 0 2px 6px" }}>
-                      {NAV_ITEMS.map((n) => (
-                        <button key={n.id} onClick={() => go(n.id)} className="sb-navpill" tabIndex={navMoreOpen ? 0 : -1}
-                          style={pill(activeTab === n.id)}>{n.label}</button>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-              </>
-            );
-          })()}
+        {/* The tabs are folded away behind the cog beside Undo (Liam's request):
+            Import is the page he lives on, so nothing needs to be on show by
+            default. The cog turns half a circle and this row drops open under
+            the header on the CollapseBody 0fr -> 1fr trick; it stays open until
+            the cog is pressed again — picking a tab, Import included, never folds
+            it. Closed, the row and its margin take no space at all. */}
+        <div className="sb-nav" id="sb-tab-top" style={{ maxWidth: 1440, margin: `${navMoreOpen ? 18 : 0}px auto 0`, display: "grid",
+             gridTemplateRows: navMoreOpen ? "1fr" : "0fr", opacity: navMoreOpen ? 1 : 0,
+             transition: "grid-template-rows 0.35s ease, margin-top 0.35s ease, opacity 0.25s ease" }}>
+          <div style={{ overflow: "hidden", minHeight: 0 }}>
+            <div style={{ display: "flex", justifyContent: "center", gap: 6, flexWrap: "wrap", padding: "2px 0" }}>
+              {NAV_ITEMS.map((n) => (
+                <button key={n.id} onClick={() => setActiveTab(n.id)} className="sb-navpill" tabIndex={navMoreOpen ? 0 : -1}
+                  style={navPill(activeTab === n.id)}>{n.label}</button>
+              ))}
+            </div>
+          </div>
         </div>
       </div>
 
@@ -4103,15 +4099,8 @@ function App() {
                   across the card (Liam). A styled tip, not `title`, which is the
                   browser's own and slow to appear. */}
               {importWeekCheck.tone === "warn" ? (
-                <span className="sb-weekwarn" tabIndex={0} aria-describedby="sb-weektip">
-                  <AlertTriangle size={14} style={{ flexShrink: 0 }} />
-                  <span style={{ fontWeight: 700 }}>{importWeekCheck.label}</span>
-                  {importWeekCheck.detail && (
-                    <span id="sb-weektip" role="tooltip" className="sb-weektip">
-                      {importWeekCheck.detail.charAt(0).toUpperCase() + importWeekCheck.detail.slice(1)}.
-                    </span>
-                  )}
-                </span>
+                <WeekWarn label={importWeekCheck.label}
+                  tip={importWeekCheck.detail ? importWeekCheck.detail.charAt(0).toUpperCase() + importWeekCheck.detail.slice(1) + "." : null} />
               ) : (
                 <>
                   <span style={{ fontWeight: 700 }}>{importWeekCheck.label}</span>
@@ -4292,11 +4281,12 @@ function App() {
                           <div className="sb-h1" style={{ fontFamily: "ui-serif, Georgia, serif", fontSize: 32, fontWeight: 600, color: T.text, lineHeight: 1.15 }}>
                             {isCrossCheck ? "Cross-check" : fe ? fe.name : ""}
                           </div>
-                          <div style={{ fontSize: 12, color: T.textFaint, marginTop: 6 }}>
-                            {isCrossCheck
-                              ? `after everyone · ${focusCount} of ${focusCount} checked`
-                              : `${fe ? fe.levelLabel : ""} · ${safeFocusIndex + 1} of ${focusCount}`}
-                          </div>
+                          {/* No "Level 2.1 · 12 of 14" under a person's name (Liam). */}
+                          {isCrossCheck && (
+                            <div style={{ fontSize: 12, color: T.textFaint, marginTop: 6 }}>
+                              {`after everyone · ${focusCount} of ${focusCount} checked`}
+                            </div>
+                          )}
                         </div>
                       </div>
                       <button className="sb-focusnav sb-focusnav-next" onClick={() => stepFocus(1)} aria-label="Next person">
@@ -6485,6 +6475,37 @@ function ThemeToggle({ mode, onToggle }) {
 // Custom dropdown — replaces native <select> so the open/close transition
 // can be a considered fade + rise instead of the browser's instant native
 // popup, and so it reads the same across every browser.
+/* The wrong-week line: the warning icon and the dates, with the reason in a tip
+   that opens above them on hover or keyboard focus. The tip is portalled to
+   <body> because the line sits inside a CollapseBody, whose overflow: hidden
+   would cut off anything drawn outside it — see .sb-weektip. */
+function WeekWarn({ label, tip }) {
+  const ref = useRef(null);
+  const [at, setAt] = useState(null);
+  const show = () => {
+    if (!tip || !ref.current) return;
+    const r = ref.current.getBoundingClientRect();
+    setAt({ left: r.left + r.width / 2, top: r.top - 8 });
+  };
+  const hide = () => setAt(null);
+  useEffect(() => {
+    if (!at) return;
+    window.addEventListener("scroll", hide, true);
+    return () => window.removeEventListener("scroll", hide, true);
+  }, [at]);
+  return (
+    <span ref={ref} className="sb-weekwarn" tabIndex={0} aria-describedby={at ? "sb-weektip" : undefined}
+      onMouseEnter={show} onMouseLeave={hide} onFocus={show} onBlur={hide}>
+      <AlertTriangle size={14} style={{ flexShrink: 0 }} />
+      <span style={{ fontWeight: 700 }}>{label}</span>
+      {at && createPortal(
+        <span id="sb-weektip" role="tooltip" className="sb-weektip" style={{ left: at.left, top: at.top }}>{tip}</span>,
+        document.body
+      )}
+    </span>
+  );
+}
+
 function Dropdown({ value, onChange, options, placeholder, T, width, height }) {
   const [open, setOpen] = useState(false);
   const [coords, setCoords] = useState(null);
