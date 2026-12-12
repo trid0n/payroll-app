@@ -975,6 +975,9 @@ so one key covers Jibble's "Melanie J Butler" style and Payroller's hyphenated
   (also his call: Payroller never asks for it). Each card is its own
   `LedgerCard` fed the same `activeRowId`, so the rail fades out of whichever
   card no longer holds the active row and fades in on the other.
+  The second card sits 26px down under a small "Allowances & km" heading, on a
+  `T.rowStripe` tint (`LedgerCard`'s `background` prop), so it reads as a
+  separate block rather than a continuation of the rates.
 
   **Hours before the rate, both columns flush right.** The rate used to come
   first and was centred in its column, because flush right would have pushed it
@@ -1402,11 +1405,10 @@ so one key covers Jibble's "Melanie J Butler" style and Payroller's hyphenated
     reaches the card's inner bottom edge (306–366 in a 366px padding box).
   - **A strip above the ledger** carries the two things you want before you
     start typing — how many rate rows Payroller needs beyond the Hourly one it
-    already has, and `n of m copied`. The count is a filled badge and the rows
-    are **named** beneath it as chips (`extraRowNames`), in Payroller's own
-    wording — the fourth element of `LEDGER_BUCKETS`, the same string the
-    label copies — so the number never has to be worked back out from the
-    ledger. It had a 2px accent fill along its bottom
+    already has, and `n of m copied`. The count is one chip — a filled badge
+    and its words in a single pill. The rows were named beneath it as chips for
+    a while; Liam had them removed, since the ledger right below already lists
+    them. It had a 2px accent fill along its bottom
     edge as well; Liam had it removed — it read as a page-loading bar, which is
     exactly what the splash's ring is for.
   - **Copy the last figure and the run advances by itself** after
