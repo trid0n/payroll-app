@@ -4996,12 +4996,14 @@ function App() {
                           setExpandedKmSheet((prev) => ({ ...prev, [sheet.id]: !prev[sheet.id] }));
                           if (!open) revealAfterExpand(`kmsheet-${sheet.id}`);
                         }}
-                        style={{ all: "unset", boxSizing: "border-box", cursor: "pointer", display: "grid", gridTemplateColumns: "170px 80px 100px", columnGap: 110, justifyContent: "center", alignItems: "center", width: "100%", padding: "10px 40px" }}>
-                        <span style={{ display: "inline-flex", alignItems: "center", gap: 10, whiteSpace: "nowrap" }}>
-                          <ChevronDown size={15} style={{ transform: open ? "rotate(180deg)" : "rotate(0deg)", transition: "transform 0.2s ease", color: T.textDim, flexShrink: 0 }} />
-                          <span style={{ fontWeight: 700, fontSize: 12.5, color: T.text }}>{formatWeekRange(sheet.dateFrom, sheet.dateTo)}</span>
+                        style={{ all: "unset", boxSizing: "border-box", cursor: "pointer", display: "grid", gridTemplateColumns: "150px 80px 150px", columnGap: 110, justifyContent: "center", alignItems: "center", width: "100%", padding: "7px 40px 4px" }}>
+                        {/* The two outer columns are the same width, so the middle
+                            one sits on the strip's exact centre line. */}
+                        <span style={{ fontWeight: 700, fontSize: 12.5, color: T.text, textAlign: "left", whiteSpace: "nowrap" }}>{formatWeekRange(sheet.dateFrom, sheet.dateTo)}</span>
+                        <span style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 1 }}>
+                          <span style={{ fontSize: 11, color: T.textFaint, whiteSpace: "nowrap" }}>{people.length} staff</span>
+                          <ChevronDown size={14} style={{ transform: open ? "rotate(180deg)" : "rotate(0deg)", transition: "transform 0.2s ease", color: T.textDim }} />
                         </span>
-                        <span style={{ fontSize: 11, color: T.textFaint, textAlign: "center", whiteSpace: "nowrap" }}>{people.length} staff</span>
                         <span style={{ fontSize: 13, fontWeight: 700, color: T.accent, textAlign: "right", whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>{totalKm.toLocaleString()} km</span>
                       </button>
                       <button className="sb-icon-btn" onClick={() => deleteSheet(sheet.id)} aria-label={`Delete ${formatWeekRange(sheet.dateFrom, sheet.dateTo)}`} title="Delete this week"
