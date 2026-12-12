@@ -777,6 +777,13 @@ the sentence across the card too much. A styled tip, not `title`, which is the
 browser's own. A script `.focus()` does not trigger `:focus-visible`, so test
 the tip with a real hover.
 
+**A wrong week also gets a Re-upload chip** beside it (`onReupload`, its own
+hidden input — the import controls are gone by then in one-at-a-time). It
+clears everything keyed to people before applying the new file: hour, km,
+break and sleepover overrides, copy ticks and the name mapping, or edits made
+on the wrong week would land on the same people in the right one. It skips the
+tick beat, since the button that plays it isn't on screen.
+
 **`commitSheet` clears the import in the same batch as it adds the sheet**, and
 that ordering is load-bearing. The check reads `committedSheets`, so any render
 that has the new sheet while the week is still loaded answers "already

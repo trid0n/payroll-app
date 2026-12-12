@@ -3220,6 +3220,26 @@ function App() {
     setGrowTick((t) => t + 1);
   }, [handleParse]);
 
+  /* Re-upload, from the chip beside a wrong-week warning. The import controls
+     have gone by then in one-at-a-time, so it has its own input. It clears what
+     was keyed to people on the wrong week first — hour, km, break and
+     sleepover overrides, copy ticks, the name mapping — or those edits would
+     land on the same people in the new week. No tick beat: the button that
+     carries it isn't on screen, so the pause would just be dead time. */
+  const reuploadInputRef = useRef(null);
+  const onReupload = (e) => {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = "";
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      setMapping({}); setWeeklyKmOverride({}); setBreakOverride({}); setSleepoverOverride({}); setHourOverride({});
+      setCopiedFields({}); autoAdvanced.current = {};
+      applyImport(file.name, String(ev.target.result || ""));
+    };
+    reader.readAsText(file);
+  };
+
   /* Then the same FLIP `switchFocusMode` uses: the new week is measured at the
      size it is going to end up, the card is put back to the size it had, and
      both edges are let run to the destination together. Width is in it because
@@ -4141,8 +4161,14 @@ function App() {
                   across the card (Liam). A styled tip, not `title`, which is the
                   browser's own and slow to appear. */}
               {importWeekCheck.tone === "warn" ? (
-                <WeekWarn label={importWeekCheck.label}
-                  tip={importWeekCheck.detail ? importWeekCheck.detail.charAt(0).toUpperCase() + importWeekCheck.detail.slice(1) + "." : null} />
+                <>
+                  <WeekWarn label={importWeekCheck.label}
+                    tip={importWeekCheck.detail ? importWeekCheck.detail.charAt(0).toUpperCase() + importWeekCheck.detail.slice(1) + "." : null} />
+                  <button className="sb-btn-hover" style={{ ...focusChip, padding: "4px 11px", gap: 5 }} onClick={() => reuploadInputRef.current && reuploadInputRef.current.click()}>
+                    <Upload size={12} /> Re-upload
+                  </button>
+                  <input ref={reuploadInputRef} type="file" accept=".csv,text/csv" onChange={onReupload} style={{ display: "none" }} />
+                </>
               ) : (
                 <>
                   <span style={{ fontWeight: 700 }}>{importWeekCheck.label}</span>
