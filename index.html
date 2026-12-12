@@ -6121,7 +6121,10 @@ function LedgerRow({ label, copyLabel, sub, rate, children, footer, tint, first,
   return (
     // data-lrow is how LedgerCard's rail finds the row it has to sit against.
     <div data-lrow={rowId} style={{ position: "relative", borderTop: first ? "none" : `1px solid ${T.divider}`, background: tint ? T.accentSoft : "transparent" }}>
-      <div style={{ display: "flex", alignItems: "baseline", gap: 12, padding: "11px 16px" }}>
+      {/* Baseline lines a one-line label up with its figures; a row whose label
+          has a second line under it (km's rate) centres them instead, or the
+          figure sits on the first line, high in its row (Liam). */}
+      <div style={{ display: "flex", alignItems: sub ? "center" : "baseline", gap: 12, padding: "11px 16px" }}>
         {/* .sb-card centres everything in a card, so the label says left explicitly. */}
         <div style={{ flex: 1, minWidth: 0, textAlign: "left", ...labelStyle }}>
           {/* Click-to-copy on the rate names, which is what CopyableHeader gave the
