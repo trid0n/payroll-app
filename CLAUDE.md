@@ -1472,8 +1472,9 @@ so one key covers Jibble's "Melanie J Butler" style and Payroller's hyphenated
   Import, so he asked for every tab folded away — first all but Import behind
   "More", then Import too, with the pill renamed Settings and its arrow
   removed. Settings slides all five tabs out sideways (the CollapseBody
-  `0fr`→`1fr` grid trick, turned on its side), and picking one folds them
-  back. It is drawn filled while you are on any tab but Import. The row has no
+  `0fr`→`1fr` grid trick, turned on its side), and they stay out while you
+  move between tabs — only picking Import folds them back (his request). It is
+  drawn filled while you are on any tab but Import. The row has no
   flex gap — the 6px lives inside the sliding part — or the closed zero-width
   menu would still push Settings 3px off centre. In a throttled Browser pane
   the slide looks like a snap — drive the transition's `currentTime` to check

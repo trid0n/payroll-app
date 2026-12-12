@@ -3869,7 +3869,7 @@ function App() {
         {/* The whole bar is one "Settings" pill (Liam's request): Import is the
             page he lives on, so nothing needs to be on show by default. Settings
             slides every tab out sideways on the same 0fr -> 1fr grid trick
-            CollapseBody uses vertically, and picking one folds them away again.
+            CollapseBody uses vertically; they stay out until you pick Import.
             Settings is drawn filled while you are on any tab but Import, so the
             bar still says you have left the usual page. No arrow, at his request. */}
         <div className="sb-nav" id="sb-tab-top" style={{ maxWidth: 1440, margin: "18px auto 0", display: "flex", justifyContent: "center", alignItems: "center", flexWrap: "wrap" }}>
@@ -3881,7 +3881,9 @@ function App() {
               borderRadius: 999, padding: "6px 13px", fontSize: 12, fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap",
             });
             const offImport = activeTab !== "sec-import";
-            const go = (id) => { setActiveTab(id); setNavMoreOpen(false); };
+            // Stays open while you move between the other tabs; only going back to
+            // Import folds it away (Liam's request).
+            const go = (id) => { setActiveTab(id); if (id === "sec-import") setNavMoreOpen(false); };
             return (
               <>
                 <button onClick={() => setNavMoreOpen((o) => !o)} className="sb-navpill" aria-expanded={navMoreOpen}
