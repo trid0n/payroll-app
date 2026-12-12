@@ -3124,6 +3124,8 @@ function App() {
      tick's own animation pulls it away mid-bounce. */
   const IMPORT_GROW_DELAY_MS = FILE_TICK_DELAY_MS + 460 + 200;
   const IMPORT_GROW_MS = 620;
+  // The right-week tick screen: fades in, holds, fades out (sb-weekok below).
+  const WEEK_OK_FLASH_MS = 1300;
   /* Gentle at both ends. It was ease-out cubic, which leaves at full speed: the
      fastest part of the movement is its first few frames, which is both where
      a dropped frame costs the most and where the eye is still arriving. An
@@ -3145,6 +3147,27 @@ function App() {
   const growReleaseTimer = useRef(null);
   const [growTick, setGrowTick] = useState(0);
 
+  /* A brief full-screen tick when the week just imported is the right one
+     (Liam). An overlay rather than a stage in the card, so it needs nothing from
+     the card's grow animation and can't fight it: the card grows underneath,
+     and the overlay fades away to reveal the first person. It never blocks a
+     click (pointer-events: none). Only an import arms it — `weekOkPending` —
+     because importWeekCheck also changes when a sheet is committed, and that
+     is not a moment to celebrate. */
+  const weekOkPending = useRef(false);
+  const [weekOkFlash, setWeekOkFlash] = useState(0);
+  useEffect(() => {
+    if (!weekOkPending.current || !importWeekCheck) return;
+    weekOkPending.current = false;
+    if (!importWeekCheck.correct) return;
+    setWeekOkFlash((k) => k + 1);
+  }, [importWeekCheck]);
+  useEffect(() => {
+    if (!weekOkFlash) return;
+    const t = setTimeout(() => setWeekOkFlash(0), WEEK_OK_FLASH_MS);
+    return () => clearTimeout(t);
+  }, [weekOkFlash]);
+
   /* The imported week is applied a beat after the file was chosen, not the
      instant it is read, and the card then grows into it.
 
@@ -3161,6 +3184,7 @@ function App() {
     const el = cardRef.current;
     if (el) { const r = el.getBoundingClientRect(); growFrom.current = { h: r.height, w: r.width }; }
     setFileName(name);
+    weekOkPending.current = true;
     handleParse(text);
     setGrowTick((t) => t + 1);
   }, [handleParse]);
@@ -3692,6 +3716,13 @@ function App() {
 
   return (
     <div style={{ minHeight: "100vh", background: T.page, fontFamily: "ui-sans-serif, system-ui, -apple-system, sans-serif", color: T.text, transition: "background 0.2s ease, color 0.2s ease" }}>
+      {weekOkFlash > 0 && importWeekCheck && (
+        <div key={weekOkFlash} className="sb-weekok" role="status" aria-live="polite">
+          <CheckCircle2 size={72} className="sb-tickpop" style={{ color: T.tickGreen }} />
+          <div style={{ fontFamily: "ui-serif, Georgia, serif", fontSize: 26, fontWeight: 600, color: T.text }}>{importWeekCheck.label}</div>
+          <div style={{ fontSize: 14, color: T.textDim }}>The week just gone</div>
+        </div>
+      )}
       <style>{`
         * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
         ::placeholder { color: ${T.textFaint}; }
@@ -3800,6 +3831,26 @@ function App() {
         .sb-dd-option { transition: background 0.12s ease; }
         .sb-dd-option[aria-selected="false"]:hover { background: ${T.rowHover} !important; }
         .sb-card { transition: border-color 0.2s ease; }
+        /* The right-week tick screen. Fades in, holds, fades out on one keyframe
+           run, so the timer that unmounts it (WEEK_OK_FLASH_MS) only has to
+           outlast it. The tick reuses sb-tickpop, the app's one way of saying
+           something landed. */
+        @keyframes sb-weekok { 0% { opacity: 0; } 15% { opacity: 1; } 72% { opacity: 1; } 100% { opacity: 0; } }
+        .sb-weekok { position: fixed; inset: 0; z-index: 2000; pointer-events: none;
+          display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+          background: ${T.page}E6; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+          animation: sb-weekok 1250ms ease both; }
+        .sb-weekok .sb-tickpop { animation-delay: 120ms; }
+        /* The wrong-week reason, shown on hover or keyboard focus. */
+        .sb-weekwarn { position: relative; display: inline-flex; align-items: center; gap: 8px; cursor: help; border-radius: 6px; outline: none; }
+        .sb-weekwarn:focus-visible { box-shadow: 0 0 0 2px ${T.warn}; }
+        .sb-weektip { position: absolute; top: calc(100% + 8px); left: 50%; z-index: 50; width: max-content; max-width: 340px;
+          transform: translate(-50%, -4px); opacity: 0; visibility: hidden; pointer-events: none;
+          padding: 8px 12px; border-radius: 9px; background: ${T.card}; border: 1px solid ${T.warn}66;
+          box-shadow: 0 10px 26px rgba(0,0,0,0.3); color: ${T.text}; font-size: 12px; font-weight: 500; line-height: 1.45; text-align: center;
+          transition: opacity 0.15s ease, transform 0.15s ease, visibility 0s linear 0.15s; }
+        .sb-weekwarn:hover .sb-weektip, .sb-weekwarn:focus-visible .sb-weektip {
+          opacity: 1; visibility: visible; transform: translate(-50%, 0); transition: opacity 0.15s ease, transform 0.15s ease, visibility 0s; }
         /* The tick that acknowledges the chosen file, popping in on the upload
            button the instant it is picked. Same overshoot curve as sb-match-pop,
            so the app has one way of saying something landed. */
@@ -4041,35 +4092,32 @@ function App() {
           </>
           )}
 
-          {/* Which file is loaded. The block above carries this next to the
-              button, along with its own "CSV loaded." — but it hides the moment a
-              week lands in one-at-a-time, which is the mode the week is actually
-              read in, and that left nothing on screen saying the file had gone in
-              at all. The flash on the card edge is the moment; this is the part
-              of it that is still there a second later.
-
-              One line, ellipsised, never wrapped: a real export's name is long
-              enough to take two lines on a 560px card, and this is a quiet
-              confirmation rather than something to read. Hover for the whole
-              name. */}
-          {focusMode && shifts.length > 0 && fileName && (
-            <div title={fileName}
-                 style={{ marginBottom: 6, display: "flex", alignItems: "center", justifyContent: "center", gap: 6,
-                          fontSize: 12, color: T.textDim }}>
-              <CheckCircle2 size={12} style={{ color: T.good, flexShrink: 0 }} />
-              <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{fileName}</span>
-            </div>
-          )}
-
           {/* Outside the block above on purpose. That one hides once a week is
               loaded and one-at-a-time takes over, which is exactly when you most
               need to be told which week you are looking at. */}
           {importWeekCheck && (
             <div style={{ marginTop: focusMode ? 0 : 10, display: "flex", alignItems: "center", justifyContent: "center", gap: 8, flexWrap: "wrap",
                           fontSize: 12.5, color: importWeekCheck.tone === "warn" ? T.warn : T.textDim }}>
-              {importWeekCheck.tone === "warn" && <AlertTriangle size={14} style={{ flexShrink: 0 }} />}
-              <span style={{ fontWeight: 700 }}>{importWeekCheck.label}</span>
-              {importWeekCheck.detail && <span>— {importWeekCheck.detail}</span>}
+              {/* A wrong week is just the dates and the warning icon; the reason is
+                  a hover tip (or focus, for the keyboard) rather than a sentence
+                  across the card (Liam). A styled tip, not `title`, which is the
+                  browser's own and slow to appear. */}
+              {importWeekCheck.tone === "warn" ? (
+                <span className="sb-weekwarn" tabIndex={0} aria-describedby="sb-weektip">
+                  <AlertTriangle size={14} style={{ flexShrink: 0 }} />
+                  <span style={{ fontWeight: 700 }}>{importWeekCheck.label}</span>
+                  {importWeekCheck.detail && (
+                    <span id="sb-weektip" role="tooltip" className="sb-weektip">
+                      {importWeekCheck.detail.charAt(0).toUpperCase() + importWeekCheck.detail.slice(1)}.
+                    </span>
+                  )}
+                </span>
+              ) : (
+                <>
+                  <span style={{ fontWeight: 700 }}>{importWeekCheck.label}</span>
+                  {importWeekCheck.detail && <span>— {importWeekCheck.detail}</span>}
+                </>
+              )}
               {importWeekCheck.correct && <CheckCircle2 size={14} style={{ color: T.tickGreen, flexShrink: 0 }} />}
             </div>
           )}

@@ -757,6 +757,21 @@ accent blue. Liam asked for green specifically here because this line is read in
 passing. **Don't spread it:** if every confirmation is green the tick stops
 carrying any information.
 
+**A right week gets a brief tick screen** (`weekOkFlash`, `.sb-weekok`): a big
+green tick, the dates and "The week just gone" over the blurred page for
+`WEEK_OK_FLASH_MS` (1.3s), fading out to reveal the first person. It is a
+fixed overlay rather than a stage in the card, so it needs nothing from the
+card's grow animation and cannot fight it, and it is `pointer-events: none`.
+Only an import arms it (`weekOkPending`), because the check also changes when
+a sheet is committed. The same tickGreen rule applies — it shows only on
+`correct`.
+
+**A wrong week shows only the dates and the warning icon**, with the reason as
+a hover tip (`.sb-weekwarn`/`.sb-weektip`, also on keyboard focus). Liam found
+the sentence across the card too much. A styled tip, not `title`, which is the
+browser's own. A script `.focus()` does not trigger `:focus-visible`, so test
+the tip with a real hover.
+
 **`commitSheet` clears the import in the same batch as it adds the sheet**, and
 that ordering is load-bearing. The check reads `committedSheets`, so any render
 that has the new sheet while the week is still loaded answers "already
@@ -1232,24 +1247,13 @@ so one key covers Jibble's "Melanie J Butler" style and Payroller's hyphenated
         which is what lucide's icons do anyway. Worth remembering before
         animating any other icon.
 
-      - **A line naming the file**, with a tick, above the week check. The
-        upload controls carry the filename and their own "CSV loaded." already,
-        but that whole block hides the moment a week lands in one-at-a-time —
-        which is the mode the week is actually read in — so there was nothing
-        left on screen saying the file had gone in at all. The line therefore
-        renders only where those controls don't, or it would be a third copy of
-        the same fact. It is inside the measured content, so it costs the
-        destination height 22px and shifts nothing afterwards.
+      - **There is no line naming the file** once the week has landed. There
+        was one, for a while — the upload controls that carry the filename hide
+        the moment a week lands in one-at-a-time — and Liam had it removed: a
+        real export's name is long, and the week check below it already says
+        which week went in. The right-week tick screen (see "Did you import the
+        right week?") is the acknowledgement now.
 
-        One line, ellipsised, never wrapped: a real export's name takes two
-        lines on a 560px card. No `minWidth: 0` is needed on the span despite
-        it being a flex item — its own `overflow: hidden` already drops the
-        automatic minimum size to zero, which is the same CSS rule as the
-        CollapseBody scroller trap, for once working in our favour.
-
-        **The tick is `T.good`, not `T.tickGreen`.** It sits directly above the
-        week check's green one, and the green has to keep meaning "the right
-        week" alone.
 
       **Show the Browser pane before measuring anything that moves.**
       `mcp__ccd_view__show_pane` with `preview`, then prove it by counting
