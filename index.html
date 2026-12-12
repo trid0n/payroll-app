@@ -1085,7 +1085,7 @@ function lastCompletedWeekEnd(todayISO) {
 function weekImportStatus(from, to, todayISO, alreadyCommitted) {
   const span = formatWeekRange(from, to);
   if (alreadyCommitted) {
-    return { tone: "warn", label: span, detail: "already committed — committing it again would add its km to everyone's YTD a second time" };
+    return { tone: "warn", label: span, detail: "already committed — committing again would double its km in YTD" };
   }
   const expectedTo = lastCompletedWeekEnd(todayISO);
   const expectedFrom = addDaysISO(expectedTo, -6);
@@ -1101,11 +1101,11 @@ function weekImportStatus(from, to, todayISO, alreadyCommitted) {
     const ahead = -weeksOff;
     return { tone: "warn", label: span,
       detail: ahead === 1
-        ? `that week isn't finished yet — you'd normally be doing ${expectedSpan}`
-        : `that's ${ahead} weeks ahead — you'd normally be doing ${expectedSpan}` };
+        ? `not finished yet — expected ${expectedSpan}`
+        : `${ahead} weeks ahead — expected ${expectedSpan}` };
   }
   return { tone: "warn", label: span,
-    detail: `${weeksOff === 1 ? "a week" : `${weeksOff} weeks`} behind — you'd normally be doing ${expectedSpan}` };
+    detail: `${weeksOff === 1 ? "a week" : `${weeksOff} weeks`} behind — expected ${expectedSpan}` };
 }
 
 // "Sep 5 - Sep 11", for the week rows in Km's History. No year: the list runs in
@@ -3855,11 +3855,17 @@ function App() {
            above either, because the line sits in a CollapseBody whose
            overflow: hidden cuts off anything outside it. */
         @keyframes sb-weektip-in { from { opacity: 0; transform: translate(-50%, calc(-100% + 4px)); } to { opacity: 1; transform: translate(-50%, -100%); } }
-        .sb-weektip { position: fixed; z-index: 1000; width: max-content; max-width: 420px; pointer-events: none;
+        .sb-weektip { position: fixed; z-index: 1000; white-space: nowrap; pointer-events: none;
           transform: translate(-50%, -100%); animation: sb-weektip-in 0.15s ease both;
-          padding: 8px 12px; border-radius: 9px; background: ${T.card}; border: 1px solid ${T.cardBorder};
-          box-shadow: 0 10px 26px rgba(0,0,0,0.3); color: ${T.text}; font-size: 12px; font-weight: 500; line-height: 1.45; text-align: center;
+          padding: 6px 11px; border-radius: 8px; background: ${T.card}; border: 1px solid ${T.cardBorder};
+          box-shadow: 0 8px 20px rgba(0,0,0,0.28); color: ${T.textDim}; font-size: 12px; font-weight: 500; line-height: 1.4;
           font-family: ui-sans-serif, system-ui, -apple-system, sans-serif; }
+        /* One line and a pointer down to the dates (Liam found the two-line box
+           floating over the header edge messy). The pointer is a rotated square
+           carrying the tip's own fill and two of its borders. */
+        .sb-weektip::after { content: ""; position: absolute; left: 50%; bottom: -5px; width: 8px; height: 8px;
+          margin-left: -4px; transform: rotate(45deg); background: ${T.card};
+          border-right: 1px solid ${T.cardBorder}; border-bottom: 1px solid ${T.cardBorder}; }
         /* The tick that acknowledges the chosen file, popping in on the upload
            button the instant it is picked. Same overshoot curve as sb-match-pop,
            so the app has one way of saying something landed. */
@@ -6485,7 +6491,7 @@ function WeekWarn({ label, tip }) {
   const show = () => {
     if (!tip || !ref.current) return;
     const r = ref.current.getBoundingClientRect();
-    setAt({ left: r.left + r.width / 2, top: r.top - 8 });
+    setAt({ left: r.left + r.width / 2, top: r.top - 9 });
   };
   const hide = () => setAt(null);
   useEffect(() => {

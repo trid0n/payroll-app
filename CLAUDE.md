@@ -768,7 +768,9 @@ a sheet is committed. The same tickGreen rule applies — it shows only on
 
 **A wrong week shows only the dates and the warning icon**, with the reason as
 a hover tip (`WeekWarn`, also on keyboard focus) that opens ABOVE the dates
-with a neutral border — below them it covered the km questions. It is
+with a neutral border, on one line with a pointer down to the dates — below
+them it covered the km questions, and a two-line box over the header edge
+read as messy, which is why the reasons are worded short. It is
 portalled to `<body>`, because the line sits inside a CollapseBody whose
 `overflow: hidden` cut off anything drawn above it. Liam found
 the sentence across the card too much. A styled tip, not `title`, which is the
