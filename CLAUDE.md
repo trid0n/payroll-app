@@ -685,8 +685,8 @@ financial year, with a running total — the breakdown behind their Km YTD.
 - **The whole row is the target**, not just the Km YTD figure behind a chevron,
   which Liam found no one would guess. The chevron is gone. The cue is the
   name: a real `<button>` (`.sb-personname`, so the row has a keyboard target
-  with `aria-expanded`) with a faint dotted underline that goes solid on row
-  hover and turns accent blue while open.
+  with `aria-expanded`) that turns accent blue on row hover and stays blue
+  while open. It had a dotted underline first; Liam found it messy.
 - **The rate cells stop the click** (`stopPropagation`) and keep the default
   cursor, because clicking a rate copies it — a copy must not also open the
   row.

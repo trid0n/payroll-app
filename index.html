@@ -3732,8 +3732,8 @@ function App() {
         /* Current Rates: the whole row opens that person's km by week, so it says so. */
         .sb-rateperson { cursor: pointer; }
         .sb-rateperson > td:nth-child(n+6) { cursor: default; }  /* the rates copy instead */
-        .sb-personname { all: unset; cursor: pointer; font-weight: 600; text-decoration: underline dotted; text-decoration-thickness: 1px; text-underline-offset: 4px; transition: color 0.15s ease, text-decoration-color 0.15s ease; }
-        .sb-rateperson:hover .sb-personname { text-decoration-style: solid; text-decoration-color: currentColor !important; }
+        .sb-personname { all: unset; cursor: pointer; font-weight: 600; transition: color 0.15s ease; }
+        .sb-rateperson:hover .sb-personname { color: ${T.accent} !important; }
         .sb-personname:focus-visible { outline: 2px solid ${T.accent}; outline-offset: 3px; border-radius: 3px; }
         /* the row holding the detail panel is a container, not data */
         .sb-table > table > tbody > tr.sb-detailrow > td,
@@ -5099,7 +5099,7 @@ function App() {
                     <React.Fragment key={p.id}>
                     {/* The whole row opens the person's km by week — it was only the
                         Km YTD figure, behind a chevron, which nobody would guess. The
-                        name is a real button (dotted underline, firm on hover) so the
+                        name is a real button (turns accent blue on row hover) so the
                         row has a keyboard target and an obvious "this opens" cue; the
                         rate cells stop the click, since clicking those copies. */}
                     <tr className="sb-rateperson" onClick={() => {
@@ -5108,7 +5108,7 @@ function App() {
                         }}>
                       <td style={{ ...S.kmTdStyle, whiteSpace: "normal", fontWeight: 600 }}>
                         <button type="button" className="sb-personname" aria-expanded={kmOpen}
-                          style={{ color: kmOpen ? T.accent : T.text, textDecorationColor: kmOpen ? T.accent : T.textFaint }}>{p.name}</button>
+                          style={{ color: kmOpen ? T.accent : T.text }}>{p.name}</button>
                         {p.flatRateOnly && <span style={S.badgeStyle}>flat rate only</span>}
                       </td>
                       <td style={S.kmTdStyle}>{lvl.label}</td>
