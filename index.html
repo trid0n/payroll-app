@@ -590,6 +590,7 @@ function Icon({ size = 16, style, className, children }) {
   );
 }
 const Sun = (p) => <Icon {...p}><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" /></Icon>;
+const Cog = (p) => <Icon {...p}><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" /><circle cx="12" cy="12" r="3" /></Icon>;
 const Moon = (p) => <Icon {...p}><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79Z" /></Icon>;
 const ChevronDown = (p) => <Icon {...p}><path d="m6 9 6 6 6-6" /></Icon>;
 const Upload = (p) => <Icon {...p}><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="17 8 12 3 7 8" /><line x1="12" y1="3" x2="12" y2="15" /></Icon>;
@@ -3875,12 +3876,13 @@ function App() {
             {undoMsg || shareMsg}
           </div>
         )}
-        {/* The whole bar is one "Settings" pill (Liam's request): Import is the
-            page he lives on, so nothing needs to be on show by default. Settings
-            slides every tab out sideways on the same 0fr -> 1fr grid trick
-            CollapseBody uses vertically; they stay out until you pick Import.
-            Settings is drawn filled while you are on any tab but Import, so the
-            bar still says you have left the usual page. No arrow, at his request. */}
+        {/* The whole bar is one cog (Liam's request): Import is the page he lives
+            on, so nothing needs to be on show by default. The cog turns half a
+            circle and slides every tab out sideways on the same 0fr -> 1fr grid
+            trick CollapseBody uses vertically; the tabs stay out until the cog is
+            pressed again — picking a tab, Import included, never folds them. The
+            cog is drawn filled while you are on any tab but Import and the row is
+            folded, so the bar still says you have left the usual page. */}
         <div className="sb-nav" id="sb-tab-top" style={{ maxWidth: 1440, margin: "18px auto 0", display: "flex", justifyContent: "center", alignItems: "center", flexWrap: "wrap" }}>
           {(() => {
             const pill = (active) => ({
@@ -3890,13 +3892,16 @@ function App() {
               borderRadius: 999, padding: "6px 13px", fontSize: 12, fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap",
             });
             const offImport = activeTab !== "sec-import";
-            // Stays open while you move between the other tabs; only going back to
-            // Import folds it away (Liam's request).
-            const go = (id) => { setActiveTab(id); if (id === "sec-import") setNavMoreOpen(false); };
+            // Picking a tab never folds the row: only the cog does (Liam's request).
+            const go = (id) => setActiveTab(id);
             return (
               <>
                 <button onClick={() => setNavMoreOpen((o) => !o)} className="sb-navpill" aria-expanded={navMoreOpen}
-                  style={pill(offImport && !navMoreOpen)}>Settings</button>
+                  aria-label="Settings" title="Settings"
+                  style={{ ...pill(offImport && !navMoreOpen), width: 32, height: 32, padding: 0, display: "inline-flex", alignItems: "center", justifyContent: "center", boxSizing: "border-box" }}>
+                  {/* Half a turn each way, so opening and closing read as one movement and its undo. */}
+                  <Cog size={16} style={{ transform: navMoreOpen ? "rotate(180deg)" : "rotate(0deg)", transition: "transform 0.5s cubic-bezier(.4,0,.2,1)" }} />
+                </button>
                 <div style={{ display: "grid", gridTemplateColumns: navMoreOpen ? "1fr" : "0fr", transition: "grid-template-columns 0.35s ease, opacity 0.25s ease", opacity: navMoreOpen ? 1 : 0 }}>
                   <div style={{ overflow: "hidden", minWidth: 0 }}>
                     <div style={{ display: "flex", gap: 6, padding: "2px 0 2px 6px" }}>

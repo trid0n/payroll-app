@@ -1476,17 +1476,17 @@ so one key covers Jibble's "Melanie J Butler" style and Payroller's hyphenated
   `onChange`; a rate can also be edited on the Edit Rates tab, and km can move when a
   km candidate is approved. Hooking the editors would have missed four of those.
 
-- **The tab bar is one "Settings" pill** (`navMoreOpen`). Liam lives on
-  Import, so he asked for every tab folded away — first all but Import behind
-  "More", then Import too, with the pill renamed Settings and its arrow
-  removed. Settings slides all five tabs out sideways (the CollapseBody
-  `0fr`→`1fr` grid trick, turned on its side), and they stay out while you
-  move between tabs — only picking Import folds them back (his request). It is
-  drawn filled while you are on any tab but Import. The row has no
-  flex gap — the 6px lives inside the sliding part — or the closed zero-width
-  menu would still push Settings 3px off centre. In a throttled Browser pane
-  the slide looks like a snap — drive the transition's `currentTime` to check
-  it (it interpolates 0 → 99 → 315 → 411px with four tabs).
+- **The tab bar is one cog** (`navMoreOpen`, `Cog` icon). Liam lives on
+  Import, so he asked for every tab folded away — first behind "More", then
+  a "Settings" pill, now a cog that turns half a circle as it opens and back as
+  it closes. It slides all five tabs out sideways (the CollapseBody `0fr`→`1fr`
+  grid trick, turned on its side). **Only the cog folds them** — picking a
+  tab, Import included, leaves the row open (his request, after an earlier
+  version folded on Import). The cog is drawn filled while you are on any tab
+  but Import with the row folded. The row has no flex gap — the 6px lives inside
+  the sliding part — or the closed zero-width menu would push the cog 3px off
+  centre. In a throttled Browser pane the slide looks like a snap — drive the
+  transition's `currentTime` to check it.
 - **The focus arrows carry no inline style.** They were reset with
   `all: "unset"` plus an inline colour — and an inline declaration beats any
   stylesheet rule, so the `:hover` rule sitting right next to them had never
