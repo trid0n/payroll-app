@@ -1489,12 +1489,16 @@ so one key covers Jibble's "Melanie J Butler" style and Payroller's hyphenated
   `.sb-navglyph` wrapper is kept because the chevron carries an inline
   `rotate` that a class cannot override, so anything animating it needs its
   own element.
-- **`EditBlock`** — a boxed group within a tab: hairline border, an icon-chip
-  heading over a divider, 28px between blocks. Edit Rates is three of them
+- **`EditBlock`** — a boxed group within a tab: hairline border, a centred icon-chip
+  heading (no rule under it), 28px between blocks. Edit Rates is three of them
   (Rates & allowances, Roster, Public holidays), at Liam's request to make the
   tab read as three things. Deliberately untinted — see the allowances card in
   the ledger for why. The holidays block keeps `id="public-holidays"`, which
   the holiday-list banner scrolls to.
+  Tables inside a block (`.sb-editblock` CSS) keep only a 1px rule under the
+  column headings and none between rows — the title rule, the 2px heading rule
+  and a rule per row, all inset from the box edge, read to Liam as messy. The
+  drag-to-reorder indicator is an inset box-shadow, so it is unaffected.
 - **`ShiftDetail`** — the expanded per-shift breakdown, lifted out of the table
   row it used to live in so one-at-a-time can render it too (there the figures
   are a ledger, and a `<tr>` cannot live outside a table). In focus mode it is
