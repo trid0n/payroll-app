@@ -4106,7 +4106,16 @@ function App() {
                    maxWidth: focusNarrow ? FOCUS_CARD_WIDTH : "100%",
                    margin: "0 auto",
                    transition: CARD_TRANSITION }}>
-          {!focusMode && <SectionHeader id="sec-import" title="Import & check this week" icon={FileSpreadsheet} T={T} />}
+          {/* The week's totals ride on the heading's own line (Liam): they looked
+              awkward centred under a rule, then stranded in the top-left corner. */}
+          {!focusMode && <SectionHeader id="sec-import" title="Import & check this week" icon={FileSpreadsheet} T={T}
+            aside={shifts.length > 0 && !reviewOpen ? (
+              <span style={{ fontSize: 13, color: T.textDim, whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>
+                <strong style={{ color: T.text, fontWeight: 700 }}>{grandTotalHours.toFixed(2)}</strong> hrs
+                <span style={{ color: T.textFaint, margin: "0 7px" }}>·</span>
+                <strong style={{ color: T.text, fontWeight: 700 }}>{activeEmployees.length}</strong> staff
+              </span>
+            ) : null} />}
           {/* Top-right of the Show all card (Liam), out of the stats row. Absolute
               against the card, which is position: relative for the focus card's
               corner buttons too. */}
@@ -4115,18 +4124,6 @@ function App() {
                     onClick={() => switchFocusMode(true)}>
               <Minimize2 size={15} />
             </button>
-          )}
-          {/* The week's totals, small, in the top-left corner opposite the exit
-              icon (Liam: centred under a rule they looked awkward). */}
-          {!focusMode && shifts.length > 0 && !reviewOpen && (
-            <div style={{ position: "absolute", top: 18, left: 22, display: "flex", gap: 20, textAlign: "left" }}>
-              {[["Total hours", grandTotalHours.toFixed(2)], ["Staff worked", String(activeEmployees.length)]].map(([label, value]) => (
-                <div key={label}>
-                  <div style={{ fontSize: 10, fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", color: T.textFaint }}>{label}</div>
-                  <div style={{ fontSize: 16, fontWeight: 700, color: T.text, fontVariantNumeric: "tabular-nums", marginTop: 2 }}>{value}</div>
-                </div>
-              ))}
-            </div>
           )}
           {weekOkFlash > 0 && importWeekCheck && (
             <CollapseBody topGap={0} open={weekOkOpen}>
@@ -6365,7 +6362,7 @@ function SectionTitle({ title, icon: Icon, T }) {
 // renders a visually quieter version (smaller icon, muted colour, no serif
 // display font) for sections that don't need to draw the eye, plus an
 // optional small hint explaining why.
-function SectionHeader({ title, icon: Icon, T, discreet, hint }) {
+function SectionHeader({ title, icon: Icon, T, discreet, hint, aside }) {
   const iconSize = discreet ? 26 : 30;
   return (
     <div style={{ display: "flex", alignItems: "center", justifyContent: "center", width: "100%", boxSizing: "border-box" }}>
@@ -6383,6 +6380,10 @@ function SectionHeader({ title, icon: Icon, T, discreet, hint }) {
           )}
           {hint && <div style={{ fontSize: 11, color: T.textFaint, marginTop: 2 }}>{hint}</div>}
         </div>
+        {/* Extra facts carried on the heading's own line, after a hairline —
+            the week's totals on the import card (Liam). */}
+        {aside && <span style={{ width: 1, height: 18, background: T.cardBorder, flexShrink: 0 }} />}
+        {aside}
       </div>
     </div>
   );
