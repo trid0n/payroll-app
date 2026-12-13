@@ -4097,6 +4097,13 @@ function App() {
                    margin: "0 auto",
                    transition: CARD_TRANSITION }}>
           {!focusMode && <SectionHeader id="sec-import" title="Import & check this week" icon={FileSpreadsheet} T={T} />}
+          {/* Top-right of the Show all card (Liam), out of the stats row. Absolute
+              against the card, which is position: relative for the focus card's
+              corner buttons too. */}
+          {!focusMode && shifts.length > 0 && !reviewOpen && (
+            <button className="sb-btn-hover" style={{ ...focusChip, position: "absolute", top: 18, right: 18 }}
+                    onClick={() => switchFocusMode(true)}>One at a time</button>
+          )}
           {weekOkFlash > 0 && importWeekCheck && (
             <CollapseBody topGap={0} open={weekOkOpen}>
               <div style={{ display: "flex", justifyContent: "center", padding: focusMode ? "2px 0 14px" : "16px 0 2px" }}>
@@ -4345,9 +4352,6 @@ function App() {
                   });
                 }}>
                   {activeEmployees.every((e) => expandedShiftDetail[e.id]) ? "Collapse all notes" : "Expand all notes"}
-                </button>
-                <button className="sb-btn-hover" style={focusChip} onClick={() => switchFocusMode(true)}>
-                  One at a time
                 </button>
               </div>
               </>

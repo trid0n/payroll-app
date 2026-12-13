@@ -1529,6 +1529,11 @@ above the week line; it now has its own block with the same visibility.
   `onChange`; a rate can also be edited on the Edit Rates tab, and km can move when a
   km candidate is approved. Hooking the editors would have missed four of those.
 
+- **"One at a time" sits in the Show all card's top-right corner**, absolute
+  against the card, not in the stats row with Total hours and Expand all notes
+  (Liam). It is the counterpart of the people icon in the focus card's
+  bottom-left, which goes the other way.
+
 - **The tabs live behind a cog beside Undo** (`#sb-navcog`, `navMoreOpen`).
   Liam lives on Import, so he asked for every tab folded away — first behind
   "More", then a "Settings" pill, then a cog in the tab row, and now a cog in
