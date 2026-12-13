@@ -757,14 +757,16 @@ accent blue. Liam asked for green specifically here because this line is read in
 passing. **Don't spread it:** if every confirmation is green the tick stops
 carrying any information.
 
-**A right week gets a brief tick screen** (`weekOkFlash`, `.sb-weekok`): a big
-green tick, the dates and "The week just gone" over the blurred page for
-`WEEK_OK_FLASH_MS` (1.3s), fading out to reveal the first person. It is a
-fixed overlay rather than a stage in the card, so it needs nothing from the
-card's grow animation and cannot fight it, and it is `pointer-events: none`.
-Only an import arms it (`weekOkPending`), because the check also changes when
-a sheet is committed. The same tickGreen rule applies — it shows only on
-`correct`.
+**A right week gets a brief popup** (`weekOkFlash`, `.sb-weekok`): a small
+pill at the top-centre of the screen — green tick, the dates, "the week just
+gone" — that slides down, holds and fades over `WEEK_OK_FLASH_MS` (2.6s). It
+was a full-screen tick over the blurred page until Liam asked for "a little
+temporary popup" instead; don't make it a screen again. It is fixed rather
+than a stage in the card, so it cannot fight the card's grow animation, and
+it is `pointer-events: none`. It is centred with auto margins because the
+keyframes own `transform`. Only an import arms it (`weekOkPending`), because
+the check also changes when a sheet is committed. The same tickGreen rule
+applies — it shows only on `correct`.
 
 **A wrong week shows only the dates and the warning icon**, with the reason as
 a hover tip (`WeekWarn`, also on keyboard focus) that opens ABOVE the dates

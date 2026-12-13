@@ -3155,8 +3155,8 @@ function App() {
      tick's own animation pulls it away mid-bounce. */
   const IMPORT_GROW_DELAY_MS = FILE_TICK_DELAY_MS + 460 + 200;
   const IMPORT_GROW_MS = 620;
-  // The right-week tick screen: fades in, holds, fades out (sb-weekok below).
-  const WEEK_OK_FLASH_MS = 1300;
+  // The right-week popup: slides in, holds, fades out (sb-weekok below).
+  const WEEK_OK_FLASH_MS = 2600;
   /* Gentle at both ends. It was ease-out cubic, which leaves at full speed: the
      fastest part of the movement is its first few frames, which is both where
      a dropped frame costs the most and where the eye is still arriving. An
@@ -3178,13 +3178,12 @@ function App() {
   const growReleaseTimer = useRef(null);
   const [growTick, setGrowTick] = useState(0);
 
-  /* A brief full-screen tick when the week just imported is the right one
-     (Liam). An overlay rather than a stage in the card, so it needs nothing from
-     the card's grow animation and can't fight it: the card grows underneath,
-     and the overlay fades away to reveal the first person. It never blocks a
-     click (pointer-events: none). Only an import arms it — `weekOkPending` —
-     because importWeekCheck also changes when a sheet is committed, and that
-     is not a moment to celebrate. */
+  /* A small temporary popup when the week just imported is the right one
+     (Liam; it was a full-screen tick screen for a while). Fixed rather than a
+     stage in the card, so it can't fight the card's grow animation, and it
+     never blocks a click (pointer-events: none). Only an import arms it —
+     `weekOkPending` — because importWeekCheck also changes when a sheet is
+     committed, and that is not a moment to celebrate. */
   const weekOkPending = useRef(false);
   const [weekOkFlash, setWeekOkFlash] = useState(0);
   useEffect(() => {
@@ -3768,10 +3767,11 @@ function App() {
   return (
     <div style={{ minHeight: "100vh", background: T.page, fontFamily: "ui-sans-serif, system-ui, -apple-system, sans-serif", color: T.text, transition: "background 0.2s ease, color 0.2s ease" }}>
       {weekOkFlash > 0 && importWeekCheck && (
-        <div key={weekOkFlash} className="sb-weekok" role="status" aria-live="polite">
-          <CheckCircle2 size={72} className="sb-tickpop" style={{ color: T.tickGreen }} />
-          <div style={{ fontFamily: "ui-serif, Georgia, serif", fontSize: 26, fontWeight: 600, color: T.text }}>{importWeekCheck.label}</div>
-          <div style={{ fontSize: 14, color: T.textDim }}>The week just gone</div>
+        <div key={weekOkFlash} className="sb-weekok" role="status" aria-live="polite"
+          style={{ background: T.card, border: `1px solid ${T.cardBorder}`, color: T.text }}>
+          <CheckCircle2 size={20} className="sb-tickpop" style={{ color: T.tickGreen, flexShrink: 0 }} />
+          <span style={{ fontWeight: 700 }}>{importWeekCheck.label}</span>
+          <span style={{ color: T.textDim }}>· the week just gone</span>
         </div>
       )}
       <style>{`
@@ -3882,15 +3882,24 @@ function App() {
         .sb-dd-option { transition: background 0.12s ease; }
         .sb-dd-option[aria-selected="false"]:hover { background: ${T.rowHover} !important; }
         .sb-card { transition: border-color 0.2s ease; }
-        /* The right-week tick screen. Fades in, holds, fades out on one keyframe
+        /* The right-week popup: a small toast at the top of the screen, not a
+           screen of its own (Liam). Slides down, holds, fades out on one keyframe
            run, so the timer that unmounts it (WEEK_OK_FLASH_MS) only has to
-           outlast it. The tick reuses sb-tickpop, the app's one way of saying
-           something landed. */
-        @keyframes sb-weekok { 0% { opacity: 0; } 15% { opacity: 1; } 72% { opacity: 1; } 100% { opacity: 0; } }
-        .sb-weekok { position: fixed; inset: 0; z-index: 2000; pointer-events: none;
-          display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
-          background: ${T.page}E6; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
-          animation: sb-weekok 1250ms ease both; }
+           outlast it. Centred with auto margins, not a translateX, because the
+           keyframes own transform. The tick reuses sb-tickpop, the app's one way
+           of saying something landed. */
+        @keyframes sb-weekok {
+          0% { opacity: 0; transform: translateY(-14px); }
+          10% { opacity: 1; transform: translateY(0); }
+          82% { opacity: 1; transform: translateY(0); }
+          100% { opacity: 0; transform: translateY(-6px); }
+        }
+        .sb-weekok { position: fixed; top: 18px; left: 0; right: 0; margin: 0 auto; width: fit-content;
+          z-index: 2000; pointer-events: none;
+          display: flex; align-items: center; gap: 9px; padding: 10px 18px 10px 14px;
+          border-radius: 999px; font-size: 14px; white-space: nowrap;
+          box-shadow: 0 8px 28px rgba(0,0,0,0.22);
+          animation: sb-weekok 2500ms ease both; }
         .sb-weekok .sb-tickpop { animation-delay: 120ms; }
         /* The wrong-week reason, shown on hover or keyboard focus (WeekWarn). */
         .sb-weekwarn { display: inline-flex; align-items: center; gap: 8px; cursor: help; border-radius: 6px; outline: none; }
