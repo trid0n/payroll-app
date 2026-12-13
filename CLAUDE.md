@@ -749,6 +749,11 @@ It renders *outside* the `(!focusMode || shifts.length === 0)` block that wraps
 the upload controls. That block hides as soon as a week loads and one-at-a-time
 takes over, which is exactly when you most need telling which week you're on.
 
+**A week that is not wrong reads as the card's title**, not a line of small
+print: the dates in the heading serif at 19px with the tick beside them, and
+the verdict ("the week just gone") as an uppercase caption beneath (Liam). A
+wrong week keeps its compact warning line, since the Re-upload chip sits on it.
+
 **The green tick is the `correct` flag on the result**, not the tone. "ok" also
 covers a week whose dates couldn't be read, which is unchecked rather than
 right, and a tick on that would be a lie. `T.tickGreen` is the only green in
