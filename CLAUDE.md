@@ -1130,8 +1130,8 @@ above the week line; it now has its own block with the same visibility.
     `position: relative` for them), so they follow it as it grows and add no
     height; the content at the card's foot is always centred and narrower
     than the gap between them. Skip fades out on the cross-check card, where
-    there is nothing left to skip past. The tip is pinned to the card's side of
-    each button so it can't run past the card edge. Neither shows while the
+    there is nothing left to skip past. The tip is centred above each button
+    (Liam asked; it was pinned to the card side and read as off-centre). Neither shows while the
     km/overnight questions are open.
   - **The card narrows to `FOCUS_CARD_WIDTH`** while that is all that's on
     screen (`focusNarrow`). The cross-check card is narrowed with it, at Liam's

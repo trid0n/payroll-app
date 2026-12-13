@@ -3891,8 +3891,8 @@ function App() {
         .sb-weekok { display: inline-flex; align-items: center; gap: 9px; padding: 9px 18px 9px 14px;
           border-radius: 999px; font-size: 14px; white-space: nowrap; }
         /* Show all / Skip to commit in the focus card's bottom corners. The tip
-           is the button's own ::after, opening above it and pinned to the card's
-           side of the button so it never runs past the card edge. */
+           is the button's own ::after, centred above it (Liam); it can run a
+           little past the card edge, which nothing clips once the card has grown. */
         .sb-cornerbtn { all: unset; box-sizing: border-box; position: absolute; bottom: 16px; z-index: 2;
           width: 34px; height: 34px; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center;
           cursor: pointer; color: ${T.textDim}; background: ${T.accentSoft}; border: 1px solid ${T.cardBorder};
@@ -3901,14 +3901,13 @@ function App() {
         .sb-cornerbtn-right { right: 16px; }
         .sb-cornerbtn:hover, .sb-cornerbtn:focus-visible { color: ${T.accent}; border-color: ${T.accent}66; }
         .sb-cornerbtn::after { content: attr(data-tip); position: absolute; bottom: calc(100% + 8px);
-          white-space: nowrap; pointer-events: none; opacity: 0; transform: translateY(3px);
+          white-space: nowrap; pointer-events: none; opacity: 0; transform: translate(-50%, 3px);
           transition: opacity 0.15s ease, transform 0.15s ease;
           padding: 5px 10px; border-radius: 8px; background: ${T.card}; border: 1px solid ${T.cardBorder};
           box-shadow: 0 6px 16px rgba(0,0,0,0.25); color: ${T.textDim}; font-size: 12px; font-weight: 600;
           font-family: ui-sans-serif, system-ui, -apple-system, sans-serif; }
-        .sb-cornerbtn-left::after { left: 0; }
-        .sb-cornerbtn-right::after { right: 0; }
-        .sb-cornerbtn:hover::after, .sb-cornerbtn:focus-visible::after { opacity: 1; transform: translateY(0); }
+        .sb-cornerbtn::after { left: 50%; }
+        .sb-cornerbtn:hover::after, .sb-cornerbtn:focus-visible::after { opacity: 1; transform: translate(-50%, 0); }
         /* The wrong-week reason, shown on hover or keyboard focus (WeekWarn). */
         .sb-weekwarn { display: inline-flex; align-items: center; gap: 8px; cursor: help; border-radius: 6px; outline: none; }
         .sb-weekwarn:focus-visible { box-shadow: 0 0 0 2px ${T.warn}; }
