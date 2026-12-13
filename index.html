@@ -3788,7 +3788,10 @@ function App() {
         /* Km's History delete crosses: faint at rest, red on hover (Liam).
            Colour lives here, not inline, or the hover could never win. */
         .sb-delx { color: ${T.textFaint}; }
-        .sb-delx:hover, .sb-delx:focus-visible { color: ${T.danger}; background: ${T.danger}22 !important; }
+        .sb-delx { transition: color 0.12s ease, background 0.12s ease, transform 0.12s ease; }
+        /* A solid red disc with the cross knocked out of it, and a touch bigger:
+           the faint tint first tried was too easy to miss (Liam). */
+        .sb-delx:hover, .sb-delx:focus-visible { color: ${T.accentContrastText}; background: ${T.danger} !important; transform: scale(1.15); }
         .sb-header-copy:hover { background: ${T.accent}; color: ${T.accentContrastText}; }
         .sb-header-copy:active { transform: scale(0.96); }
         .sb-icon-btn:active { transform: scale(0.92); }
