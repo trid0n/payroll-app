@@ -648,6 +648,11 @@ nothing needed re-keying or migrating.
   each missing week's own date, so a gap straddling 30 June splits between the
   two years instead of vanishing from both.
 - The choice is not remembered across a reload; it opens on the current year.
+- **Changing year glides the card's height** (`chooseFY`) instead of jumping.
+  The old height is read in the handler, before the swap — by the time an effect
+  runs the new list is already laid out. The list wrapper is `display: flow-root`
+  so the children's top margins count the same with and without the slide's
+  `overflow: hidden`; without it the slide ends a margin short and snaps.
 
 ### Per-person km history (Current Rates tab)
 

@@ -3803,6 +3803,34 @@ function App() {
     }
     return totals;
   }
+  /* Switching year swaps the whole list at once, so the card's border would
+     jump. The height is read BEFORE the swap (by the time an effect runs the new
+     list is already in the DOM), then glided to the new one. */
+  const kmListRef = useRef(null);
+  const kmFyFrom = useRef(null);
+  const chooseFY = (v) => {
+    if (v === exportFY) return;
+    if (kmListRef.current) kmFyFrom.current = kmListRef.current.getBoundingClientRect().height;
+    setExportFY(v);
+  };
+  useLayoutEffect(() => {
+    const from = kmFyFrom.current;
+    kmFyFrom.current = null;
+    const el = kmListRef.current;
+    if (from == null || !el || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    clearTimeout(el._sbSlide);
+    el.style.transition = "none";
+    el.style.height = "";
+    const to = el.getBoundingClientRect().height;
+    if (Math.abs(to - from) < 1) { el.style.transition = ""; el.style.overflow = ""; return; }
+    el.style.overflow = "hidden";
+    el.style.height = `${from}px`;
+    void el.offsetHeight;
+    el.style.transition = "height 0.4s cubic-bezier(.2,.7,.2,1)";
+    el.style.height = `${to}px`;
+    // A timer rather than transitionend, which never fires if the transition didn't run.
+    el._sbSlide = setTimeout(() => { el.style.height = ""; el.style.overflow = ""; el.style.transition = ""; }, 450);
+  }, [exportFY]);
   const fySheets = useMemo(() => committedSheets.filter((s) => fyOfISO(s.dateFrom) === exportFY), [committedSheets, exportFY]);
   const fyKmTotals = useMemo(() => kmTotalsForFY(exportFY), [committedSheets, exportFY, roster]);
 
@@ -5165,6 +5193,11 @@ function App() {
               <span style={{ color: T.good }}>✓ Sheet committed — km's added to each person's YTD, and saved online.</span>
             </div>
           )}
+          {/* height/overflow/transition are driven by chooseFY's effect, so React
+              must never own them. flow-root keeps the children's top margins
+              inside the box whether or not overflow:hidden is on — otherwise the
+              slide's end height and the released height differ by that margin. */}
+          <div ref={kmListRef} style={{ display: "flow-root" }}>
           {fySheets.length > 0 && (
             <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 10, marginTop: 10, flexWrap: "wrap" }}>
               <button className="sb-btn-hover" style={{ ...S.btnGhost, color: confirmDeleteAllSheets ? T.warn : S.btnGhost.color }} onClick={() => {
@@ -5299,9 +5332,10 @@ function App() {
               })}
             </div>
           )}
+          </div>
           <div className="sb-btnrow" style={{ display: "flex", gap: 10, alignItems: "center", marginTop: 14, flexWrap: "wrap" }}>
             {/* No "Financial year" label — the option text already says FY (Liam). */}
-            <Dropdown value={exportFY} onChange={(v) => setExportFY(v)} options={fyOptions} T={T} width={130} height={35} />
+            <Dropdown value={exportFY} onChange={chooseFY} options={fyOptions} T={T} width={130} height={35} />
             <button className="sb-btn-hover" style={S.btnSecondary} onClick={exportFYPDF}><Download size={14} /> Download km summary (PDF)</button>
           </div>
           </CollapseBody>
