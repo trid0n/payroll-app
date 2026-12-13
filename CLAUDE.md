@@ -748,7 +748,7 @@ Saturday it ended until the following Friday, and only reads as behind once the
 *next* week has finished. `weekImportStatus` is a pure function taking `todayISO`
 so this is testable on any date; the `useMemo` just feeds it the real one.
 
-It renders *outside* the `(!focusMode || shifts.length === 0)` block that wraps
+It renders *outside* the `shifts.length === 0` block that wraps
 the upload controls. That block hides as soon as a week loads and one-at-a-time
 takes over, which is exactly when you most need telling which week you're on.
 
