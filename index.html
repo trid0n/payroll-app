@@ -3872,9 +3872,12 @@ function App() {
     }
     // A timer rather than transitionend, which never fires if the transition didn't run.
     el._sbSlide = setTimeout(() => {
-      el.style.height = ""; el.style.overflow = ""; el.style.transition = "";
-      if (!shrinking) return;
-      // The closed-in old weeks hand over to the new year's with a short crossfade.
+      el.style.height = ""; el.style.transition = "";
+      if (!shrinking) { el.style.overflow = ""; return; }
+      /* The closed-in old weeks hand over to the new year's with a short
+         crossfade. overflow stays hidden until the ghost is gone: it is the
+         OLD year at full height, and unclipped it spilled out below the card for
+         the length of the fade — read as the list jolting back open. */
       inner.style.opacity = "0"; inner.style.visibility = "";
       void inner.offsetHeight;
       inner.style.transition = ghost.style.transition = "opacity 220ms ease";
@@ -3883,6 +3886,7 @@ function App() {
         ghost.replaceChildren();
         ghost.style.opacity = ""; ghost.style.transition = "";
         inner.style.opacity = ""; inner.style.transition = "";
+        el.style.overflow = "";
       }, 240);
     }, ms + 50);
   }, [exportFY]);

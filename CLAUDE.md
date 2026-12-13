@@ -663,6 +663,11 @@ nothing needed re-keying or migrating.
   renders into, so foreign nodes there are safe) and hides the real list until
   the slide ends, then crossfades 220ms. Both layers are `flow-root` so the copy
   lines up to the pixel. Re-picked mid-shrink, the ghost is what gets copied.
+  **`overflow: hidden` must outlast the crossfade**, not just the slide: the
+  ghost is the old year at FULL height, and releasing the clip when the slide
+  ended let it spill below the card for the 220ms fade — Liam saw it as the
+  list jolting back open at the last week. Check: `scrollHeight` must never
+  rise during a shrink.
 - **Growing follows the dropdown down the page.** If the dropdown row was on
   screen when the year was picked, a rAF loop `scrollBy`s the drift each frame,
   so it stays put and the slide ends at the bottom of the list. Not done when
