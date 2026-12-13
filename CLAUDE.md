@@ -757,26 +757,32 @@ accent blue. Liam asked for green specifically here because this line is read in
 passing. **Don't spread it:** if every confirmation is green the tick stops
 carrying any information.
 
-**A right week gets a brief popup** (`weekOkFlash`, `.sb-weekok`): a small
-pill inside the top of the card — green tick, the dates, "the week just
-gone" — that drops in, holds and fades over `WEEK_OK_FLASH_MS` (2.6s). It
-was a full-screen tick over the blurred page until Liam asked for "a little
-temporary popup" instead; don't make it a screen again. It is fixed rather
-than a stage in the card, so it cannot fight the card's grow animation, and
-it is `pointer-events: none`. It is centred with auto margins because the
-keyframes own `transform`. Only an import arms it (`weekOkPending`), because
-the check also changes when a sheet is committed. The same tickGreen rule
-applies — it shows only on `correct`.
+**A right week gets a brief pill at the top of the card** (`weekOkFlash`,
+`weekOkOpen`, `.sb-weekok`): green tick, the dates, "the week just gone". It
+opens its own space in a CollapseBody, holds for `WEEK_OK_FLASH_MS` (2.6s) and
+folds shut, so the card has no standing gap above "Skip to commit" — Liam asked
+for that dead space gone, and the pill was what had been sitting in it. Only an
+import arms it (`weekOkPending`), because the check also changes when a sheet is
+committed. The same tickGreen rule applies — it shows only on `correct`.
 
-**The popup is the only word on a right week.** The card has no week line for
-it at all — Liam had it removed after trying it as a serif title (too loud) and
-as a line that folded away after 4s. The line only renders for a week that is
-wrong or unreadable. Where the popup sits took three goes: the top of the
-screen sat over the logo (unappealing), the bottom was too out of the way. It
-straddled the card's top edge until Liam asked for it not to cross any
-container boundary. It is now centred in the gap between the card's top border
-and its first button, measured when it fires (`weekOkTop`), so it
-lands where you are already looking and over nothing but the card's padding.
+- **It waits for the import's grow to finish** (`IMPORT_GROW_MS + 120`). The
+  grow pins the card to a height measured without the pill, so opening during
+  it is clipped and then snaps when the pin is released. Measured: released at
+  902ms, pill opening 950–1220ms, no jump.
+- **The tick's `animationDelay` matches that**, because the pill is mounted
+  closed: undelayed, the pop finishes before anyone can see it.
+- **No shadow** — the CollapseBody clips to its box.
+- **Where it sits took five goes**, all of which Liam turned down: a
+  full-screen tick, a fixed toast at the top of the screen (over the logo,
+  "visually unappealing"), the bottom ("too out of the way"), straddling the
+  card's top edge ("don't overlap container boundaries"), and centred in the
+  card's top gap (which was the dead space). Don't move it out of the card again
+  without asking.
+
+**The pill is the only word on a right week.** The card has no week line for it
+— Liam had it removed after trying it as a serif title (too loud) and as a line
+that folded away after 4s. The line only renders for a week that is wrong or
+unreadable, and the Skip row's 16px top margin only applies under it.
 
 **A wrong week shows only the dates and the warning icon**, with the reason as
 a hover tip (`WeekWarn`, also on keyboard focus) that opens ABOVE the dates
