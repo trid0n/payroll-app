@@ -1541,6 +1541,11 @@ above the week line; it now has its own block with the same visibility.
   Liam wanted it to read as "exit back to single view". It was a text chip in
   the stats row, then a chip in this corner. It mirrors the people icon in the
   focus card's bottom-left, which goes the other way.
+- **The upload button hides once a week is loaded, in Show all too** (Liam
+  asked why it was still there). The import controls render only while
+  `shifts` is empty. A wrong week has the Re-upload chip; a right one is
+  cleared by reloading the page, since an uncommitted import is not saved
+  (checked: a reload lands back on the upload button).
 - **Nothing is printed on a successful import** — no filename and no "CSV
   loaded." (Liam). `parseMsg` only renders when `parseOk` is false; the week
   check and the right-week pill say what went in.

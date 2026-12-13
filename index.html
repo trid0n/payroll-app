@@ -4142,12 +4142,15 @@ function App() {
           {/* No heading above it in one-at-a-time, so nothing for the gap to
               separate: it was a dead 16px above "Skip to commit" (Liam). */}
           <CollapseBody open topGap={focusMode ? 0 : 16}>
-          {/* One-at-a-time is for reading one person's figures into Payroller, so
+          {/* Hidden once a week is loaded, in both views (Liam asked for Show all
+              to match). A wrong week has its own Re-upload chip, and a right one
+              is cleared by a reload, since an uncommitted week is not saved.
+              One-at-a-time is for reading one person's figures into Payroller, so
               everything that isn't that person gets out of the way: the import
               controls here, and the commit and cross-check below the table.
               Only once a week is actually loaded, though — focus mode is the
               default now, and hiding these before then leaves no way to import. */}
-          {(!focusMode || shifts.length === 0) && (
+          {shifts.length === 0 && (
           <>
           {/* Nothing imported yet, so the card is the button and nothing else. It
               held a person-card's height for a while, on the idea that the card
