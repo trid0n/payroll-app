@@ -3838,14 +3838,19 @@ function App() {
     ghost.replaceChildren();
     inner.style.visibility = ""; inner.style.opacity = ""; inner.style.transition = "";
     ghost.style.opacity = ""; ghost.style.transition = "";
-    el.style.transition = "none";
-    el.style.height = "";
+    /* The box is pinned at the OLD height before anything reads layout, and the
+       new height is read off the inner content instead. Measuring the box
+       released (height "") lays the page out at the short height for an
+       instant, and that is enough for the browser to clamp the scroll position
+       straight to where the collapse ends — the page jumped there and the
+       slide then played out below it. */
     const from = start.h;
-    const to = el.getBoundingClientRect().height;
-    if (Math.abs(to - from) < 1) { el.style.transition = ""; el.style.overflow = ""; return; }
-    const shrinking = to < from;
-    el.style.overflow = "hidden";
+    el.style.transition = "none";
     el.style.height = `${from}px`;
+    el.style.overflow = "hidden";
+    const to = inner.getBoundingClientRect().height;
+    if (Math.abs(to - from) < 1) { el.style.height = ""; el.style.transition = ""; el.style.overflow = ""; return; }
+    const shrinking = to < from;
     if (shrinking) {
       ghost.appendChild(start.snap);
       inner.style.visibility = "hidden";
@@ -3857,22 +3862,30 @@ function App() {
     const ms = Math.round(Math.min(1100, 550 + Math.abs(to - from) / 4));
     el.style.transition = `height ${ms}ms cubic-bezier(.45,.05,.25,1)`;
     el.style.height = `${to}px`;
-    /* Growing pushes the dropdown off the bottom of the screen. If it was in
-       view, the page follows it down each frame, so the slide ends looking at
-       the bottom of the list (Liam: "scroll down to the bottom"). */
+    /* If the dropdown was in view, the page follows it each frame, so it stays
+       put on screen and the scroll rides the slide's own easing. Growing, that
+       ends at the bottom of the list (Liam: "scroll down to the bottom");
+       collapsing, the page eases back up with the box rather than being left
+       for the browser to clamp it ("gradually scroll back up"). Clamped at the
+       top of the page by scrollBy itself. */
     const row = kmFyRowRef.current;
-    if (!shrinking && row && start.rowBottom != null && start.rowBottom <= window.innerHeight) {
-      const t0 = performance.now();
-      const pin = () => {
+    let pinStep = null;
+    if (row && start.rowBottom != null && start.rowBottom >= 0 && start.rowBottom <= window.innerHeight) {
+      pinStep = () => {
         const drift = row.getBoundingClientRect().bottom - start.rowBottom;
-        if (drift > 0.5) window.scrollBy(0, drift);
-        if (performance.now() - t0 < ms + 40) el._sbPin = requestAnimationFrame(pin);
+        if (Math.abs(drift) > 0.5) window.scrollBy(0, drift);
       };
-      el._sbPin = requestAnimationFrame(pin);
+      // Runs until the end timer stops it, not on a clock of its own: frames can
+      // arrive late, and a loop that times out first leaves the page short.
+      const loop = () => { pinStep(); el._sbPin = requestAnimationFrame(loop); };
+      el._sbPin = requestAnimationFrame(loop);
     }
     // A timer rather than transitionend, which never fires if the transition didn't run.
     el._sbSlide = setTimeout(() => {
+      cancelAnimationFrame(el._sbPin);
       el.style.height = ""; el.style.transition = "";
+      // After the release, so the last correction is against the final height.
+      if (pinStep) pinStep();
       if (!shrinking) { el.style.overflow = ""; return; }
       /* The closed-in old weeks hand over to the new year's with a short
          crossfade. overflow stays hidden until the ghost is gone: it is the
@@ -6868,12 +6881,8 @@ function Dropdown({ value, onChange, options, placeholder, T, width, height }) {
                  border: `1px solid ${T.inputBorder}`, borderRadius: 9, padding: "6px 9px", fontFamily: DD_FONT, fontSize: 13, fontWeight: 600,
                  background: T.inputBg, color: selected ? T.text : T.textFaint, cursor: "pointer",
                  transition: "border-color 0.15s ease, box-shadow 0.15s ease", boxShadow: open ? `0 0 0 3px ${T.accent}2A` : "none", borderColor: open ? T.accent : T.inputBorder }}>
-        {/* The trigger has no room for the note's pill, so a dot in the empty
-            balancing column carries it, named in the tooltip. */}
-        {selected && selected.note
-          ? <span title={selected.note} style={{ width: 7, height: 7, borderRadius: "50%", background: T.accent, justifySelf: "center" }} />
-          : <span />}
-        <span title={selected && selected.note ? `${selected.label} (${selected.note})` : undefined} style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", textAlign: "center", fontVariantNumeric: "tabular-nums" }}>{selected ? selected.label : placeholder || "— choose —"}</span>
+        <span />
+        <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", textAlign: "center", fontVariantNumeric: "tabular-nums" }}>{selected ? selected.label : placeholder || "— choose —"}</span>
         <ChevronDown size={14} style={{ transform: open ? "rotate(180deg)" : "rotate(0deg)", transition: "transform 0.22s ease", flexShrink: 0, color: T.textDim }} />
       </button>
       {panel}

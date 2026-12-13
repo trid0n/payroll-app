@@ -668,13 +668,23 @@ nothing needed re-keying or migrating.
   ended let it spill below the card for the 220ms fade — Liam saw it as the
   list jolting back open at the last week. Check: `scrollHeight` must never
   rise during a shrink.
-- **Growing follows the dropdown down the page.** If the dropdown row was on
-  screen when the year was picked, a rAF loop `scrollBy`s the drift each frame,
-  so it stays put and the slide ends at the bottom of the list. Not done when
-  shrinking: the page shortening brings the row back up by itself.
+- **The page follows the dropdown, both ways.** If the dropdown row was on
+  screen when the year was picked, a rAF loop `scrollBy`s its drift each frame,
+  so it stays put and the scroll rides the slide's own easing: growing ends at
+  the bottom of the list, collapsing eases back up. The loop runs until the end
+  timer stops it (not on its own clock — frames can arrive late and a timed-out
+  loop left the page short), and the last correction runs AFTER the height is
+  released, against the final height.
+- **Never read the box's layout at its new height before pinning it.** The
+  effect used to set `height: ""` and measure the box; that one layout at the
+  short height made the browser clamp the scroll straight to where a collapse
+  ends, so the page jumped there on click and the slide played out below it
+  (Liam: "jolting to the target destination"). The box is pinned at the old
+  height first and the new height is read off the inner content. Check: scroll
+  read synchronously right after the option click must equal scroll before it.
 - **The current year is marked**: an outlined "current" pill on its row in the
-  list, and a blue dot in the trigger's empty left column when it is the one
-  selected (the 130px trigger has no room for the pill). It is a generic
+  open list. There was also a blue dot on the closed trigger; Liam had it
+  removed — the pill when the list is open is enough. It is a generic
   `note` field on a `Dropdown` option, unused by the other dropdowns. The pill
   sits in the row's symmetric 78px padding so its label stays centred in line
   with the others; at 62px the 60px pill overlapped the bold label.
