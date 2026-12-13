@@ -608,7 +608,6 @@ const Plus = (p) => <Icon {...p}><line x1="12" y1="5" x2="12" y2="19" /><line x1
 const Undo2 = (p) => <Icon {...p}><path d="M9 14 4 9l5-5" /><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5v0a5.5 5.5 0 0 1-5.5 5.5H11" /></Icon>;
 const CalendarDays = (p) => <Icon {...p}><rect x="3" y="4" width="18" height="18" rx="2" /><line x1="16" y1="2" x2="16" y2="6" /><line x1="8" y1="2" x2="8" y2="6" /><line x1="3" y1="10" x2="21" y2="10" /></Icon>;
 const AlertTriangle = (p) => <Icon {...p}><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z" /><line x1="12" y1="9" x2="12" y2="13" /><line x1="12" y1="17" x2="12.01" y2="17" /></Icon>;
-const ListRows = (p) => <Icon {...p}><line x1="8" y1="6" x2="21" y2="6" /><line x1="8" y1="12" x2="21" y2="12" /><line x1="8" y1="18" x2="21" y2="18" /><line x1="3" y1="6" x2="3.01" y2="6" /><line x1="3" y1="12" x2="3.01" y2="12" /><line x1="3" y1="18" x2="3.01" y2="18" /></Icon>;
 const SkipForward = (p) => <Icon {...p}><polygon points="5 4 15 12 5 20 5 4" /><line x1="19" y1="5" x2="19" y2="19" /></Icon>;
 
 
@@ -4356,7 +4355,7 @@ function App() {
                         left to skip past once you are there. */}
                     <button className="sb-cornerbtn sb-cornerbtn-left" data-tip="Show all" aria-label="Show all"
                             onClick={() => switchFocusMode(false)}>
-                      <ListRows size={16} />
+                      <Users size={16} />
                     </button>
                     <button className="sb-cornerbtn sb-cornerbtn-right" data-tip="Skip to commit" aria-label="Skip to commit"
                             onClick={jumpToCommit} tabIndex={isCrossCheck ? -1 : 0} aria-hidden={isCrossCheck}

@@ -1124,7 +1124,8 @@ above the week line; it now has its own block with the same visibility.
     the button's own label still says Time Entries, and why that export and not
     the other is in "Business context" above.
   - **Show all and Skip to commit are icons in the card's bottom corners**
-    (`.sb-cornerbtn`, Show all left, Skip right), named by a hover tip that is
+    (`.sb-cornerbtn`; Show all left as the people icon, which Liam picked over a
+    list, a table and a stack; Skip right), named by a hover tip that is
     the button's own `::after`, at Liam's request — they were a pair of chips
     centred above the name. They are absolute against the card (which is
     `position: relative` for them), so they follow it as it grows and add no
