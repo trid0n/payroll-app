@@ -1123,15 +1123,16 @@ above the week line; it now has its own block with the same visibility.
     specifically" note that used to sit above it is gone at his request too;
     the button's own label still says Time Entries, and why that export and not
     the other is in "Business context" above.
-  - **"Skip to commit" collapses rather than unmounting** on the cross-check
-    card, so "Show all" slides across into the middle instead of jumping there.
-    It is the `1fr`→`0fr` grid trick `CollapseBody` uses, turned on its side:
-    the button keeps its own width inside (`whiteSpace: nowrap`) and the column
-    closes over it, which is what makes it travel rather than reflow to a
-    narrow column. The clipped button is **not** a hit target —
-    `elementFromPoint` over its box returns "Show all" or the row, never it —
-    so it needs no `pointer-events` guard; `tabIndex: -1` keeps it off the tab
-    order.
+  - **Show all and Skip to commit are icons in the card's bottom corners**
+    (`.sb-cornerbtn`, Show all left, Skip right), named by a hover tip that is
+    the button's own `::after`, at Liam's request — they were a pair of chips
+    centred above the name. They are absolute against the card (which is
+    `position: relative` for them), so they follow it as it grows and add no
+    height; the content at the card's foot is always centred and narrower
+    than the gap between them. Skip fades out on the cross-check card, where
+    there is nothing left to skip past. The tip is pinned to the card's side of
+    each button so it can't run past the card edge. Neither shows while the
+    km/overnight questions are open.
   - **The card narrows to `FOCUS_CARD_WIDTH`** while that is all that's on
     screen (`focusNarrow`). The cross-check card is narrowed with it, at Liam's
     request, so the card is one width from the first person to the moment you

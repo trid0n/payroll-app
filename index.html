@@ -608,6 +608,8 @@ const Plus = (p) => <Icon {...p}><line x1="12" y1="5" x2="12" y2="19" /><line x1
 const Undo2 = (p) => <Icon {...p}><path d="M9 14 4 9l5-5" /><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5v0a5.5 5.5 0 0 1-5.5 5.5H11" /></Icon>;
 const CalendarDays = (p) => <Icon {...p}><rect x="3" y="4" width="18" height="18" rx="2" /><line x1="16" y1="2" x2="16" y2="6" /><line x1="8" y1="2" x2="8" y2="6" /><line x1="3" y1="10" x2="21" y2="10" /></Icon>;
 const AlertTriangle = (p) => <Icon {...p}><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z" /><line x1="12" y1="9" x2="12" y2="13" /><line x1="12" y1="17" x2="12.01" y2="17" /></Icon>;
+const ListRows = (p) => <Icon {...p}><line x1="8" y1="6" x2="21" y2="6" /><line x1="8" y1="12" x2="21" y2="12" /><line x1="8" y1="18" x2="21" y2="18" /><line x1="3" y1="6" x2="3.01" y2="6" /><line x1="3" y1="12" x2="3.01" y2="12" /><line x1="3" y1="18" x2="3.01" y2="18" /></Icon>;
+const SkipForward = (p) => <Icon {...p}><polygon points="5 4 15 12 5 20 5 4" /><line x1="19" y1="5" x2="19" y2="19" /></Icon>;
 
 
 /* =========================================================================
@@ -3888,6 +3890,25 @@ function App() {
            clips to its box, and a shadow would be cut off at the edges. */
         .sb-weekok { display: inline-flex; align-items: center; gap: 9px; padding: 9px 18px 9px 14px;
           border-radius: 999px; font-size: 14px; white-space: nowrap; }
+        /* Show all / Skip to commit in the focus card's bottom corners. The tip
+           is the button's own ::after, opening above it and pinned to the card's
+           side of the button so it never runs past the card edge. */
+        .sb-cornerbtn { all: unset; box-sizing: border-box; position: absolute; bottom: 16px; z-index: 2;
+          width: 34px; height: 34px; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center;
+          cursor: pointer; color: ${T.textDim}; background: ${T.accentSoft}; border: 1px solid ${T.cardBorder};
+          transition: color 0.15s ease, border-color 0.15s ease, opacity 0.22s linear; }
+        .sb-cornerbtn-left { left: 16px; }
+        .sb-cornerbtn-right { right: 16px; }
+        .sb-cornerbtn:hover, .sb-cornerbtn:focus-visible { color: ${T.accent}; border-color: ${T.accent}66; }
+        .sb-cornerbtn::after { content: attr(data-tip); position: absolute; bottom: calc(100% + 8px);
+          white-space: nowrap; pointer-events: none; opacity: 0; transform: translateY(3px);
+          transition: opacity 0.15s ease, transform 0.15s ease;
+          padding: 5px 10px; border-radius: 8px; background: ${T.card}; border: 1px solid ${T.cardBorder};
+          box-shadow: 0 6px 16px rgba(0,0,0,0.25); color: ${T.textDim}; font-size: 12px; font-weight: 600;
+          font-family: ui-sans-serif, system-ui, -apple-system, sans-serif; }
+        .sb-cornerbtn-left::after { left: 0; }
+        .sb-cornerbtn-right::after { right: 0; }
+        .sb-cornerbtn:hover::after, .sb-cornerbtn:focus-visible::after { opacity: 1; transform: translateY(0); }
         /* The wrong-week reason, shown on hover or keyboard focus (WeekWarn). */
         .sb-weekwarn { display: inline-flex; align-items: center; gap: 8px; cursor: help; border-radius: 6px; outline: none; }
         .sb-weekwarn:focus-visible { box-shadow: 0 0 0 2px ${T.warn}; }
@@ -4052,7 +4073,7 @@ function App() {
         {/* Import CSV */}
         {activeTab === "sec-import" && (
         <section id="sec-import" className="sb-card" ref={cardRef}
-          style={{ ...S.cardStyle,
+          style={{ ...S.cardStyle, position: "relative",
                    /* width alongside the max-width, or the card shrink-wraps its
                       content in the flex column it sits in and changes size as you
                       arrow past someone who didn't work — that panel is narrower
@@ -4329,34 +4350,24 @@ function App() {
                    taken effect. Everything about them lives in the CSS block below. */
                 return (
                   <div>
-                    {/* Centred, and clear of the wrong-week line when there is one — pushed to the
-                        right they read as a corner widget, and sitting tight under
-                        that line they read as part of the sentence. */}
-                    <div style={{ display: "flex", justifyContent: "center", marginTop: importWeekCheck && !importWeekCheck.correct ? 16 : 0 }}>
-                      {/* Gone on the cross-check card itself — there is nothing left to
-                          skip past once you are already there. Collapsed rather than
-                          unmounted, so Show all slides across into the middle instead
-                          of jumping there: the same 1fr→0fr trick CollapseBody uses,
-                          turned on its side. The button keeps its own width inside
-                          (nowrap) and is clipped by the column closing over it, which
-                          is what makes it travel rather than reflow. */}
-                      <div style={{ display: "grid", gridTemplateColumns: isCrossCheck ? "0fr" : "1fr",
-                                    marginRight: isCrossCheck ? 0 : 8, opacity: isCrossCheck ? 0 : 1,
-                                    transition: "grid-template-columns 0.32s cubic-bezier(.4,0,.2,1), margin-right 0.32s cubic-bezier(.4,0,.2,1), opacity 0.22s linear" }}>
-                        <div style={{ overflow: "hidden", minWidth: 0 }}>
-                          <button className="sb-focuschip" style={{ ...focusChip, whiteSpace: "nowrap" }}
-                                  onClick={jumpToCommit} tabIndex={isCrossCheck ? -1 : 0} aria-hidden={isCrossCheck}>
-                            Skip to commit
-                            <ChevronDown size={13} style={{ transform: "rotate(-90deg)" }} />
-                          </button>
-                        </div>
-                      </div>
-                      <button className="sb-focuschip" style={{ ...focusChip, whiteSpace: "nowrap" }} onClick={() => switchFocusMode(false)}>Show all</button>
-                    </div>
+                    {/* Show all and Skip to commit as icons in the card's bottom
+                        corners (Liam), named by a hover tip. Absolute against the
+                        card, so they follow it as it grows and add no height. Skip
+                        fades out on the cross-check card itself — there is nothing
+                        left to skip past once you are there. */}
+                    <button className="sb-cornerbtn sb-cornerbtn-left" data-tip="Show all" aria-label="Show all"
+                            onClick={() => switchFocusMode(false)}>
+                      <ListRows size={16} />
+                    </button>
+                    <button className="sb-cornerbtn sb-cornerbtn-right" data-tip="Skip to commit" aria-label="Skip to commit"
+                            onClick={jumpToCommit} tabIndex={isCrossCheck ? -1 : 0} aria-hidden={isCrossCheck}
+                            style={{ opacity: isCrossCheck ? 0 : 1, pointerEvents: isCrossCheck ? "none" : "auto" }}>
+                      <SkipForward size={16} />
+                    </button>
                     {/* The name used to sit tight under the chips, which read as a
-                        label on it rather than as controls of their own — worse once
-                        the card narrowed and they were nearly touching. */}
-                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, maxWidth: 480, margin: "30px auto 0" }}>
+                        label on it rather than as controls of their own. With the
+                        chips gone it only needs space under a wrong-week line. */}
+                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, maxWidth: 480, margin: `${importWeekCheck && !importWeekCheck.correct ? 16 : 0}px auto 0` }}>
                       <button className="sb-focusnav sb-focusnav-prev" onClick={() => stepFocus(-1)} aria-label="Previous person">
                         <span className="sb-navglyph"><ChevronDown size={20} style={{ transform: "rotate(90deg)" }} /></span>
                       </button>
