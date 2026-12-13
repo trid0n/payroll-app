@@ -749,6 +749,14 @@ It renders *outside* the `(!focusMode || shifts.length === 0)` block that wraps
 the upload controls. That block hides as soon as a week loads and one-at-a-time
 takes over, which is exactly when you most need telling which week you're on.
 
+**A right week's line only stays for a moment** (`weekLineGone`,
+`WEEK_LINE_MS`, 4s from the popup): it folds away in a CollapseBody, since it
+says the same as the popup and is otherwise just a line between you and the
+week. A wrong or unreadable week stays put. It once grew into a serif title
+with an uppercase caption — Liam found that too loud, so don't. The timer is
+keyed on its own counter, not `weekOkFlash`, which the popup's timer resets
+at 2.6s and would cancel it.
+
 **The green tick is the `correct` flag on the result**, not the tone. "ok" also
 covers a week whose dates couldn't be read, which is unchecked rather than
 right, and a tick on that would be a lie. `T.tickGreen` is the only green in
