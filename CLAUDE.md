@@ -626,6 +626,29 @@ invisible, because nothing is there to notice.
 - Two sheets inside the same week collapse to one week, so a split import can't
   invent a gap.
 
+### The FY dropdown in Km's History (`exportFY`)
+
+It used to do nothing but label the PDF. Liam: "this dropdown does nothing
+currently. I want it to store the data for that year". It now picks which
+financial year the whole tab is about. **No new storage**: every committed sheet
+already carries its dates, so a week belongs to `fyOfISO(sheet.dateFrom)` and
+nothing needed re-keying or migrating.
+
+- The list, the empty state, **Delete all** (now only the year on screen, and
+  its confirm says which) and the PDF all follow the selected year. Committing
+  a week switches the dropdown to that week's year, so you see where it went.
+- **`kmYTD` only ever moves for current-year weeks** (`sheetCountsToYTD`). It
+  is reset at rollover, so deleting or correcting a week from an earlier year
+  used to subtract from this year's figure — reachable for the first time now
+  that past years are on screen.
+- For a past year the expanded week's third column is that person's total over
+  that year's weeks (`kmTotalsForFY`), and so is the PDF; the current year keeps
+  `kmYTD`, which can carry a hand-entered opening figure the sheets don't.
+- Gap placeholders are still computed over **all** sheets and then filtered by
+  each missing week's own date, so a gap straddling 30 June splits between the
+  two years instead of vanishing from both.
+- The choice is not remembered across a reload; it opens on the current year.
+
 ### Per-person km history (Current Rates tab)
 
 The table reads **Name, Level, Km YTD, Km rate now, Km to threshold, then the
@@ -695,7 +718,7 @@ financial year, with a running total — the breakdown behind their Km YTD.
   row.
 
 - The financial year is derived from today (`fyOfISO`, 1 July to 30 June), not
-  from the `exportFY` dropdown, which lives on a different tab and would be
+  from the `exportFY` dropdown, which lives on the Km's History tab and would be
   invisible here. `kmYTD` is reset at rollover, so the current FY is what that
   figure represents.
 - Weeks where they drove nothing are kept, not skipped. A km history with holes

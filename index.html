@@ -3460,6 +3460,8 @@ function App() {
        these three, so no render ever sees that pairing. */
     setCommittedSheets(nextCommittedSheets);
     setRoster(nextRoster);
+    // Km's History only lists the chosen year, so show the one this week landed in.
+    if (record.dateFrom) setExportFY(fyOfISO(record.dateFrom));
     resetImport();
     // Committing used to write a backup file, and the save to storage rode along
     // inside that. Now that every change goes straight to the database, the file
@@ -3471,28 +3473,37 @@ function App() {
     setTimeout(() => { setCommitted(false); }, 6000);
   };
 
+  /* kmYTD is reset at rollover, so it only ever holds the current year's km. A
+     week from an earlier year must not move it when deleted or corrected —
+     reachable now that the FY dropdown lists past years. */
+  const sheetCountsToYTD = (sheet) => fyOfISO(sheet.dateFrom) === currentFY;
+
   const deleteSheet = (id) => {
     const sheet = committedSheets.find((s) => s.id === id);
     if (!sheet) return;
-    const nextRoster = roster.map((r) => { const snap = sheet.perEmployee[r.id]; return snap && snap.weekKm > 0 ? { ...r, kmYTD: Math.max(0, (r.kmYTD || 0) - snap.weekKm) } : r; });
+    const nextRoster = !sheetCountsToYTD(sheet) ? roster : roster.map((r) => { const snap = sheet.perEmployee[r.id]; return snap && snap.weekKm > 0 ? { ...r, kmYTD: Math.max(0, (r.kmYTD || 0) - snap.weekKm) } : r; });
     const nextCommittedSheets = committedSheets.filter((s) => s.id !== id);
     setRoster(nextRoster);
     setCommittedSheets(nextCommittedSheets);
     persist({ roster: nextRoster, committedSheets: nextCommittedSheets });
   };
 
+  // Deletes the year on screen only; every other year's weeks are left alone.
   const deleteAllSheets = () => {
+    const doomed = committedSheets.filter((s) => fyOfISO(s.dateFrom) === exportFY);
     const nextRoster = roster.map((r) => {
       let totalKm = 0;
-      for (const sheet of committedSheets) {
+      for (const sheet of doomed) {
+        if (!sheetCountsToYTD(sheet)) continue;
         const snap = sheet.perEmployee[r.id];
         if (snap && snap.weekKm > 0) totalKm += snap.weekKm;
       }
       return totalKm > 0 ? { ...r, kmYTD: Math.max(0, (r.kmYTD || 0) - totalKm) } : r;
     });
+    const nextCommittedSheets = committedSheets.filter((s) => !doomed.includes(s));
     setRoster(nextRoster);
-    setCommittedSheets([]);
-    persist({ roster: nextRoster, committedSheets: [] });
+    setCommittedSheets(nextCommittedSheets);
+    persist({ roster: nextRoster, committedSheets: nextCommittedSheets });
   };
 
   // Corrects a km figure inside an already-committed sheet (e.g. you spot a
@@ -3509,7 +3520,7 @@ function App() {
       if (s.id !== sheetId) return s;
       return { ...s, perEmployee: { ...s.perEmployee, [empId]: { ...s.perEmployee[empId], weekKm: newKm } } };
     });
-    const nextRoster = roster.map((r) => (r.id === empId ? { ...r, kmYTD: Math.max(0, (r.kmYTD || 0) + delta) } : r));
+    const nextRoster = !sheetCountsToYTD(sheet) ? roster : roster.map((r) => (r.id === empId ? { ...r, kmYTD: Math.max(0, (r.kmYTD || 0) + delta) } : r));
     setCommittedSheets(nextCommittedSheets);
     setRoster(nextRoster);
     persist({ committedSheets: nextCommittedSheets, roster: nextRoster });
@@ -3629,7 +3640,12 @@ function App() {
   };
 
   const exportFYPDF = () => {
-    const rows = roster.map((p) => ({ name: p.name, km: Math.round(p.kmYTD || 0) })).filter((r) => r.km > 0 || true);
+    /* The current year prints kmYTD, which can carry a hand-entered opening
+       figure the sheets don't. Any other year has no YTD figure left (it is
+       reset at rollover), so its total comes from that year's weeks. */
+    const rows = exportFY === currentFY
+      ? roster.map((p) => ({ name: p.name, km: Math.round(p.kmYTD || 0) }))
+      : Object.values(kmTotalsForFY(exportFY)).map((t) => ({ name: t.name, km: Math.round(t.km) })).sort((a, b) => a.name.localeCompare(b.name));
     const fyLabel = `FY ${exportFY || "—"}`;
 
     const pageWidth = 595.28, pageHeight = 841.89;
@@ -3773,6 +3789,22 @@ function App() {
     for (let y = startYear - 2; y <= startYear + 30; y++) arr.push({ value: `${y}-${String(y + 1).slice(-2)}`, label: `FY ${y}-${String(y + 1).slice(-2)}` });
     return arr;
   }, []);
+
+  // Each person's km over one financial year's committed weeks, keyed by id.
+  function kmTotalsForFY(fy) {
+    const totals = {};
+    for (const sheet of committedSheets) {
+      if (fyOfISO(sheet.dateFrom) !== fy) continue;
+      for (const pid of Object.keys(sheet.perEmployee || {})) {
+        const rec = sheet.perEmployee[pid];
+        const t = totals[pid] = totals[pid] || { name: (roster.find((r) => r.id === pid) || rec).name, km: 0 };
+        t.km += rec.weekKm || 0;
+      }
+    }
+    return totals;
+  }
+  const fySheets = useMemo(() => committedSheets.filter((s) => fyOfISO(s.dateFrom) === exportFY), [committedSheets, exportFY]);
+  const fyKmTotals = useMemo(() => kmTotalsForFY(exportFY), [committedSheets, exportFY, roster]);
 
   return (
     <div style={{ minHeight: "100vh", background: T.page, fontFamily: "ui-sans-serif, system-ui, -apple-system, sans-serif", color: T.text, transition: "background 0.2s ease, color 0.2s ease" }}>
@@ -5133,7 +5165,7 @@ function App() {
               <span style={{ color: T.good }}>✓ Sheet committed — km's added to each person's YTD, and saved online.</span>
             </div>
           )}
-          {committedSheets.length > 0 && (
+          {fySheets.length > 0 && (
             <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 10, marginTop: 10, flexWrap: "wrap" }}>
               <button className="sb-btn-hover" style={{ ...S.btnGhost, color: confirmDeleteAllSheets ? T.warn : S.btnGhost.color }} onClick={() => {
                 if (!confirmDeleteAllSheets) { setConfirmDeleteAllSheets(true); setTimeout(() => setConfirmDeleteAllSheets(false), 4000); return; }
@@ -5142,12 +5174,12 @@ function App() {
               }}>
                 <Trash2 size={13} /> Delete all
               </button>
-              {confirmDeleteAllSheets && <span style={{ fontSize: 11.5, color: T.warn, fontWeight: 600 }}>Click again to confirm — deletes all history</span>}
+              {confirmDeleteAllSheets && <span style={{ fontSize: 11.5, color: T.warn, fontWeight: 600 }}>Click again to confirm — deletes all of FY {exportFY}</span>}
               {confirmDeleteAllSheets && <button className="sb-btn-hover" style={S.btnGhost} onClick={() => setConfirmDeleteAllSheets(false)}>Cancel</button>}
             </div>
           )}
-          {committedSheets.length === 0 ? (
-            <p style={{ fontSize: 13, color: T.textDim, marginTop: 10 }}>Nothing committed yet.</p>
+          {fySheets.length === 0 ? (
+            <p style={{ fontSize: 13, color: T.textDim, marginTop: 10 }}>Nothing committed for FY {exportFY}.</p>
           ) : (
             <div style={{ marginTop: 12, display: "flex", flexDirection: "column", gap: 8 }}>
               {(() => {
@@ -5168,7 +5200,10 @@ function App() {
                     delete gapAfterWeek[run.before];
                   }
                 }
-                return out;
+                /* Built over every year and filtered afterwards, so a gap that
+                   straddles 30 June splits between the two years by each missing
+                   week's own date rather than vanishing from both. */
+                return out.filter((e) => fyOfISO(e.kind === "gap" ? e.week : e.sheet.dateFrom) === exportFY);
               })().map((entry) => {
                 if (entry.kind === "gap") {
                   return (
@@ -5239,7 +5274,7 @@ function App() {
                               "Km this week" sits straight under the "N staff" above it. Sized to
                               content, it drifted off that line as names got longer. */}
                           <colgroup><col style={{ width: "33.333%" }} /><col style={{ width: "33.334%" }} /><col style={{ width: "33.333%" }} /></colgroup>
-                          <thead><tr>{["Name", "Km this week", "Km YTD now"].map((h) => <th key={h} style={{ ...S.thStyle, borderBottom: `1px solid ${T.divider}` }}>{h}</th>)}</tr></thead>
+                          <thead><tr>{["Name", "Km this week", exportFY === currentFY ? "Km YTD now" : `Km FY ${exportFY}`].map((h) => <th key={h} style={{ ...S.thStyle, borderBottom: `1px solid ${T.divider}` }}>{h}</th>)}</tr></thead>
                           <tbody>
                             {people.sort((a, b) => a.name.localeCompare(b.name)).map((p) => {
                               const rosterPerson = roster.find((r) => r.id === p.id);
@@ -5250,7 +5285,7 @@ function App() {
                                   <td style={td}>
                                     <input type="number" step="1" min="0" value={p.weekKm} onChange={(ev) => editSheetKm(sheet.id, p.id, ev.target.value)} style={{ ...S.inputStyle, width: 70, textAlign: "center" }} />
                                   </td>
-                                  <td style={td}>{rosterPerson ? rosterPerson.kmYTD.toLocaleString() : "—"} km</td>
+                                  <td style={td}>{exportFY !== currentFY ? `${(fyKmTotals[p.id] ? fyKmTotals[p.id].km : 0).toLocaleString()} km` : rosterPerson ? `${rosterPerson.kmYTD.toLocaleString()} km` : "— km"}</td>
                                 </tr>
                               );
                             })}
