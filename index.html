@@ -3186,10 +3186,16 @@ function App() {
      committed, and that is not a moment to celebrate. */
   const weekOkPending = useRef(false);
   const [weekOkFlash, setWeekOkFlash] = useState(0);
+  // Where the card's top edge is when the popup fires: it straddles that
+  // edge, so it lands where you are already looking (Liam: the bottom of
+  // the screen was too out of the way, the top of it sat over the logo).
+  const [weekOkTop, setWeekOkTop] = useState(18);
   useEffect(() => {
     if (!weekOkPending.current || !importWeekCheck) return;
     weekOkPending.current = false;
     if (!importWeekCheck.correct) return;
+    const r = cardRef.current && cardRef.current.getBoundingClientRect();
+    setWeekOkTop(r ? Math.max(12, r.top - 21) : 18);
     setWeekOkFlash((k) => k + 1);
   }, [importWeekCheck]);
   useEffect(() => {
@@ -3768,7 +3774,7 @@ function App() {
     <div style={{ minHeight: "100vh", background: T.page, fontFamily: "ui-sans-serif, system-ui, -apple-system, sans-serif", color: T.text, transition: "background 0.2s ease, color 0.2s ease" }}>
       {weekOkFlash > 0 && importWeekCheck && (
         <div key={weekOkFlash} className="sb-weekok" role="status" aria-live="polite"
-          style={{ background: T.card, border: `1px solid ${T.cardBorder}`, color: T.text }}>
+          style={{ top: weekOkTop, background: T.card, border: `1px solid ${T.cardBorder}`, color: T.text }}>
           <CheckCircle2 size={20} className="sb-tickpop" style={{ color: T.tickGreen, flexShrink: 0 }} />
           <span style={{ fontWeight: 700 }}>{importWeekCheck.label}</span>
           <span style={{ color: T.textDim }}>· the week just gone</span>
@@ -3889,14 +3895,13 @@ function App() {
            keyframes own transform. The tick reuses sb-tickpop, the app's one way
            of saying something landed. */
         @keyframes sb-weekok {
-          0% { opacity: 0; transform: translateY(16px); }
+          0% { opacity: 0; transform: translateY(-10px) scale(0.96); }
           10% { opacity: 1; transform: translateY(0); }
           82% { opacity: 1; transform: translateY(0); }
-          100% { opacity: 0; transform: translateY(6px); }
+          100% { opacity: 0; transform: translateY(-4px); }
         }
-        /* Bottom centre, rising like a toast. It sat at the top for a while,
-           over the logo, which Liam found visually unappealing. */
-        .sb-weekok { position: fixed; bottom: 32px; left: 0; right: 0; margin: 0 auto; width: fit-content;
+        /* top is set inline, from the card's top edge (weekOkTop). */
+        .sb-weekok { position: fixed; left: 0; right: 0; margin: 0 auto; width: fit-content;
           z-index: 2000; pointer-events: none;
           display: flex; align-items: center; gap: 9px; padding: 10px 18px 10px 14px;
           border-radius: 999px; font-size: 14px; white-space: nowrap;
