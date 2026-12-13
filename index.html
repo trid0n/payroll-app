@@ -3975,12 +3975,13 @@ function App() {
         }
         .sb-btnpop { animation: sb-btnpop 520ms ease-out; }
         a { color: ${T.accent}; }
-        /* The Undo/theme controls are pinned to the top right so the title can sit
+        /* The Undo/theme controls are pinned to the right, centred on the header's
+           middle (Liam), so the title can sit
            centred. Once there isn't room for both across, drop them back into normal
            flow rather than letting them overlap the title. */
         @media (max-width: 1080px) {
           .sb-headeractions {
-            position: static !important; max-width: none !important; text-align: center !important;
+            position: static !important; transform: none !important; max-width: none !important; text-align: center !important;
             justify-content: center; margin-top: 12px;
           }
         }
@@ -4014,7 +4015,7 @@ function App() {
             </div>
             <h1 className="sb-h1" style={{ fontFamily: "ui-serif, Georgia, serif", fontSize: 30, fontWeight: 600, margin: 0, color: HEADER_TEXT }}>Timesheet calculator</h1>
           </div>
-          <div className="sb-headeractions" style={{ position: "absolute", top: 0, right: 0, display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+          <div className="sb-headeractions" style={{ position: "absolute", top: "50%", transform: "translateY(-50%)", right: 0, display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
             {/* The tabs live behind this cog, beside Undo (Liam). Half a turn each way,
                 so opening and closing read as one movement and its undo. Filled while
                 you are on any tab but Import with the row folded, so the header still
