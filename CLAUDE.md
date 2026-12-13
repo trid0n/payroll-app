@@ -686,8 +686,9 @@ nothing needed re-keying or migrating.
   open list. There was also a blue dot on the closed trigger; Liam had it
   removed — the pill when the list is open is enough. It is a generic
   `note` field on a `Dropdown` option, unused by the other dropdowns. The pill
-  sits in the row's symmetric 78px padding so its label stays centred in line
-  with the others; at 62px the 60px pill overlapped the bold label.
+  sits on its own line UNDER the label: beside it, it widened the whole menu
+  (Liam: "too wide"), since the panel is as wide as its widest row. Under it,
+  the menu stays the trigger's 130px.
 
 ### Per-person km history (Current Rates tab)
 

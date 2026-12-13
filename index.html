@@ -6858,15 +6858,17 @@ function Dropdown({ value, onChange, options, placeholder, T, width, height }) {
         return (
           <div key={o.value} role="option" aria-selected={isSel} onClick={() => { onChange(o.value); setOpen(false); }}
             className="sb-dd-option"
-            style={{ padding: o.note ? "7px 78px" : "7px 12px", borderRadius: 8, fontSize: 13, textAlign: "center", whiteSpace: "nowrap", cursor: "pointer",
+            style={{ padding: "7px 12px", borderRadius: 8, fontSize: 13, textAlign: "center", whiteSpace: "nowrap", cursor: "pointer",
                      fontWeight: isSel ? 700 : 500, color: isSel ? T.accent : T.text, background: isSel ? T.accentSoft : "transparent",
-                     fontVariantNumeric: "tabular-nums", position: "relative" }}>
+                     fontVariantNumeric: "tabular-nums" }}>
             {o.label}
-            {/* In the row's own (symmetric) padding, so the label stays centred
-                in line with every other option rather than shoved left. Outlined,
-                not filled: the selected row is already accentSoft. */}
-            {o.note && <span style={{ position: "absolute", right: 8, top: "50%", transform: "translateY(-50%)", fontSize: 9.5, fontWeight: 700,
-                                     letterSpacing: 0.4, textTransform: "uppercase", color: T.accent, border: `1px solid ${T.accent}`, borderRadius: 999, padding: "1px 6px" }}>{o.note}</span>}
+            {/* Under the label, not beside it: beside it widened the whole menu
+                (Liam: "too wide"). Outlined, not filled: the selected row is
+                already accentSoft. */}
+            {o.note && <div style={{ marginTop: 3, lineHeight: 1 }}>
+              <span style={{ display: "inline-block", fontSize: 9, fontWeight: 700, letterSpacing: 0.4, textTransform: "uppercase", color: T.accent,
+                             border: `1px solid ${T.accent}`, borderRadius: 999, padding: "2px 6px" }}>{o.note}</span>
+            </div>}
           </div>
         );
       })}
