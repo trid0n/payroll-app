@@ -4116,6 +4116,18 @@ function App() {
               <Minimize2 size={15} />
             </button>
           )}
+          {/* The week's totals, small, in the top-left corner opposite the exit
+              icon (Liam: centred under a rule they looked awkward). */}
+          {!focusMode && shifts.length > 0 && !reviewOpen && (
+            <div style={{ position: "absolute", top: 18, left: 22, display: "flex", gap: 20, textAlign: "left" }}>
+              {[["Total hours", grandTotalHours.toFixed(2)], ["Staff worked", String(activeEmployees.length)]].map(([label, value]) => (
+                <div key={label}>
+                  <div style={{ fontSize: 10, fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", color: T.textFaint }}>{label}</div>
+                  <div style={{ fontSize: 16, fontWeight: 700, color: T.text, fontVariantNumeric: "tabular-nums", marginTop: 2 }}>{value}</div>
+                </div>
+              ))}
+            </div>
+          )}
           {weekOkFlash > 0 && importWeekCheck && (
             <CollapseBody topGap={0} open={weekOkOpen}>
               <div style={{ display: "flex", justifyContent: "center", padding: focusMode ? "2px 0 14px" : "16px 0 2px" }}>
@@ -4346,19 +4358,10 @@ function App() {
           )}
 
           {shifts.length > 0 && !reviewOpen && (
-            /* the rule and gap separate this from the import controls above, which
-               focus mode hides — leaving a stray line across the top of the card */
-            <div style={focusMode
-              ? { marginTop: 0, paddingTop: 0 }
-              : { marginTop: 22, paddingTop: 18, borderTop: `1px solid ${T.divider}` }}>
-              {!focusMode && (
-              <>
-              <div style={{ display: "flex", gap: 24, flexWrap: "wrap", alignItems: "center", justifyContent: "center" }}>
-                <SummaryStat label="Total hours" value={grandTotalHours.toFixed(2)} T={T} />
-                <SummaryStat label="Staff worked" value={String(activeEmployees.length)} T={T} />
-              </div>
-              </>
-              )}
+            /* No rule here (Liam found it jarring), and the week's totals moved
+               up to the card's top-left corner. Space only in Show all, where
+               the import controls sit above. */
+            <div style={{ marginTop: focusMode ? 0 : 22 }}>
 
               {focusMode && focusCount > 0 && (() => {
                 const fe = perEmployee[safeFocusIndex];

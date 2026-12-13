@@ -1544,6 +1544,9 @@ above the week line; it now has its own block with the same visibility.
 - **Nothing is printed on a successful import** — no filename and no "CSV
   loaded." (Liam). `parseMsg` only renders when `parseOk` is false; the week
   check and the right-week pill say what went in.
+- **Total hours and Staff worked sit small in the Show all card's top-left**
+  corner, opposite the exit icon, with no rule above the table (Liam found the
+  rule jarring and the centred stats awkward under it).
 - **No rule under the last person in the Show all table** (`.sb-weektable`).
   A worked person is a data row plus an always-rendered detail row, so the
   rule targets both the last row and a `.sb-datarow` second from last.
