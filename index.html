@@ -4833,7 +4833,9 @@ function App() {
               </div>
               )}
 
-              {focusMode && (() => {
+              {/* Not on the cross-check card, where it would be an empty 48px row
+                  between the heading and the paste instructions (Liam). */}
+              {focusMode && !isCrossCheck && (() => {
                 const fe = perEmployee[safeFocusIndex];
                 const open = fe ? !!expandedShiftDetail[fe.id] : false;
                 // minHeight: holds its height with no button in it. Otherwise the card
@@ -4877,7 +4879,7 @@ function App() {
               <div style={focusMode ? undefined : { marginTop: 22, paddingTop: 18, borderTop: `1px solid ${T.divider}` }}>
                 {!focusMode && <div style={{ fontWeight: 700, fontSize: 13, color: T.text, marginBottom: 4 }}>Cross-check against Payroller</div>}
                 <p style={{ fontSize: 12.5, color: T.textDim, marginTop: 4 }}>
-                  Once you've entered this week into Payroller, select all the payslips there, copy, and paste the text below — it'll check hours, rates, breaks and km's against what Jibble gave you, and total everything up so you can compare against the Jibble figure above.
+                  Select Preview payslip in Payroller, press Ctrl+A and paste it all below.
                 </p>
                 <textarea value={payrollerPasteText} onChange={(ev) => setPayrollerPasteText(ev.target.value)} placeholder="Paste this week's Payroller payslip text here…" style={{ width: "100%", boxSizing: "border-box", minHeight: 150, marginTop: 8, background: T.inputBg, border: `1px solid ${T.inputBorder}`, borderRadius: 8, color: T.text, fontSize: 12.5, fontFamily: "inherit", padding: 10, resize: "none" }} />
                 <button className="sb-btn-hover" style={{ ...S.btnSecondary, marginTop: 8 }} onClick={computePayrollerComparison}>Compare</button>
