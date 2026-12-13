@@ -2949,10 +2949,10 @@ function App() {
       need(`h:${bucketKey}`, fe.buckets[bucketKey]);
       if (bucketKey !== LEDGER_HOURLY_BUCKET) { need(`r:${bucketKey}`, lvl[rateField]); extraRowNames.push(payrollerName); }
     });
+    if (km) need("km", km);
     if (c1) need("b:break1", c1);
     if (c2) need("b:break2", c2);
     if (sc) { need("s:count", sc); need("s:rate", allowances.sleepover); }
-    if (km) need("km", km);
     const stored = copiedFields[fe.id] || {};
     const copied = {};
     fields.forEach((k) => { if (stored[k] !== undefined && stored[k] === shown[k]) copied[k] = true; });
@@ -4484,6 +4484,17 @@ function App() {
                          three more mostly-empty columns, and the rate sits in the same
                          column the hourly rates do, so everything re-keyed into Payroller
                          is copied from one place. */
+                      extras.push(
+                        <LedgerRow key="km" rowId="km" label="Km this week" first={!extras.length} T={T} {...rowAt("km")}
+                          sub={crosses
+                            ? <span style={{ color: T.warn, fontWeight: 700 }}>⚠ crosses 5,000km — update Payroller rate</span>
+                            : <span style={{ display: "inline-block", background: T.warnSoft, color: T.warn, borderRadius: 4, padding: "1px 5px", fontWeight: 700 }}>{over ? "99¢/km" : "8¢+91¢/km"}</span>}>
+                          <ClickCopyEdit value={km} displayText={String(km)} copyText={km}
+                            onCommit={(v) => setWeeklyKmOverride((prev) => ({ ...prev, [fe.id]: v }))}
+                            inputType="number" inputStep="1" width={LEDGER_FIGURE_WIDTH} {...tick("km", km)}
+                            displayStyle={{ ...S.ledgerFigure, ...faded("km") }} T={T} />
+                        </LedgerRow>
+                      );
                       [[c1, "break1", "Breaks"], [c2, "break2", "Breaks"]].forEach(([count, field, label], i) => {
                         if (!count) return;
                         extras.push(
@@ -4536,17 +4547,6 @@ function App() {
                                 onChange={(v) => setSleepoverOverride((prev) => ({ ...prev, [fe.id]: v }))}
                                 T={T} width={LEDGER_FIGURE_WIDTH} />
                             )} />
-                        </LedgerRow>
-                      );
-                      extras.push(
-                        <LedgerRow key="km" rowId="km" label="Km this week" first={!extras.length} T={T} {...rowAt("km")}
-                          sub={crosses
-                            ? <span style={{ color: T.warn, fontWeight: 700 }}>⚠ crosses 5,000km — update Payroller rate</span>
-                            : <span style={{ display: "inline-block", background: T.warnSoft, color: T.warn, borderRadius: 4, padding: "1px 5px", fontWeight: 700 }}>{over ? "99¢/km" : "8¢+91¢/km"}</span>}>
-                          <ClickCopyEdit value={km} displayText={String(km)} copyText={km}
-                            onCommit={(v) => setWeeklyKmOverride((prev) => ({ ...prev, [fe.id]: v }))}
-                            inputType="number" inputStep="1" width={LEDGER_FIGURE_WIDTH} {...tick("km", km)}
-                            displayStyle={{ ...S.ledgerFigure, ...faded("km") }} T={T} />
                         </LedgerRow>
                       );
                       return (
