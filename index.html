@@ -4343,16 +4343,6 @@ function App() {
               <div style={{ display: "flex", gap: 24, flexWrap: "wrap", alignItems: "center", justifyContent: "center" }}>
                 <SummaryStat label="Total hours" value={grandTotalHours.toFixed(2)} T={T} />
                 <SummaryStat label="Staff worked" value={String(activeEmployees.length)} T={T} />
-                <button className="sb-btn-hover" style={focusChip} onClick={() => {
-                  const allOpen = activeEmployees.every((e) => expandedShiftDetail[e.id]);
-                  setExpandedShiftDetail((prev) => {
-                    const next = { ...prev };
-                    activeEmployees.forEach((e) => { next[e.id] = !allOpen; });
-                    return next;
-                  });
-                }}>
-                  {activeEmployees.every((e) => expandedShiftDetail[e.id]) ? "Collapse all notes" : "Expand all notes"}
-                </button>
               </div>
               </>
               )}
@@ -4853,24 +4843,14 @@ function App() {
                 );
               })()}
 
-              {!focusMode && (
-              <>
-              {kmThresholdCrossers.length > 0 && (
-                <div style={{ marginTop: 14, background: T.warnSoft, border: `1px solid ${T.warn}55`, borderRadius: 10, padding: "10px 12px", fontSize: 12.5, color: T.warn, fontWeight: 600 }}>
-                  ⚠ {kmThresholdCrossers.map((e) => e.name).join(", ")} {kmThresholdCrossers.length === 1 ? "crosses" : "cross"} 5,000km this week — remember to update {kmThresholdCrossers.length === 1 ? "their" : "their"} km rate in Payroller.
-                </div>
-              )}
+              {/* Show all is for reading the week, not acting on it (Liam): Commit,
+                  its km warning and the cross-check are only on the one-at-a-time
+                  run, at its end. */}
 
-              <div className="sb-btnrow" style={{ display: "flex", gap: 10, marginTop: 16, flexWrap: "wrap", alignItems: "center" }}>
-                <button className="sb-btn-hover" style={S.btnPrimary} onClick={commitSheet}><CheckCircle2 size={15} /> Commit this sheet</button>
-              </div>
-              </>
-              )}
-
-              {/* Shown in the list as usual, and in one-at-a-time as the card after the
+              {/* In one-at-a-time, as the card after the
                   last person — the cross-check is the thing you do once everyone has
                   been read across, so it sits at the end of the run. */}
-              {(!focusMode || isCrossCheck) && (
+              {focusMode && isCrossCheck && (
               /* The same FocusSlide the people go through, so the paste box and its
                  results travel in off the edge rather than appearing at the end of
                  the run. Top-aligned, not centred: this is a form, and a paste box

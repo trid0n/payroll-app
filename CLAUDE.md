@@ -1529,6 +1529,13 @@ above the week line; it now has its own block with the same visibility.
   `onChange`; a rate can also be edited on the Edit Rates tab, and km can move when a
   km candidate is approved. Hooking the editors would have missed four of those.
 
+- **Show all is for reading the week, not acting on it.** At Liam's request it
+  has no Expand all notes button, no cross-check and no Commit this sheet (nor
+  the km-threshold warning that went with commit). Commit, its warning and the
+  cross-check exist only on the one-at-a-time run, as the card after the last
+  person — reach them with the Skip icon. Anything older here that talks about
+  the cross-check "open in Show all" predates this.
+
 - **"One at a time" sits in the Show all card's top-right corner**, absolute
   against the card, not in the stats row with Total hours and Expand all notes
   (Liam). It is the counterpart of the people icon in the focus card's
