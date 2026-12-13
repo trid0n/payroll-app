@@ -3191,25 +3191,12 @@ function App() {
     weekOkPending.current = false;
     if (!importWeekCheck.correct) return;
     setWeekOkFlash((k) => k + 1);
-    setWeekLineTick((k) => k + 1);
   }, [importWeekCheck]);
   useEffect(() => {
     if (!weekOkFlash) return;
     const t = setTimeout(() => setWeekOkFlash(0), WEEK_OK_FLASH_MS);
     return () => clearTimeout(t);
   }, [weekOkFlash]);
-  /* The right-week line in the card is only there for a moment too (Liam):
-     it says the same thing as the popup, and once read it is just a line
-     between you and the week. A wrong or unreadable week stays, since that
-     is something still to deal with. */
-  const WEEK_LINE_MS = 4000;
-  const [weekLineGone, setWeekLineGone] = useState(false);
-  const [weekLineTick, setWeekLineTick] = useState(0);
-  useEffect(() => {
-    if (!weekLineTick) return;
-    const t = setTimeout(() => setWeekLineGone(true), WEEK_LINE_MS);
-    return () => clearTimeout(t);
-  }, [weekLineTick]);
 
   /* The imported week is applied a beat after the file was chosen, not the
      instant it is read, and the card then grows into it.
@@ -3228,7 +3215,6 @@ function App() {
     if (el) { const r = el.getBoundingClientRect(); growFrom.current = { h: r.height, w: r.width }; }
     setFileName(name);
     weekOkPending.current = true;
-    setWeekLineGone(false);
     handleParse(text);
     setGrowTick((t) => t + 1);
   }, [handleParse]);
@@ -3903,12 +3889,14 @@ function App() {
            keyframes own transform. The tick reuses sb-tickpop, the app's one way
            of saying something landed. */
         @keyframes sb-weekok {
-          0% { opacity: 0; transform: translateY(-14px); }
+          0% { opacity: 0; transform: translateY(16px); }
           10% { opacity: 1; transform: translateY(0); }
           82% { opacity: 1; transform: translateY(0); }
-          100% { opacity: 0; transform: translateY(-6px); }
+          100% { opacity: 0; transform: translateY(6px); }
         }
-        .sb-weekok { position: fixed; top: 18px; left: 0; right: 0; margin: 0 auto; width: fit-content;
+        /* Bottom centre, rising like a toast. It sat at the top for a while,
+           over the logo, which Liam found visually unappealing. */
+        .sb-weekok { position: fixed; bottom: 32px; left: 0; right: 0; margin: 0 auto; width: fit-content;
           z-index: 2000; pointer-events: none;
           display: flex; align-items: center; gap: 9px; padding: 10px 18px 10px 14px;
           border-radius: 999px; font-size: 14px; white-space: nowrap;
@@ -4152,8 +4140,9 @@ function App() {
           {/* Outside the block above on purpose. That one hides once a week is
               loaded and one-at-a-time takes over, which is exactly when you most
               need to be told which week you are looking at. */}
-          {importWeekCheck && (
-            <CollapseBody topGap={0} open={!(importWeekCheck.correct && weekLineGone)}>
+          {/* A right week has no line here: the popup is the only word on it
+              (Liam). This line is for a week that is wrong or unreadable. */}
+          {importWeekCheck && !importWeekCheck.correct && (
             <div style={{ marginTop: focusMode ? 0 : 10, display: "flex", alignItems: "center", justifyContent: "center", gap: 8, flexWrap: "wrap",
                           fontSize: 12.5, color: importWeekCheck.tone === "warn" ? T.warn : T.textDim }}>
               {/* A wrong week is just the dates and the warning icon; the reason is
@@ -4175,9 +4164,7 @@ function App() {
                   {importWeekCheck.detail && <span>— {importWeekCheck.detail}</span>}
                 </>
               )}
-              {importWeekCheck.correct && <CheckCircle2 size={14} style={{ color: T.tickGreen, flexShrink: 0 }} />}
             </div>
-            </CollapseBody>
           )}
           {/* Below the week line, not above it: when both show, the wrong week is
               the thing to deal with first (Liam). Same visibility as the import
