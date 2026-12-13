@@ -4198,7 +4198,10 @@ function App() {
           )}
 
           {reviewOpen && (
-            <div style={{ marginTop: 22, paddingTop: 18, borderTop: `1px solid ${T.divider}`, textAlign: "center" }}>
+            // No rule above the questions and no gap for one (Liam): only space
+            // when something sits above them — the upload controls in Show all,
+            // or the wrong-week line.
+            <div style={{ marginTop: !focusMode ? 22 : (importWeekCheck && !importWeekCheck.correct ? 16 : 0), textAlign: "center" }}>
               {overnightReviewOpen && (
                 <div style={{ marginBottom: kmReviewOpen ? 28 : 0 }}>
                   <div style={{ fontWeight: 700, fontSize: 13, color: T.text, marginBottom: 4 }}>

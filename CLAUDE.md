@@ -576,7 +576,10 @@ Payroller by hand.
   way out — there is deliberately no skip, so a week's figures can't be read
   while a number is still undecided. Answering the last one drops the gate.
 
-  The questions have no card chrome and no separators, and the whole panel
+  The questions have no card chrome and no separators — not even the rule
+  that used to sit above the whole gate, which Liam asked to be rid of, along
+  with the gap it needed; the gate now only spaces itself from something that
+  is actually above it (the Show all controls, or a wrong-week line). The panel
   centres. The note box is a fixed `KM_QUESTION_WIDTH` with its contents
   right-aligned inside it: that is what keeps every row's Yes/No in the same
   place while the cluster still centres. Sizing it to the note instead moves
