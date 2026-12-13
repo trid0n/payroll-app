@@ -1536,10 +1536,17 @@ above the week line; it now has its own block with the same visibility.
   person — reach them with the Skip icon. Anything older here that talks about
   the cross-check "open in Show all" predates this.
 
-- **"One at a time" sits in the Show all card's top-right corner**, absolute
-  against the card, not in the stats row with Total hours and Expand all notes
-  (Liam). It is the counterpart of the people icon in the focus card's
-  bottom-left, which goes the other way.
+- **"One at a time" is an icon in the Show all card's top-right corner**
+  (`.sb-cornerbtn-top`, minimise arrows, tip "One at a time" opening below):
+  Liam wanted it to read as "exit back to single view". It was a text chip in
+  the stats row, then a chip in this corner. It mirrors the people icon in the
+  focus card's bottom-left, which goes the other way.
+- **Nothing is printed on a successful import** — no filename and no "CSV
+  loaded." (Liam). `parseMsg` only renders when `parseOk` is false; the week
+  check and the right-week pill say what went in.
+- **No rule under the last person in the Show all table** (`.sb-weektable`).
+  A worked person is a data row plus an always-rendered detail row, so the
+  rule targets both the last row and a `.sb-datarow` second from last.
 
 - **The tabs live behind a cog beside Undo** (`#sb-navcog`, `navMoreOpen`).
   Liam lives on Import, so he asked for every tab folded away — first behind
