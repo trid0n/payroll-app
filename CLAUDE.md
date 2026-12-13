@@ -1565,6 +1565,11 @@ above the week line; it now has its own block with the same visibility.
   wrapped in `#focus-shift-detail`, which is what `revealShiftDetail` scrolls
   to.
 
+  **In one-at-a-time it is opened by a bare chevron** (`.sb-detailbtn`), not a
+  "Show shift detail" chip — Liam asked for something inconspicuous that says
+  "more below". It is dim until hovered, carries the label as a hover tip, and
+  turns over to point up once the detail is open.
+
   **It is a stack of day blocks, in both places.** It used to be a six-column
   table, which needs 526px of fixed columns before the notes get any width at
   all — so opening it in one-at-a-time threw the card from 560 to full width, a

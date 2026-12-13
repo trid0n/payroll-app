@@ -3907,6 +3907,19 @@ function App() {
           font-family: ui-sans-serif, system-ui, -apple-system, sans-serif; }
         .sb-cornerbtn::after { left: 50%; }
         .sb-cornerbtn:hover::after, .sb-cornerbtn:focus-visible::after { opacity: 1; transform: translate(-50%, 0); }
+        /* The shift-detail toggle in one-at-a-time: a bare chevron, dim until
+           hovered, named by the same kind of tip as the corner buttons. */
+        .sb-detailbtn { all: unset; box-sizing: border-box; position: relative; width: 30px; height: 30px; border-radius: 999px;
+          display: inline-flex; align-items: center; justify-content: center; cursor: pointer; color: ${T.textFaint};
+          transition: color 0.15s ease, background 0.15s ease; }
+        .sb-detailbtn:hover, .sb-detailbtn:focus-visible { color: ${T.accent}; background: ${T.accentSoft}; }
+        .sb-detailbtn::after { content: attr(data-tip); position: absolute; bottom: calc(100% + 6px); left: 50%;
+          white-space: nowrap; pointer-events: none; opacity: 0; transform: translate(-50%, 3px);
+          transition: opacity 0.15s ease, transform 0.15s ease;
+          padding: 5px 10px; border-radius: 8px; background: ${T.card}; border: 1px solid ${T.cardBorder};
+          box-shadow: 0 6px 16px rgba(0,0,0,0.25); color: ${T.textDim}; font-size: 12px; font-weight: 600;
+          font-family: ui-sans-serif, system-ui, -apple-system, sans-serif; }
+        .sb-detailbtn:hover::after, .sb-detailbtn:focus-visible::after { opacity: 1; transform: translate(-50%, 0); }
         /* The wrong-week reason, shown on hover or keyboard focus (WeekWarn). */
         .sb-weekwarn { display: inline-flex; align-items: center; gap: 8px; cursor: help; border-radius: 6px; outline: none; }
         .sb-weekwarn:focus-visible { box-shadow: 0 0 0 2px ${T.warn}; }
@@ -4818,12 +4831,16 @@ function App() {
                 return (
                   <div style={{ display: "flex", justifyContent: "center", gap: 10, marginTop: 18, flexWrap: "wrap", minHeight: FOCUS_CHIP_ROW_MIN_HEIGHT }}>
                     {fe && fe.hasShifts && (
-                      <button className="sb-focuschip" style={focusChip}
+                      // A quiet chevron rather than a "Show shift detail" chip
+                      // (Liam): it points down to where the detail opens, and
+                      // turns over to point back up once it is open.
+                      <button className="sb-detailbtn" data-tip={open ? "Hide shift detail" : "Show shift detail"}
+                        aria-label={open ? "Hide shift detail" : "Show shift detail"} aria-expanded={open}
                         onClick={() => {
                           setExpandedShiftDetail((prev) => ({ ...prev, [fe.id]: !prev[fe.id] }));
                           if (!open) revealShiftDetail();
                         }}>
-                        {open ? "Hide shift detail" : "Show shift detail"}
+                        <ChevronDown size={20} style={{ transform: open ? "rotate(180deg)" : "none", transition: "transform 0.3s cubic-bezier(.4,0,.2,1)" }} />
                       </button>
                     )}
                     {/* The didn't-work badge sits in the middle of the ledger host now,
@@ -6023,7 +6040,7 @@ const RATE_CELL_PAD = 13;
 const KM_GROUP_PAD = 3;
 const KM_DIVIDER_PAD = 34;
 
-/* The "Show shift detail" chip only renders for someone who DID work, so its row
+/* The shift-detail chevron only renders for someone who DID work, so its row
    would otherwise collapse and shrink the card as you arrow past someone who
    didn't. Measured, not guessed. */
 const FOCUS_CHIP_ROW_MIN_HEIGHT = 30;
