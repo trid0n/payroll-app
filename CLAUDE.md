@@ -969,7 +969,9 @@ the km/overnight questions only ever cover roster people. **It is never
 silent:** Show all names everyone ignored in this import with a "stop
 ignoring" link, because an unmatched or ignored name is otherwise invisible —
 its hours just aren't there. The unmatched-name picker itself only shows in
-Show all.
+Show all, and sits BELOW the week line — when both show, the wrong week is the
+thing to deal with first (Liam). It was inside the import controls' block,
+above the week line; it now has its own block with the same visibility.
 
 ---
 

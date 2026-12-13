@@ -4132,30 +4132,6 @@ function App() {
             {parseMsg && <div style={{ marginTop: nothingImported ? 0 : 12, fontSize: 13.5, color: parseOk ? T.good : T.warn, fontWeight: 600 }}>{parseMsg}</div>}
           </div>
 
-          {unmatchedCsvPeople.length > 0 && (
-            <div style={{ marginTop: 16, textAlign: "center" }}>
-              <div style={{ fontSize: 13, fontWeight: 600, color: T.warn }}>{unmatchedCsvPeople.length === 1 ? "A name isn't" : `${unmatchedCsvPeople.length} names aren't`} on the roster — pick who, or ignore:</div>
-              <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 8, marginTop: 10 }}>
-                {unmatchedCsvPeople.map((s) => (
-                  <div key={s.key} style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 12, flexWrap: "wrap" }}>
-                    <span style={{ fontSize: 13, fontWeight: 600 }}>{s.name}</span>
-                    <Dropdown value={mapping[s.key] || ""} onChange={(v) => setPersonMapping(s.key, v)} placeholder="— choose —" options={roster.map((r) => ({ value: r.id, label: r.name }))} T={T} width={210} />
-                    <button className="sb-btn-hover" style={S.btnGhost} onClick={() => ignorePerson(s)}
-                      title="Leave this name out of the pay run, this week and every week after">Ignore</button>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-          {/* Never silent: an ignored name is still named, with a way back. */}
-          {ignoredCsvPeople.length > 0 && (
-            <div style={{ marginTop: 10, textAlign: "center", fontSize: 12, color: T.textFaint }}>
-              {ignoredCsvPeople.map((s, i) => (
-                <span key={s.key}>{i > 0 && " · "}Ignoring {s.name} — <button className="sb-linkbtn" onClick={() => unignorePerson(s)}
-                  style={{ all: "unset", cursor: "pointer", color: T.accent, fontWeight: 600 }}>stop ignoring</button></span>
-              ))}
-            </div>
-          )}
           </>
           )}
 
@@ -4186,6 +4162,37 @@ function App() {
               )}
               {importWeekCheck.correct && <CheckCircle2 size={14} style={{ color: T.tickGreen, flexShrink: 0 }} />}
             </div>
+          )}
+          {/* Below the week line, not above it: when both show, the wrong week is
+              the thing to deal with first (Liam). Same visibility as the import
+              controls it used to sit inside, so Show all only. */}
+          {(!focusMode || shifts.length === 0) && (
+          <>
+          {unmatchedCsvPeople.length > 0 && (
+            <div style={{ marginTop: 16, textAlign: "center" }}>
+              <div style={{ fontSize: 13, fontWeight: 600, color: T.warn }}>{unmatchedCsvPeople.length === 1 ? "A name isn't" : `${unmatchedCsvPeople.length} names aren't`} on the roster — pick who, or ignore:</div>
+              <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 8, marginTop: 10 }}>
+                {unmatchedCsvPeople.map((s) => (
+                  <div key={s.key} style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 12, flexWrap: "wrap" }}>
+                    <span style={{ fontSize: 13, fontWeight: 600 }}>{s.name}</span>
+                    <Dropdown value={mapping[s.key] || ""} onChange={(v) => setPersonMapping(s.key, v)} placeholder="— choose —" options={roster.map((r) => ({ value: r.id, label: r.name }))} T={T} width={210} />
+                    <button className="sb-btn-hover" style={S.btnGhost} onClick={() => ignorePerson(s)}
+                      title="Leave this name out of the pay run, this week and every week after">Ignore</button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+          {/* Never silent: an ignored name is still named, with a way back. */}
+          {ignoredCsvPeople.length > 0 && (
+            <div style={{ marginTop: 10, textAlign: "center", fontSize: 12, color: T.textFaint }}>
+              {ignoredCsvPeople.map((s, i) => (
+                <span key={s.key}>{i > 0 && " · "}Ignoring {s.name} — <button className="sb-linkbtn" onClick={() => unignorePerson(s)}
+                  style={{ all: "unset", cursor: "pointer", color: T.accent, fontWeight: 600 }}>stop ignoring</button></span>
+              ))}
+            </div>
+          )}
+          </>
           )}
 
           {reviewOpen && (
