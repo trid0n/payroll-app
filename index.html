@@ -1844,7 +1844,7 @@ const T_DARK = {
   page: "#070A10", header: "#0A0F1A", card: "#141B29", cardBorder: "#2C394E", divider: "#253144",
   text: "#EEF1F7", textDim: "#A6B4C7", textFaint: "#7C8CA3",
   accent: "#5B9BFF", accentSoft: "#1B2A44", accentContrastText: "#FFFFFF",
-  warn: "#F0A177", warnSoft: "#33221A", good: "#5B9BFF", tickGreen: "#4FC08A",
+  warn: "#F0A177", warnSoft: "#33221A", good: "#5B9BFF", tickGreen: "#4FC08A", danger: "#F26B6B",
   missingPayroller: "#E2B84E", missingPayrollerSoft: "#332B18",
   missingJibble: "#E2708A", missingJibbleSoft: "#331F26",
   inputBg: "#161F30", inputBorder: "#3A4C68", rowStripe: "rgba(255,255,255,0.035)", rowHover: "rgba(91,155,255,0.12)",
@@ -1858,7 +1858,7 @@ const T_LIGHT = {
      glance, in passing, and a green tick is the thing that reads as "right"
      without being looked at. Don't spread it — if everything is green, the tick
      stops meaning anything. */
-  warn: "#B5502E", warnSoft: "#FCEFE6", good: "#2A5FA8", tickGreen: "#1E7A4A",
+  warn: "#B5502E", warnSoft: "#FCEFE6", good: "#2A5FA8", tickGreen: "#1E7A4A", danger: "#C93434",
   missingPayroller: "#9A7A17", missingPayrollerSoft: "#FBF3DE",
   missingJibble: "#B23A56", missingJibbleSoft: "#FBEAEE",
   inputBg: "#FFFFFF", inputBorder: "#D3DCE8", rowStripe: "rgba(27,58,99,0.025)", rowHover: "rgba(42,95,168,0.06)",
@@ -3785,6 +3785,10 @@ function App() {
         input:focus, textarea:focus { outline: none; border-color: ${T.accent}; box-shadow: 0 0 0 3px ${T.accent}2A; }
         .sb-icon-btn { transition: background 0.15s ease, transform 0.1s ease, color 0.15s ease; }
         .sb-icon-btn:hover { background: ${T.warn}22; color: ${T.warn}; }
+        /* Km's History delete crosses: faint at rest, red on hover (Liam).
+           Colour lives here, not inline, or the hover could never win. */
+        .sb-delx { color: ${T.textFaint}; }
+        .sb-delx:hover, .sb-delx:focus-visible { color: ${T.danger}; background: ${T.danger}22 !important; }
         .sb-header-copy:hover { background: ${T.accent}; color: ${T.accentContrastText}; }
         .sb-header-copy:active { transform: scale(0.96); }
         .sb-icon-btn:active { transform: scale(0.92); }
@@ -5211,8 +5215,8 @@ function App() {
                         </span>
                         <span style={{ fontSize: 13, fontWeight: 700, color: T.accent, textAlign: "right", whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>{totalKm.toLocaleString()} km</span>
                       </button>
-                      <button className="sb-icon-btn" onClick={() => deleteSheet(sheet.id)} aria-label={`Delete ${formatWeekRange(sheet.dateFrom, sheet.dateTo)}`} title="Delete this week"
-                        style={{ ...S.holidayXStyle, width: 22, height: 22, color: T.textFaint, position: "absolute", right: 8, top: "50%", marginTop: -11 }}><X size={13} /></button>
+                      <button className="sb-icon-btn sb-delx" onClick={() => deleteSheet(sheet.id)} aria-label={`Delete ${formatWeekRange(sheet.dateFrom, sheet.dateTo)}`} title="Delete this week"
+                        style={{ ...S.holidayXStyle, color: undefined, width: 22, height: 22, position: "absolute", right: 8, top: "50%", marginTop: -11 }}><X size={13} /></button>
                     </div>
                     {/* CollapseBody, not a bare conditional — it animates the height
                         rather than snapping it, which is what the rest of the app does. */}

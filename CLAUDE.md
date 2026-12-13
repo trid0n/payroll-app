@@ -1638,6 +1638,10 @@ above the week line; it now has its own block with the same visibility.
   `good` is the accent blue in both palettes — the app has no green except
   `tickGreen`, which exists for the import week check's tick alone. See "Did
   you import the right week?".
+  Likewise `T.danger` is the only red, and exists only for the Km's History
+  delete crosses on hover (`.sb-delx`), at Liam's request. Those crosses
+  borrow `S.holidayXStyle`, whose inline colour is `T.warn` — it is
+  cleared with `color: undefined`, or no hover rule could ever win.
 
 ---
 
