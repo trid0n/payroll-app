@@ -1580,7 +1580,8 @@ above the week line; it now has its own block with the same visibility.
   own element.
 - **`EditBlock`** — a boxed group within a tab: hairline border, a centred icon-chip
   heading (no rule under it), 28px between blocks. Edit Rates is three of them
-  (Rates & allowances, Roster, Public holidays), at Liam's request to make the
+  (Rates & allowances, Levels & km's — once "Roster" — and Public holidays),
+  at Liam's request to make the
   tab read as three things. Deliberately untinted — see the allowances card in
   the ledger for why. The holidays block keeps `id="public-holidays"`, which
   the holiday-list banner scrolls to.
