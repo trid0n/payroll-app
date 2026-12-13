@@ -3806,25 +3806,50 @@ function App() {
   /* Switching year swaps the whole list at once, so the card's border would
      jump. The height is read BEFORE the swap (by the time an effect runs the new
      list is already in the DOM), then glided to the new one. */
-  const kmListRef = useRef(null);
+  const kmListRef = useRef(null);      // the box whose height slides
+  const kmListInnerRef = useRef(null); // React's content
+  const kmGhostRef = useRef(null);     // React never renders into this: it holds the outgoing year
+  const kmFyRowRef = useRef(null);
   const kmFyFrom = useRef(null);
   const chooseFY = (v) => {
     if (v === exportFY) return;
-    if (kmListRef.current) kmFyFrom.current = kmListRef.current.getBoundingClientRect().height;
+    const el = kmListRef.current, ghost = kmGhostRef.current, inner = kmListInnerRef.current;
+    if (el && inner && ghost) {
+      /* A static copy of what is on screen now. Shrinking plays it closing
+         rather than the new, shorter list — which would leave the slide
+         hiding nothing but blank space. Re-picked mid-slide, what is on screen
+         is the ghost, so that is what gets copied. */
+      const showing = ghost.firstChild || inner;
+      kmFyFrom.current = {
+        h: el.getBoundingClientRect().height,
+        snap: showing.cloneNode(true),
+        rowBottom: kmFyRowRef.current ? kmFyRowRef.current.getBoundingClientRect().bottom : null,
+      };
+    }
     setExportFY(v);
   };
   useLayoutEffect(() => {
-    const from = kmFyFrom.current;
+    const start = kmFyFrom.current;
     kmFyFrom.current = null;
-    const el = kmListRef.current;
-    if (from == null || !el || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const el = kmListRef.current, inner = kmListInnerRef.current, ghost = kmGhostRef.current;
+    if (!start || !el || !inner || !ghost || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     clearTimeout(el._sbSlide);
+    cancelAnimationFrame(el._sbPin);
+    ghost.replaceChildren();
+    inner.style.visibility = ""; inner.style.opacity = ""; inner.style.transition = "";
+    ghost.style.opacity = ""; ghost.style.transition = "";
     el.style.transition = "none";
     el.style.height = "";
+    const from = start.h;
     const to = el.getBoundingClientRect().height;
     if (Math.abs(to - from) < 1) { el.style.transition = ""; el.style.overflow = ""; return; }
+    const shrinking = to < from;
     el.style.overflow = "hidden";
     el.style.height = `${from}px`;
+    if (shrinking) {
+      ghost.appendChild(start.snap);
+      inner.style.visibility = "hidden";
+    }
     void el.offsetHeight;
     /* Longer for a bigger change, and eased at both ends: a year's list can be
        2,000px taller than the next, and a fixed short slide over that distance
@@ -3832,8 +3857,34 @@ function App() {
     const ms = Math.round(Math.min(1100, 550 + Math.abs(to - from) / 4));
     el.style.transition = `height ${ms}ms cubic-bezier(.45,.05,.25,1)`;
     el.style.height = `${to}px`;
+    /* Growing pushes the dropdown off the bottom of the screen. If it was in
+       view, the page follows it down each frame, so the slide ends looking at
+       the bottom of the list (Liam: "scroll down to the bottom"). */
+    const row = kmFyRowRef.current;
+    if (!shrinking && row && start.rowBottom != null && start.rowBottom <= window.innerHeight) {
+      const t0 = performance.now();
+      const pin = () => {
+        const drift = row.getBoundingClientRect().bottom - start.rowBottom;
+        if (drift > 0.5) window.scrollBy(0, drift);
+        if (performance.now() - t0 < ms + 40) el._sbPin = requestAnimationFrame(pin);
+      };
+      el._sbPin = requestAnimationFrame(pin);
+    }
     // A timer rather than transitionend, which never fires if the transition didn't run.
-    el._sbSlide = setTimeout(() => { el.style.height = ""; el.style.overflow = ""; el.style.transition = ""; }, ms + 50);
+    el._sbSlide = setTimeout(() => {
+      el.style.height = ""; el.style.overflow = ""; el.style.transition = "";
+      if (!shrinking) return;
+      // The closed-in old weeks hand over to the new year's with a short crossfade.
+      inner.style.opacity = "0"; inner.style.visibility = "";
+      void inner.offsetHeight;
+      inner.style.transition = ghost.style.transition = "opacity 220ms ease";
+      inner.style.opacity = "1"; ghost.style.opacity = "0";
+      el._sbSlide = setTimeout(() => {
+        ghost.replaceChildren();
+        ghost.style.opacity = ""; ghost.style.transition = "";
+        inner.style.opacity = ""; inner.style.transition = "";
+      }, 240);
+    }, ms + 50);
   }, [exportFY]);
   const fySheets = useMemo(() => committedSheets.filter((s) => fyOfISO(s.dateFrom) === exportFY), [committedSheets, exportFY]);
   const fyKmTotals = useMemo(() => kmTotalsForFY(exportFY), [committedSheets, exportFY, roster]);
@@ -5200,8 +5251,12 @@ function App() {
           {/* height/overflow/transition are driven by chooseFY's effect, so React
               must never own them. flow-root keeps the children's top margins
               inside the box whether or not overflow:hidden is on — otherwise the
-              slide's end height and the released height differ by that margin. */}
-          <div ref={kmListRef} style={{ display: "flow-root" }}>
+              slide's end height and the released height differ by that margin.
+              The inner box is flow-root too, so the ghost's copy of it (in an
+              absolute, i.e. BFC, layer) lines up with it to the pixel. */}
+          <div ref={kmListRef} style={{ display: "flow-root", position: "relative" }}>
+          <div ref={kmGhostRef} aria-hidden="true" style={{ position: "absolute", top: 0, left: 0, right: 0, pointerEvents: "none" }} />
+          <div ref={kmListInnerRef} style={{ display: "flow-root" }}>
           {fySheets.length > 0 && (
             <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 10, marginTop: 10, flexWrap: "wrap" }}>
               <button className="sb-btn-hover" style={{ ...S.btnGhost, color: confirmDeleteAllSheets ? T.warn : S.btnGhost.color }} onClick={() => {
@@ -5337,7 +5392,8 @@ function App() {
             </div>
           )}
           </div>
-          <div className="sb-btnrow" style={{ display: "flex", gap: 10, alignItems: "center", marginTop: 14, flexWrap: "wrap" }}>
+          </div>
+          <div ref={kmFyRowRef} className="sb-btnrow" style={{ display: "flex", gap: 10, alignItems: "center", marginTop: 14, flexWrap: "wrap" }}>
             {/* No "Financial year" label — the option text already says FY (Liam). */}
             <Dropdown value={exportFY} onChange={chooseFY} options={fyOptions} T={T} width={130} height={35} />
             <button className="sb-btn-hover" style={S.btnSecondary} onClick={exportFYPDF}><Download size={14} /> Download km summary (PDF)</button>

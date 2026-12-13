@@ -655,6 +655,18 @@ nothing needed re-keying or migrating.
   `overflow: hidden`; without it the slide ends a margin short and snaps.
   Duration scales with distance (550ms + 1ms per 4px, capped at 1.1s) on an
   ease-in-out curve: a fixed 0.4s over a 2,000px change read as a lurch.
+- **Shrinking plays the OLD year closing**, not the new one. With the new
+  (shorter) list swapped in at once, a shrinking box hides only blank space and
+  reads as a jolt; Liam wanted it to close in on the weeks one by one, mirroring
+  the grow. `chooseFY` takes a static `cloneNode` of what is on screen before
+  the swap; the effect puts it in `kmGhostRef` (an absolute layer React never
+  renders into, so foreign nodes there are safe) and hides the real list until
+  the slide ends, then crossfades 220ms. Both layers are `flow-root` so the copy
+  lines up to the pixel. Re-picked mid-shrink, the ghost is what gets copied.
+- **Growing follows the dropdown down the page.** If the dropdown row was on
+  screen when the year was picked, a rAF loop `scrollBy`s the drift each frame,
+  so it stays put and the slide ends at the bottom of the list. Not done when
+  shrinking: the page shortening brings the row back up by itself.
 - **The current year is marked**: an outlined "current" pill on its row in the
   list, and a blue dot in the trigger's empty left column when it is the one
   selected (the 130px trigger has no room for the pill). It is a generic
