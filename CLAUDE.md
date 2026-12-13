@@ -758,7 +758,7 @@ passing. **Don't spread it:** if every confirmation is green the tick stops
 carrying any information.
 
 **A right week gets a brief popup** (`weekOkFlash`, `.sb-weekok`): a small
-pill straddling the top edge of the card — green tick, the dates, "the week just
+pill inside the top of the card — green tick, the dates, "the week just
 gone" — that drops in, holds and fades over `WEEK_OK_FLASH_MS` (2.6s). It
 was a full-screen tick over the blurred page until Liam asked for "a little
 temporary popup" instead; don't make it a screen again. It is fixed rather
@@ -773,7 +773,9 @@ it at all — Liam had it removed after trying it as a serif title (too loud) an
 as a line that folded away after 4s. The line only renders for a week that is
 wrong or unreadable. Where the popup sits took three goes: the top of the
 screen sat over the logo (unappealing), the bottom was too out of the way. It
-now straddles the card's top edge, measured when it fires (`weekOkTop`), so it
+straddled the card's top edge until Liam asked for it not to cross any
+container boundary. It is now centred in the gap between the card's top border
+and its first button, measured when it fires (`weekOkTop`), so it
 lands where you are already looking and over nothing but the card's padding.
 
 **A wrong week shows only the dates and the warning icon**, with the reason as

@@ -3194,8 +3194,16 @@ function App() {
     if (!weekOkPending.current || !importWeekCheck) return;
     weekOkPending.current = false;
     if (!importWeekCheck.correct) return;
-    const r = cardRef.current && cardRef.current.getBoundingClientRect();
-    setWeekOkTop(r ? Math.max(12, r.top - 21) : 18);
+    // Centred in the space between the card's top border and its first
+    // control, so it crosses no edge (Liam). 42 is the pill's own height.
+    const card = cardRef.current;
+    if (card) {
+      const top = card.getBoundingClientRect().top;
+      const firsts = [...card.querySelectorAll("button")].map((b) => b.getBoundingClientRect())
+        .filter((b) => b.height > 0 && b.top > top).map((b) => b.top);
+      const room = firsts.length ? Math.min(...firsts) - top : 56;
+      setWeekOkTop(Math.max(12, top + (room - 42) / 2));
+    }
     setWeekOkFlash((k) => k + 1);
   }, [importWeekCheck]);
   useEffect(() => {
