@@ -3786,7 +3786,7 @@ function App() {
     const now = new Date();
     const startYear = now.getMonth() >= 6 ? now.getFullYear() : now.getFullYear() - 1;
     const arr = [];
-    for (let y = startYear - 2; y <= startYear + 30; y++) arr.push({ value: `${y}-${String(y + 1).slice(-2)}`, label: `FY ${y}-${String(y + 1).slice(-2)}` });
+    for (let y = startYear - 2; y <= startYear + 30; y++) arr.push({ value: `${y}-${String(y + 1).slice(-2)}`, label: `FY ${y}-${String(y + 1).slice(-2)}`, note: y === startYear ? "current" : undefined });
     return arr;
   }, []);
 
@@ -3826,10 +3826,14 @@ function App() {
     el.style.overflow = "hidden";
     el.style.height = `${from}px`;
     void el.offsetHeight;
-    el.style.transition = "height 0.4s cubic-bezier(.2,.7,.2,1)";
+    /* Longer for a bigger change, and eased at both ends: a year's list can be
+       2,000px taller than the next, and a fixed short slide over that distance
+       read as a lurch (Liam: "a little more gradual"). */
+    const ms = Math.round(Math.min(1100, 550 + Math.abs(to - from) / 4));
+    el.style.transition = `height ${ms}ms cubic-bezier(.45,.05,.25,1)`;
     el.style.height = `${to}px`;
     // A timer rather than transitionend, which never fires if the transition didn't run.
-    el._sbSlide = setTimeout(() => { el.style.height = ""; el.style.overflow = ""; el.style.transition = ""; }, 450);
+    el._sbSlide = setTimeout(() => { el.style.height = ""; el.style.overflow = ""; el.style.transition = ""; }, ms + 50);
   }, [exportFY]);
   const fySheets = useMemo(() => committedSheets.filter((s) => fyOfISO(s.dateFrom) === exportFY), [committedSheets, exportFY]);
   const fyKmTotals = useMemo(() => kmTotalsForFY(exportFY), [committedSheets, exportFY, roster]);
@@ -6781,10 +6785,15 @@ function Dropdown({ value, onChange, options, placeholder, T, width, height }) {
         return (
           <div key={o.value} role="option" aria-selected={isSel} onClick={() => { onChange(o.value); setOpen(false); }}
             className="sb-dd-option"
-            style={{ padding: "7px 12px", borderRadius: 8, fontSize: 13, textAlign: "center", whiteSpace: "nowrap", cursor: "pointer",
+            style={{ padding: o.note ? "7px 78px" : "7px 12px", borderRadius: 8, fontSize: 13, textAlign: "center", whiteSpace: "nowrap", cursor: "pointer",
                      fontWeight: isSel ? 700 : 500, color: isSel ? T.accent : T.text, background: isSel ? T.accentSoft : "transparent",
-                     fontVariantNumeric: "tabular-nums" }}>
+                     fontVariantNumeric: "tabular-nums", position: "relative" }}>
             {o.label}
+            {/* In the row's own (symmetric) padding, so the label stays centred
+                in line with every other option rather than shoved left. Outlined,
+                not filled: the selected row is already accentSoft. */}
+            {o.note && <span style={{ position: "absolute", right: 8, top: "50%", transform: "translateY(-50%)", fontSize: 9.5, fontWeight: 700,
+                                     letterSpacing: 0.4, textTransform: "uppercase", color: T.accent, border: `1px solid ${T.accent}`, borderRadius: 999, padding: "1px 6px" }}>{o.note}</span>}
           </div>
         );
       })}
@@ -6799,8 +6808,12 @@ function Dropdown({ value, onChange, options, placeholder, T, width, height }) {
                  border: `1px solid ${T.inputBorder}`, borderRadius: 9, padding: "6px 9px", fontFamily: DD_FONT, fontSize: 13, fontWeight: 600,
                  background: T.inputBg, color: selected ? T.text : T.textFaint, cursor: "pointer",
                  transition: "border-color 0.15s ease, box-shadow 0.15s ease", boxShadow: open ? `0 0 0 3px ${T.accent}2A` : "none", borderColor: open ? T.accent : T.inputBorder }}>
-        <span />
-        <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", textAlign: "center", fontVariantNumeric: "tabular-nums" }}>{selected ? selected.label : placeholder || "— choose —"}</span>
+        {/* The trigger has no room for the note's pill, so a dot in the empty
+            balancing column carries it, named in the tooltip. */}
+        {selected && selected.note
+          ? <span title={selected.note} style={{ width: 7, height: 7, borderRadius: "50%", background: T.accent, justifySelf: "center" }} />
+          : <span />}
+        <span title={selected && selected.note ? `${selected.label} (${selected.note})` : undefined} style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", textAlign: "center", fontVariantNumeric: "tabular-nums" }}>{selected ? selected.label : placeholder || "— choose —"}</span>
         <ChevronDown size={14} style={{ transform: open ? "rotate(180deg)" : "rotate(0deg)", transition: "transform 0.22s ease", flexShrink: 0, color: T.textDim }} />
       </button>
       {panel}

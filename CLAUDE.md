@@ -653,6 +653,14 @@ nothing needed re-keying or migrating.
   runs the new list is already laid out. The list wrapper is `display: flow-root`
   so the children's top margins count the same with and without the slide's
   `overflow: hidden`; without it the slide ends a margin short and snaps.
+  Duration scales with distance (550ms + 1ms per 4px, capped at 1.1s) on an
+  ease-in-out curve: a fixed 0.4s over a 2,000px change read as a lurch.
+- **The current year is marked**: an outlined "current" pill on its row in the
+  list, and a blue dot in the trigger's empty left column when it is the one
+  selected (the 130px trigger has no room for the pill). It is a generic
+  `note` field on a `Dropdown` option, unused by the other dropdowns. The pill
+  sits in the row's symmetric 78px padding so its label stays centred in line
+  with the others; at 62px the 60px pill overlapped the bold label.
 
 ### Per-person km history (Current Rates tab)
 
