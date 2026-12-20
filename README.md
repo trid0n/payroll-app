@@ -69,7 +69,7 @@ PC** and type the code. That is once only; the button then starts the run and sh
 progress and questions, with **Cancel** and **Start again**. The PC has to be on, awake and signed in to Windows, with Chrome running; a dot on the phone
 shows whether it is. Chrome can have no window open, as long as **Continue running background
 apps when Google Chrome is closed** is on in `chrome://settings/system`. If Payroller has
-signed out, the phone says so: sign in on the PC, through Chrome Remote Desktop if you're away,
+signed out, the phone says so: sign in on the PC, or press **Open remote desktop** if you're away,
 and the run carries on. The extension gets as far as the email (Chrome briefly shows a "started
 debugging" bar); the password page has a bot check, so that part is yours. If you lose the
 phone, press **New code** on the Options page.

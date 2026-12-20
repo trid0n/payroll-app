@@ -1326,6 +1326,10 @@ runs reCAPTCHA. **Don't automate that page**: it would be getting round a bot ch
 phone is told to sign in on the PC, and the run carries on once Payroller is open again. The
 password and phone-code steps in `signIn` only matter if Payroller shows its own older form.
 
+The phone shows an **Open remote desktop** link whenever the run waits for a sign-in or
+Payroller's page isn't showing (`needsPC`, matched on the message's wording, so keep "sign in"
+in those). It is a link because Google refuses to be framed (`X-Frame-Options`, checked).
+
 **Not yet seen:** the run carrying on after that sign-in. Nor has a run with the PC locked been tried.
 
 ### Name matching (`matchNameToRoster`)

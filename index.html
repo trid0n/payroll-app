@@ -7142,6 +7142,8 @@ function RemoteRun({ T, S }) {
   // Quiet for this long means the PC went off part-way, so the button comes back.
   const lost = !!(status && !status.done && !q && Date.now() - status.at > 10 * 60 * 1000);
   const going = !!(status && !status.done && !lost);
+  // Waiting on something only a person at the PC's screen can do.
+  const needsPC = !!(status && !status.done && !starting && !q && /sign in|page isn't showing/i.test(status.text));
   const bad = lost || !!(status && status.run && status.done && !status.ok);
   return (
     <div style={col}>
@@ -7164,6 +7166,7 @@ function RemoteRun({ T, S }) {
           {lost ? `Nothing heard from the PC for a while. Last: ${status.text}` : status.text}
         </div>
       )}
+      {needsPC && <a className="sb-btn-hover" style={{ ...S.btnPrimary, textDecoration: "none" }} href="https://remotedesktop.google.com/access" target="_blank" rel="noopener noreferrer">Open remote desktop</a>}
       {status && !starting && !q && status.detail && <div style={{ ...line, color: T.textDim, whiteSpace: "pre-line" }}>{status.detail}</div>}
       {q && q.text && <div style={{ ...line, color: T.text, fontWeight: 600 }}>{q.text}</div>}
       {q && q.items && !answering && (
