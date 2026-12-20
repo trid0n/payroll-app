@@ -597,10 +597,14 @@
   let week = null, busy = false, maySubmit = false, finished = false, asking = false;
   // What a paired phone is shown: only the newest line, at most every 1.5 seconds.
   let running = false, savedWeek = false, noteText = "", noteTimer = null;
+  // Which of the phone's steps this is, and how far through. The tax is set by filling and
+  // saving a second time, and that all belongs to its own step.
+  let stage = null, taxing = false;
+  const at = (k, more = {}) => { stage = { k: taxing ? "tax" : k, ...more }; };
   const note = (text) => {
     if (!running) return;
     noteText = text;
-    noteTimer = noteTimer || setTimeout(() => { noteTimer = null; if (running) ask({ type: "run-note", text: noteText }).catch(() => {}); }, 1500);
+    noteTimer = noteTimer || setTimeout(() => { noteTimer = null; if (running) ask({ type: "run-note", text: noteText, stage }).catch(() => {}); }, 1500);
   };
   const say = (text, cls = "n") => {
     $(".msg").textContent = text; $(".msg").className = `msg ${cls}`;
@@ -695,9 +699,10 @@
     let tax = "", left = done.left;
     const taxed = week.people.find((p) => p.flatTax && works(p));
     if (taxed) {
+      taxing = true; at("tax");
       try { const r = await settleTax(taxed); tax = ` ${r.text}`; left = r.left || left; } catch (e) {
         return say(`The week is saved in Payroller, but ${taxed.names[0]}'s tax isn't settled: ${e.message}. Once it's right, commit the week in the timesheet app yourself.`, "warn");
-      }
+      } finally { taxing = false; }
     }
     // bridge.js hands this to the timesheet app, which commits the week.
     savedWeek = !!week.record;
@@ -713,6 +718,7 @@
     if (other.length && !periods(document).some(coversWeek)) return stop(`Nothing changed: this pay run is for ${other[0].text}, not ${week.label}.`);
     const before = total;
     refused = 0;
+    at("fill");
     say("Reading the pay run…");
     const start = await everyone();
     const there = new Set(start.map((n) => matchPerson(n, week.people)).filter(Boolean));
@@ -733,6 +739,7 @@
     const mayExclude = idle <= names.length / 2;
     for (const [i, name] of names.entries()) {
       if (reviewing()) fail("Payroller moved to the Review screen on its own, so nothing was saved");
+      at("fill", { n: i + 1, of: names.length, who: name });
       say(`Filling ${name} (${i + 1} of ${names.length})…`);
       await new Promise((r) => setTimeout(r, PERSON_GAP_MS));
       await pace();
@@ -741,6 +748,7 @@
       await runOne(name, line, { mayExclude });
     }
     if (!root.querySelector(".bad")) {
+      at("save");
       say("Checking everyone once more…");
       for (const r of await recheck()) show(newLine(), r.name, { state: "failed", notes: [r.wrong] });
     }
@@ -854,6 +862,7 @@
     if (!again) fail(`saving it again stopped. ${$(".msg").textContent.replace(/\.$/, "")}`);
     $(".out").replaceChildren(...lines);
     // Round by another page, so the figures aren't the ones from before.
+    at("tax");
     say(`Checking ${who}'s tax…`);
     await goToPeople();
     await goToList();

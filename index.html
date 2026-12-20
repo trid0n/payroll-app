@@ -597,6 +597,7 @@ const Upload = (p) => <Icon {...p}><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2
 const Download = (p) => <Icon {...p}><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="7 10 12 15 17 10" /><line x1="12" y1="15" x2="12" y2="3" /></Icon>;
 const Trash2 = (p) => <Icon {...p}><polyline points="3 6 5 6 21 6" /><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" /><line x1="10" y1="11" x2="10" y2="17" /><line x1="14" y1="11" x2="14" y2="17" /></Icon>;
 const X = (p) => <Icon {...p}><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></Icon>;
+const Check = (p) => <Icon {...p}><path d="m5 12 5 5 9-10" /></Icon>;
 const CheckCircle2 = (p) => <Icon {...p}><circle cx="12" cy="12" r="10" /><path d="m9 12 2 2 4-4" /></Icon>;
 const Users = (p) => <Icon {...p}><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M22 21v-2a4 4 0 0 0-3-3.87" /><path d="M16 3.13a4 4 0 0 1 0 7.75" /></Icon>;
 const Wallet = (p) => <Icon {...p}><path d="M21 12V7H5a2 2 0 0 1 0-4h14v4" /><path d="M3 5v14a2 2 0 0 0 2 2h16v-5" /><path d="M18 12a2 2 0 0 0 0 4h4v-4Z" /></Icon>;
@@ -4345,6 +4346,10 @@ function App() {
         /* The tick that acknowledges the chosen file, popping in on the upload
            button the instant it is picked. Same overshoot curve as sb-match-pop,
            so the app has one way of saying something landed. */
+        .sb-stepspin { animation: sb-rot 0.9s linear infinite; }
+        .sb-stepline { animation: sb-stepline 0.35s ease both; }
+        @keyframes sb-stepline { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
+        @media (prefers-reduced-motion: reduce) { .sb-stepspin { animation-duration: 4s; } .sb-stepline { animation: none; } }
         @keyframes sb-tickpop {
           0%   { transform: scale(0.2); opacity: 0; }
           45%  { transform: scale(1.45); opacity: 1; }
@@ -7049,6 +7054,65 @@ const loadRemote = () => window.sbRemote ? Promise.resolve() : new Promise((ok, 
   s.src = "/extension/remote.js"; s.onload = ok; s.onerror = no;
   document.head.append(s);
 });
+/* What the PC is doing, step by step. It only draws what the extension reported, so a
+   step that looks busy is busy, and nothing here runs on a timer of its own but the clock. */
+const RUN_STEPS = [["pay", "Check Payroller"], ["jibble", "Get the week from Jibble"], ["app", "Work out the hours"], ["fill", "Fill in the pay run"], ["save", "Check and save"], ["tax", "Set the tax"], ["commit", "Commit the week"]];
+function RunSteps({ status, waiting, lost, T }) {
+  const [, tick] = useState(0);
+  const heard = useRef({ at: 0, when: 0 }); // the PC's clock and the phone's may not agree
+  if (heard.current.at !== status.at) heard.current = { at: status.at, when: Date.now() };
+  const live = !status.done && !lost;
+  useEffect(() => {
+    if (!live) return undefined;
+    const t = setInterval(() => tick((n) => n + 1), 1000);
+    return () => clearInterval(t);
+  }, [live]);
+  const secs = Math.max(0, Math.round((status.at - status.startedAt + (live ? Date.now() - heard.current.when : 0)) / 1000));
+  const clock = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}`;
+  const rows = RUN_STEPS.filter(([k]) => status.steps[k]);
+  // Jibble can be going at the same time as another step, and only one of them stopped it.
+  const culprit = live ? null : (rows.find(([k]) => status.steps[k].s === "now") || [])[0];
+  return (
+    <div style={{ width: "100%", maxWidth: 340, textAlign: "left", border: `1px solid ${T.cardBorder}`, borderRadius: 12, padding: "14px 16px 4px", boxSizing: "border-box" }}>
+      <ol aria-label="Progress" style={{ listStyle: "none", margin: 0, padding: 0 }}>
+        {rows.map(([k, label], i) => {
+          const halted = k === culprit;
+          const s = status.steps[k].s === "now" && !live && !halted ? { s: "wait" } : status.steps[k];
+          const now = s.s === "now" && live, done = s.s === "done";
+          const detail = halted ? "Stopped here" : now && waiting && k !== "jibble" ? waiting : now && s.of ? s.who : s.t;
+          const said = halted ? "stopped" : now ? "in progress" : done ? "done" : s.s === "skip" ? "skipped" : "not started";
+          return (
+            <li key={k} style={{ display: "flex", gap: 12 }}>
+              <span role="img" aria-label={said} style={{ display: "flex", flexDirection: "column", alignItems: "center", flexShrink: 0, width: 20 }}>
+                <span key={s.s} className={now ? "sb-stepspin" : done ? "sb-tickpop" : undefined}
+                  style={{ width: 20, height: 20, boxSizing: "border-box", borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center",
+                           border: `2px solid ${halted ? T.warn : done ? T.good : T.cardBorder}`, ...(now ? { borderTopColor: T.accent, borderRightColor: T.accent } : {}),
+                           background: done ? T.good : "transparent", color: done ? T.accentContrastText : halted ? T.warn : T.textFaint }}>
+                  {done && <Check size={12} />}
+                  {halted && <X size={11} />}
+                </span>
+                {i < rows.length - 1 && <span style={{ flex: 1, width: 2, minHeight: 10, margin: "3px 0", borderRadius: 1, background: done ? T.good : T.divider, transition: "background 0.5s ease" }} />}
+              </span>
+              <span style={{ flex: 1, minWidth: 0, paddingBottom: 12, lineHeight: "20px" }}>
+                <span style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: 14, fontWeight: now || halted ? 700 : 500, color: now || halted ? T.text : done ? T.textDim : T.textFaint, transition: "color 0.4s ease" }}>
+                  <span>{k === "tax" && s.name ? `Set ${s.name}'s tax` : label}</span>
+                  {now && !!s.of && <span style={{ fontVariantNumeric: "tabular-nums", color: T.accent }}>{s.n} of {s.of}</span>}
+                </span>
+                {detail && <span key={detail} className="sb-stepline" style={{ display: "block", fontSize: 12.5, lineHeight: 1.45, color: halted ? T.warn : T.textDim }}>{detail}</span>}
+                {now && !!s.of && (
+                  <span style={{ display: "block", height: 4, borderRadius: 2, marginTop: 7, background: T.divider, overflow: "hidden" }}>
+                    <span style={{ display: "block", height: "100%", borderRadius: 2, background: T.accent, width: `${(s.n / s.of) * 100}%`, transition: "width 0.8s ease" }} />
+                  </span>
+                )}
+              </span>
+            </li>
+          );
+        })}
+      </ol>
+      {!!status.startedAt && <div style={{ borderTop: `1px solid ${T.divider}`, padding: "8px 0 6px", textAlign: "center", fontSize: 12, color: T.textFaint, fontVariantNumeric: "tabular-nums" }}>{live ? `Running for ${clock}` : `Ran for ${clock}`}</div>}
+    </div>
+  );
+}
 // An iPhone opens links in Safari, or inside the Home Screen app. googlechromes:// is
 // Chrome's own https there, and does nothing if Chrome isn't installed.
 const remoteDesktopLink = (ua) => /iPhone|iPad|iPod/.test(ua) && !/CriOS/.test(ua)
@@ -7182,6 +7246,8 @@ function RemoteRun({ T, S }) {
   const going = !!(status && !status.done && !lost);
   // Waiting on something only a person at the PC's screen can do.
   const needsPC = !!(status && !status.done && !starting && !q && /sign in|page isn't showing/i.test(status.text));
+  // Kept for a while after the end, to see that every step went through.
+  const steps = !!(status && status.steps && !(starting && waited < REMOTE_ASK_MS) && (!status.done || Date.now() - status.at < 30 * 60 * 1000));
   const bad = lost || !!(status && status.run && status.done && !status.ok);
   return (
     <div style={col}>
@@ -7199,7 +7265,8 @@ function RemoteRun({ T, S }) {
             : sent.type === "cancel" ? "Cancelling…" : sent.type === "restart" ? "Starting again…" : "Asking the PC. This can take half a minute."}
         </div>
       )}
-      {status && !starting && !q && (
+      {steps && <RunSteps status={status} lost={lost} waiting={q ? "Waiting for your answer" : needsPC ? "Waiting for you on the PC" : ""} T={T} />}
+      {status && !starting && !q && (!steps || status.done || lost || needsPC) && (
         <div role="status" style={{ ...line, color: bad ? T.warn : status.committed ? T.good : T.textDim, fontWeight: 600 }}>
           {lost ? `Nothing heard from the PC for a while. Last: ${status.text}` : status.text}
         </div>

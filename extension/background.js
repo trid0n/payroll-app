@@ -23,6 +23,7 @@ const front = (tab) => chrome.tabs.update(tab, { active: true }).catch(() => {})
 const start = async (from, to, appTab) => {
   if (!/^\d{4}-\d\d-\d\d$/.test(from) || !/^\d{4}-\d\d-\d\d$/.test(to)) return;
   if (await useEarly(from, to, appTab)) return;
+  if (await getRun()) await report({ steps: { jibble: { s: "now", t: "Getting the week…" } } });
   // A second press starts over rather than running two at once.
   const old = await getJob();
   await endJob();
@@ -83,6 +84,7 @@ const finishEarly = async (job, id) => {
   const good = csv !== null && /EntryType/.test(csv.split("\n")[0]);
   await withJob(async (now) => {
     if (now?.id !== job.id) return; // the run was stopped meanwhile
+    await report({ steps: { jibble: good ? { s: "done", t: "Hours and notes are in" } : { s: "wait", t: "" } } });
     if (good && now.early) return chrome.storage.session.set({ job: { ...now, csv } });
     await endJob();
     if (!now.early) tell(now, good ? fileFor(now, csv) : { state: "failed", text: "Jibble made the export, but the file never arrived. Try again." });
@@ -97,6 +99,7 @@ const finish = async (job, id) => {
   await front(run?.phase === "app" ? run.payTab : job.appTab);
   const text = await fetchFile(id);
   if (run && (await getRun())?.id !== run.id) return null; // cancelled while the file was on its way
+  if (run && text !== null) await report({ steps: { jibble: { s: "done", t: "Hours and notes are in" } } });
   if (text === null) return tell(job, { state: "failed", text: "Jibble made the export, but the file never arrived. Try again." });
   if (!/EntryType/.test(text.split("\n")[0])) return tell(job, { state: "failed", text: "Jibble sent something that isn't a time entries list." });
   return tell(job, fileFor(job, text));
@@ -127,13 +130,25 @@ const getStatus = async () => (await chrome.storage.session.get("status")).statu
 // One at a time, so an older line can never land on top of a newer one.
 let reporting = Promise.resolve();
 const report = (patch) => (reporting = reporting.then(async () => {
-  const next = { ...(await getStatus()), ...patch, at: Date.now() };
+  const old = await getStatus();
+  const next = { ...old, ...patch, at: Date.now() };
+  if (patch.steps) next.steps = typeof patch.steps === "function" ? patch.steps(old.steps || {}) : { ...old.steps, ...patch.steps };
   // Marked unsent until it has gone, so poll can send it again after a dropped connection.
   await chrome.storage.session.set({ status: { ...next, unsent: true } });
   const pair = await getPair();
   if (pair) await sbRemote.put(pair.code, sbRemote.STATUS, { ...next, unsent: false });
   await chrome.storage.session.set({ status: { ...next, unsent: false } });
 }).catch(() => {}));
+/* The list of steps the phone draws. s is wait, now, done or skip; t is the line under it.
+   Every change comes from something that has really happened here. Jibble is apart from the
+   rest, as it goes on alongside them. */
+const ORDER = ["pay", "app", "fill", "save", "tax", "commit"];
+const reach = (key, now = {}) => (steps) => {
+  const next = { ...steps };
+  for (const k of ORDER.slice(0, ORDER.indexOf(key))) if (next[k] && next[k].s !== "done") next[k] = { ...next[k], s: "done", t: "" };
+  next[key] = { ...next[key], ...now, s: "now" };
+  return next;
+};
 const stopped = async (text, detail = "") => { await endRun(); await report({ text, detail, question: null, done: true, ok: false }); };
 
 // One step at a time, so a cancel can't land half-way through the run moving on.
@@ -256,7 +271,8 @@ const liveTab = async () => {
 };
 const startRun = async (remote) => {
   chrome.power.requestKeepAwake("display"); // Payroller only draws its page while the screen is on
-  await report({ run: true, text: "Looking at Payroller…", detail: "", question: null, done: false, ok: false, committed: 0 });
+  await report({ run: true, text: "Looking at Payroller…", detail: "", question: null, done: false, ok: false, committed: 0, startedAt: Date.now(),
+    steps: () => ({ pay: { s: "now", t: "Opening it on the PC…" }, jibble: { s: "now", t: "Opening it on the PC…" }, app: { s: "wait" }, fill: { s: "wait" }, save: { s: "wait" }, commit: { s: "wait" } }) });
   const run = { id: Date.now(), ...lastWeek(), phase: "check", steps: [], remote };
   await openPayRuns(run);
   poll();
@@ -335,12 +351,23 @@ const handleRun = async (msg, tab) => {
       return true;
     }
     if (msg.type === "run-state") {
-      await report({ text: msg.text, question: msg.question ? { ...msg.question, tab: tab.id } : null });
+      const job = await getJob(), fetching = job && !job.early; // then what the app is saying is about Jibble
+      await report({ text: msg.text, question: msg.question ? { ...msg.question, tab: tab.id } : null,
+        steps: fetching ? { jibble: { s: "now", t: msg.text } } : reach("app", { t: msg.text }) });
       if (msg.question) poll();
       return true;
     }
     if (msg.type === "run-pay") {
-      await dropEarly(); // the app had the week already
+      const unused = !!(await getJob())?.early; // the app had the week already
+      await dropEarly();
+      const { week } = await chrome.storage.local.get("week");
+      const working = (week?.people || []).filter((p) => p.works), taxed = working.find((p) => p.flatTax);
+      await report({ text: "Opening the pay run…", question: null, steps: (old) => ({
+        ...reach("fill", { t: "Opening the pay run…" })(old),
+        app: { s: "done", t: working.length ? `${working.length} people worked` : "" },
+        ...(unused ? { jibble: { s: "skip", t: "Not needed, the week was already open" } } : {}),
+        ...(taxed ? { tax: { s: "wait", name: taxed.names[0].split(" ")[0] } } : {}),
+      }) });
       const next = { ...run, phase: "fill", steps: [] };
       if (!(await chrome.tabs.get(run.payTab).catch(() => null))) { await openPayRuns(next); return true; }
       await setRun(next);
@@ -355,7 +382,11 @@ const handleRun = async (msg, tab) => {
     if (msg.type === "run-mine" && (await getStatus()).question?.tab === tab.id) await report({ question: null });
     if (msg.type === "run-mine") return { phase: run.phase, steps: run.steps, remote: run.remote, ...weekOf(run) };
     if (msg.type === "run-saving") { await setRun({ ...run, saving: true }); return true; } // past this, no cancelling
-    if (msg.type === "run-note") { await report({ text: msg.text }); return true; }
+    if (msg.type === "run-note") {
+      const { k = run.phase === "check" ? "pay" : "fill", n, of, who } = msg.stage || {};
+      await report({ text: msg.text, steps: reach(k, { t: msg.text, n, of, who }) });
+      return true;
+    }
     if (msg.type === "run-ask") { await report({ question: { ...msg.question, tab: tab.id } }); poll(); return true; }
     if (msg.type === "run-answered") { await report({ question: null }); return true; }
     if (msg.type === "run-step") {
@@ -363,13 +394,17 @@ const handleRun = async (msg, tab) => {
       await setRun({ ...run, steps: [...run.steps, msg.step] });
       return true;
     }
-    if (msg.type === "run-checked" && run.phase === "check") { await openApp({ ...run, approved: !!msg.approved }); return true; }
+    if (msg.type === "run-checked" && run.phase === "check") {
+      await report({ text: "Working out the hours…", steps: (old) => ({ ...reach("app", { t: "Opening the timesheet app…" })(old), pay: { s: "done", t: msg.approved ? "This week's pay run will be updated" : "No pay run for this week yet" } }) });
+      await openApp({ ...run, approved: !!msg.approved });
+      return true;
+    }
     if (msg.type === "run-end") {
       if (!msg.ok) await stopped(msg.text, msg.detail);
       else {
         await endRun();
         const { committed } = await getStatus(); // the app can get there first
-        await report({ ...(committed ? {} : { text: "Saved in Payroller. Committing the week in the timesheet app…" }), detail: msg.detail, question: null, ok: true });
+        await report({ ...(committed ? {} : { text: "Saved in Payroller. Committing the week in the timesheet app…", steps: reach("commit", { t: "Adding it to Km's History…" }) }), detail: msg.detail, question: null, ok: true });
       }
       return true;
     }
@@ -381,7 +416,7 @@ const handle = async (msg, tab, own) => {
   if (msg.type.startsWith("pair-")) return own ? pairing(msg.type) : null;
   if (msg.type === "run-committed") {
     const s = await getStatus();
-    if (!s.done && (s.ok || (await getRun())?.phase === "fill")) await report({ text: `Saved in Payroller. ${msg.text}`, done: true, ok: true, committed: Date.now() });
+    if (!s.done && (s.ok || (await getRun())?.phase === "fill")) await report({ text: `Saved in Payroller. ${msg.text}`, done: true, ok: true, committed: Date.now(), steps: (old) => ({ ...reach("commit")(old), commit: { s: "done", t: "" } }) });
     return true;
   }
   if (msg.type.startsWith("run-")) return inTurn(() => handleRun(msg, tab));
@@ -396,11 +431,12 @@ const handle = async (msg, tab, own) => {
   }
   if (job.early && msg.type === "jibble-note") {
     await patchJob(job.id, { note: msg.text });
+    await report({ steps: { jibble: { s: "now", t: /sign in/i.test(msg.text) ? "Waiting for you to sign in" : "Getting the week…" } } });
     const signIn = /sign in/i.test(msg.text);
     if (signIn || (await getStatus()).detail) await report({ detail: signIn ? "Jibble is signed out too. Its tab is next to Payroller's, so sign in there as well." : "" });
     return null;
   }
-  if (job.early && msg.type === "jibble-failed") { await dropEarly(); return null; }
+  if (job.early && msg.type === "jibble-failed") { await dropEarly(); await report({ steps: { jibble: { s: "wait", t: "Will try again in a moment" } } }); return null; }
   if (msg.type === "jibble-note") await tell(job, { state: "busy", text: msg.text });
   if (msg.type === "jibble-failed") { await endJob(); await tell(job, { state: "failed", text: `${msg.text[0].toUpperCase()}${msg.text.slice(1)}.` }); await front(job.appTab); }
   if (msg.type === "jibble-exported") await finish(job, msg.id);
