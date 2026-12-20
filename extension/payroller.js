@@ -77,7 +77,8 @@
      afresh (c is a function, never an element), typing never scrolls, and a menu
      is only opened once its button is in view and has stopped moving. */
   const fail = (msg) => { throw new Error(msg); };
-  const liveCard = (name) => () => cards().find((x) => cardName(x) === name) || fail("their card left the page while filling");
+  const GONE = "their card left the page while filling";
+  const liveCard = (name) => () => cards().find((x) => cardName(x) === name) || fail(GONE);
 
   const scroller = () => {
     let el = cards()[0];
@@ -342,18 +343,31 @@
 
   const exclude = async (name) => {
     const c = liveCard(name);
-    const dots = () => {
-      const b = c().querySelector('[data-testid^="employee-dropdown-menu-button-"]') || fail("couldn't find their ⋮ menu");
-      return b.querySelector("[aria-haspopup]") || b;
+    const button = () => c().querySelector('[data-testid^="employee-dropdown-menu-button-"]') || fail("couldn't find their ⋮ menu");
+    // Payroller listens on the icon itself, so a click on the box around it does
+    // nothing. An svg has no .click().
+    const dots = () => button().querySelector("svg") || button();
+    /* The menu is drawn outside the card, in a hidden and a visible copy. It is
+       found by this card's own number so it can only ever be this person's, and
+       the number is read afresh because excluding someone renumbers the rest. */
+    const choice = () => {
+      const n = button().dataset.testid.split("-").pop();
+      return [...document.querySelectorAll(`[data-testid="employee-dropdown-menu-${n}"]`)]
+        .map((m) => leaf(m, "Exclude from this pay run"))
+        .find((e) => e && e.checkVisibility({ opacityProperty: true, visibilityProperty: true })) || null;
     };
-    const choice = () => leaf(document.body, "Exclude from this pay run");
     for (let tries = 0; tries < 4 && !choice(); tries++) {
       await intoView(dots);
-      dots().click();
+      if (choice()) break;
+      dots().dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
       await until(choice, 1000);
     }
     (choice() || fail("their menu didn't offer Exclude from this pay run")).click();
     if (!(await until(() => !onPage(name), 4000))) fail("excluding them didn't work: Payroller may be asking you to confirm");
+    // Everyone below moves up and is redrawn; the next person is looked for after that.
+    const layout = () => cards().map((x) => cardName(x) + Math.round(x.getBoundingClientRect().top)).join();
+    let last = null, still = 0;
+    await until(() => { const now = layout(); still = now === last ? still + 1 : 0; last = now; return still >= 4; }, 2000);
   };
 
   const includeList = () => document.querySelector('[data-testid="employee-dropdown-list"]');
@@ -418,8 +432,15 @@
       btn.onclick = () => guarded(action.run); line.append(btn);
     }
   };
-  const attempt = async (job) => {
-    try { return await job(); } catch (e) { return { state: "failed", notes: [e.message] }; }
+  // A card can drop out while the list redraws. Every step leaves a right card
+  // alone, so finding the person again and starting over can't double anything.
+  const attempt = async (job, name) => {
+    for (let tries = 0; ; tries++) {
+      try { return await job(); } catch (e) {
+        if (e.message === GONE && name && tries < 2 && (await sweep(() => onPage(name)))) continue;
+        return { state: "failed", notes: [e.message] };
+      }
+    }
   };
 
   const works = (p) => p.works !== false;
@@ -437,10 +458,10 @@
       const anyway = { label: "Exclude anyway", run: () => runOne(name, line, { force: true }) };
       if (!force && (hasFigures(c) || other)) return show(line, name, { state: "skipped", notes: ["no shifts this week, but their card has figures on it"] }, anyway);
       if (!force && !mayExclude) return show(line, name, { state: "skipped", notes: ["no shifts this week"] }, anyway);
-      const res = await attempt(async () => { await exclude(name); return { state: "excluded", notes: [] }; });
+      const res = await attempt(async () => { await exclude(name); return { state: "excluded", notes: [] }; }, name);
       return show(line, name, res, res.state === "failed" ? anyway : null);
     }
-    const res = await attempt(() => fillCard(c, person, week.kmRates));
+    const res = await attempt(() => fillCard(c, person, week.kmRates), name);
     if (added) res.notes.unshift("added to this pay run");
     show(line, name, res, res.state === "failed" ? again : null);
   };

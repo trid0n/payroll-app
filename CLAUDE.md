@@ -1101,7 +1101,10 @@ fails in a way that looks like a bug.
 hours rows in a row at 650px high.
 A full real run then filled 9 people in one press (week Dec 12 - 18, 2026).
 **Not yet confirmed live:** adding an Allowance row and setting its two dropdowns,
-binning allowance rows, excluding, and including. The Include list's container and
+and including. Binning zero rows ran live without complaint. Exclude opens from the
+⋮ *svg* only (a click on the box around it does nothing) and its menu is drawn
+twice, one copy hidden, under `employee-dropdown-menu-N`; choosing it is unproven.
+The Include list's container and
 button were read off the real page, but with nobody in it; what an entry looks like,
 and whether Exclude asks for confirmation, are guesses that fail with a message.
 
