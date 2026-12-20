@@ -3262,7 +3262,7 @@ function App() {
   const refetchAuto = useRef(false);
   const stopAuto = (text) => {
     setAuto({ state: "stopped", text });
-    window.postMessage({ source: "sb-timesheet", type: "autoEnd" }, window.location.origin);
+    window.postMessage({ source: "sb-timesheet", type: "autoEnd", text: `Stopped: ${text}` }, window.location.origin);
   };
   const startAutoRef = useRef(null);
   startAutoRef.current = (week) => {
@@ -3566,6 +3566,7 @@ function App() {
     const onMessage = (ev) => {
       if (ev.source !== window || !ev.data || ev.data.source !== "sb-filler") return;
       if (ev.data.type === "saved") { commitSavedRef.current(ev.data); return; }
+      if (ev.data.type === "answer") { answerRef.current(ev.data.id, ev.data.value); return; }
       if (ev.data.type === "auto") { startAutoRef.current(ev.data.week); return; }
       if (ev.data.type) return;
       setPayrollerSent(ev.data.ok ? "ok" : "failed");
@@ -3620,6 +3621,41 @@ function App() {
     if (autoNeedsYou) window.postMessage({ source: "sb-timesheet", type: "autoLook" }, window.location.origin);
   }, [autoNeedsYou]);
 
+  /* The same questions, one at a time, for a paired phone. The answers go through the
+     setters the buttons here use, so it makes no difference which end gives them. */
+  const yesNo = [{ label: "Yes", value: "approved" }, { label: "No", value: "rejected" }];
+  const autoQuestion = (() => {
+    if (!autoNeedsYou) return null;
+    if (auto.state === "asking") return { id: "again", text: auto.text, options: [{ label: "OK, carry on", value: "yes" }, { label: "Stop", value: "no" }] };
+    const who = unmatchedCsvPeople[0];
+    if (who) return { id: `name::${who.key}`, text: `"${who.name}" in Jibble isn't on the roster. Who is it?`, options: [...roster.map((r) => ({ label: r.name, value: r.id })), { label: "Leave out, every week", value: IGNORED_NAME }] };
+    const night = pendingOvernightQuestions[0];
+    if (night) {
+      const s = night.shift, nights = midnightsCrossed(s);
+      const said = (s.notes || []).find((n) => n && n.trim());
+      const end = nights > 1 && s.endDateISO ? `${formatDateSmart(s.endDateISO, dayNameFromISO(s.endDateISO))} ` : "";
+      return { id: `night::${night.id}`, options: yesNo,
+        text: `${night.personName}, ${formatDateSmart(s.dateISO, s.day)}, ${minutesToTimeStr(s.firstInMin)} to ${end}${minutesToTimeStr(s.lastOutMin)}${said ? `, "${said.trim()}"` : ""}. ${nights > 1 ? `${nights} overnight stays` : "Overnight stay"}? Yes pays the allowance, No pays the night by the hour.` };
+    }
+    const km = pendingKmQuestions[0];
+    return km ? { id: `km::${km.id}`, text: `${km.personName}: "${contextSnippet(km.note, km.start)}". Is that ${km.value} km?`, options: yesNo } : null;
+  })();
+  const answerRef = useRef(null);
+  answerRef.current = (id, value) => {
+    if (!autoQuestion || autoQuestion.id !== id || !autoQuestion.options.some((o) => o.value === value)) return;
+    if (id === "again") {
+      if (value === "yes") startAutoRef.current({ ...auto.week, approved: true }); else stopAuto("nothing was changed.");
+      return;
+    }
+    const kind = id.split("::")[0], key = id.slice(kind.length + 2);
+    if (kind === "name") { if (value === IGNORED_NAME) ignorePerson(unmatchedCsvPeople[0]); else setPersonMapping(key, value); }
+    if (kind === "night") setApprovedOvernights((p) => ({ ...p, [key]: value }));
+    if (kind === "km") setApprovedKmCandidates((p) => ({ ...p, [key]: value }));
+  };
+  useEffect(() => {
+    if (auto && (auto.state === "running" || auto.state === "asking")) window.postMessage({ source: "sb-timesheet", type: "autoState", text: autoText, question: autoQuestion }, window.location.origin);
+  }, [autoText, autoQuestion && autoQuestion.id]);
+
   const buildSheetRecord = () => {
     const dates = shifts.map((s) => s.dateISO).filter(Boolean).sort();
     const record = { id: uid(), fileName: fileName || "(pasted CSV)", format: csvFormat, importedAt: new Date().toISOString(), dateFrom: dates[0] || null, dateTo: dates[dates.length - 1] || null, perEmployee: {} };
@@ -3667,9 +3703,10 @@ function App() {
     const already = committedSheets.some((s) => s.id === record.id || (s.dateFrom <= record.dateTo && s.dateTo >= record.dateFrom));
     const loaded = shifts.map((s) => s.dateISO).filter(Boolean).sort();
     setAuto(null);
-    setAutoCommitted(already ? `${label} was already committed, so it wasn't added again. If its hours or km changed, delete it in Km's History, then commit it again here.` : `${label} committed, now that Payroller has saved it.`);
+    const line = already ? `${label} was already committed, so it wasn't added again. If its hours or km changed, delete it in Km's History, then commit it again here.` : `${label} committed, now that Payroller has saved it.`;
+    setAutoCommitted(line);
     if (!already) await commitRecord(record, loaded[0] === record.dateFrom && loaded[loaded.length - 1] === record.dateTo);
-    window.postMessage({ source: "sb-timesheet", type: "committed", sentAt }, window.location.origin);
+    window.postMessage({ source: "sb-timesheet", type: "committed", sentAt, text: line }, window.location.origin);
   };
   useEffect(() => {
     if (storageReady && hasPayrollerFiller) window.postMessage({ source: "sb-timesheet", type: "ready" }, window.location.origin);
@@ -4550,6 +4587,7 @@ function App() {
                 </button>
               )}
             </div>
+            {!canFetchJibble && nothingImported && <RemoteRun T={T} S={S} />}
             {jibble && !auto && <div role="status" style={{ marginTop: nothingImported ? 0 : 12, fontSize: 13, color: jibble.state === "failed" ? T.warn : T.textDim }}>{jibble.text}</div>}
             {/* Only a failed import says anything here: no filename and no "CSV
                 loaded." on success (Liam) — the week check and the popup cover that. */}
@@ -6987,6 +7025,150 @@ function ThemeToggle({ mode, onToggle }) {
    that opens above them on hover or keyboard focus. The tip is portalled to
    <body> because the line sits inside a CollapseBody, whose overflow: hidden
    would cut off anything drawn outside it — see .sb-weektip. */
+/* Presses the extension's button on the home PC from a phone. Only shown where there is
+   no extension. The pairing code stays in this browser; extension/remote.js locks every
+   message with it. A press the PC doesn't pick up within 5 minutes is dropped there, so
+   it can't start a pay run hours later when someone turns the computer on. */
+const REMOTE_CODE_KEY = "sb_remote_code";
+const REMOTE_ASK_MS = 5 * 60 * 1000;
+const loadRemote = () => window.sbRemote ? Promise.resolve() : new Promise((ok, no) => {
+  const s = document.createElement("script");
+  s.src = "/extension/remote.js"; s.onload = ok; s.onerror = no;
+  document.head.append(s);
+});
+function RemoteRun({ T, S }) {
+  const [code, setCode] = useState(() => { try { return localStorage.getItem(REMOTE_CODE_KEY) || ""; } catch (e) { return ""; } });
+  const [pairingOpen, setPairingOpen] = useState(false);
+  const [typed, setTyped] = useState("");
+  const [choice, setChoice] = useState("");
+  const [status, setStatus] = useState(null);
+  const [sent, setSent] = useState(null); // { id, at, for } until the PC says it has seen it
+  const [err, setErr] = useState("");
+  const [, tick] = useState(0);
+  const firstCommit = useRef(null); // the commit this page already had when it opened
+
+  useEffect(() => {
+    if (!code) return undefined;
+    let off = false, timer;
+    const look = async () => {
+      try {
+        if (!document.hidden) {
+          await loadRemote();
+          const s = await window.sbRemote.get(code, window.sbRemote.STATUS);
+          if (off) return;
+          setErr(s ? "" : "The PC isn't paired with this phone any more. Forget this PC, then pair again.");
+          if (s) {
+            setStatus(s);
+            setSent((p) => (p && p.id === s.seen ? null : p));
+            // A commit since this page opened means its figures are old, and an edit here
+            // would save them back over the new ones.
+            if (firstCommit.current === null) firstCommit.current = s.committed || 0;
+            if (s.committed && s.committed !== firstCommit.current) { window.location.reload(); return; }
+          }
+        }
+      } catch (e) { if (!off) setErr("No connection."); }
+      if (off) return;
+      tick((n) => n + 1);
+      timer = setTimeout(look, 3000);
+    };
+    look();
+    return () => { off = true; clearTimeout(timer); };
+  }, [code]);
+
+  const send = async (msg) => {
+    const ask = { ...msg, id: `${Date.now()}-${Math.random().toString(36).slice(2)}`, at: Date.now() };
+    setErr(""); setSent({ id: ask.id, at: ask.at, for: msg.for }); setTyped(""); setChoice("");
+    try { await loadRemote(); await window.sbRemote.put(code, window.sbRemote.ASK, ask); }
+    catch (e) { setSent(null); setErr("That didn't send. Check the internet, then try again."); }
+  };
+  const pair = async () => {
+    setErr("");
+    try {
+      await loadRemote();
+      const c = window.sbRemote.tidy(typed);
+      const s = c.length === 20 && await window.sbRemote.get(c, window.sbRemote.STATUS);
+      if (!s) { setErr("That code isn't right. Check it against the one on the PC."); return; }
+      localStorage.setItem(REMOTE_CODE_KEY, c);
+      setStatus(s); setTyped(""); setPairingOpen(false); setCode(c);
+    } catch (e) { setErr("No connection. Try again."); }
+  };
+  const forget = () => {
+    try { localStorage.removeItem(REMOTE_CODE_KEY); } catch (e) { /* nothing was kept */ }
+    setCode(""); setStatus(null); setSent(null); setErr(""); firstCommit.current = null;
+  };
+
+  const line = { fontSize: 13, lineHeight: 1.5, textAlign: "center", maxWidth: 420 };
+  // 16px, or an iPhone zooms the page in when the box is tapped.
+  const box = { fontFamily: "inherit", fontSize: 16, textAlign: "center", width: "100%", maxWidth: 290, boxSizing: "border-box", padding: "9px 12px",
+                background: T.accentSoft, color: T.text, border: `1px solid ${T.cardBorder}`, borderRadius: 9 };
+  const col = { display: "flex", flexDirection: "column", alignItems: "center", gap: 12, width: "100%" };
+  const problem = err && <div role="alert" style={{ ...line, color: T.warn, fontWeight: 600 }}>{err}</div>;
+
+  if (!code) return (
+    <div style={col}>
+      {!pairingOpen && <button className="sb-btn-hover" style={S.btnSecondary} onClick={() => setPairingOpen(true)}>Run payroll on the home PC</button>}
+      {pairingOpen && (
+        <form style={col} onSubmit={(e) => { e.preventDefault(); pair(); }}>
+          <div style={{ ...line, color: T.textDim }}>On the PC, right-click the bird in Chrome, choose Options, then Pair a phone. Type the code it shows:</div>
+          <input style={box} value={typed} onChange={(e) => setTyped(e.target.value)} aria-label="Pairing code" autoCapitalize="characters" autoComplete="off" autoCorrect="off" spellCheck={false} />
+          <button type="submit" className="sb-btn-hover" style={S.btnPrimary}>Pair</button>
+        </form>
+      )}
+      {problem}
+    </div>
+  );
+
+  const waited = sent ? Date.now() - sent.at : 0;
+  const q = status && !status.done ? status.question : null;
+  const answering = !!(sent && q && sent.for === q.id && waited < 60000);
+  const starting = !!(sent && !sent.for);
+  // Quiet for this long means the PC went off part-way, so the button comes back.
+  const lost = !!(status && !status.done && !q && Date.now() - status.at > 10 * 60 * 1000);
+  const going = !!(status && !status.done && !lost);
+  const bad = lost || !!(status && status.run && status.done && !status.ok);
+  return (
+    <div style={col}>
+      {!going && !(starting && waited < REMOTE_ASK_MS) && <button className="sb-btn-hover" style={S.btnPrimary} onClick={() => send({ type: "start" })}>Run payroll on the home PC</button>}
+      {starting && (
+        <div role="status" style={{ ...line, color: waited > 75000 ? T.warn : T.textDim, fontWeight: 600 }}>
+          {waited > REMOTE_ASK_MS ? "The PC never answered, so nothing was started. It is off, asleep or offline, or Chrome is closed."
+            : waited > 75000 ? "The PC hasn't answered yet. It may be off or asleep, or Chrome may be closed."
+            : "Asking the PC. This can take half a minute."}
+        </div>
+      )}
+      {status && !starting && !q && (
+        <div role="status" style={{ ...line, color: bad ? T.warn : status.committed ? T.good : T.textDim, fontWeight: 600 }}>
+          {lost ? `Nothing heard from the PC for a while. Last: ${status.text}` : status.text}
+        </div>
+      )}
+      {status && !starting && !q && status.detail && <div style={{ ...line, color: T.textDim, whiteSpace: "pre-line" }}>{status.detail}</div>}
+      {q && <div style={{ ...line, color: T.text, fontWeight: 600 }}>{q.text}</div>}
+      {answering && <div role="status" style={{ ...line, color: T.textDim }}>Sending your answer…</div>}
+      {q && !answering && q.kind === "code" && (
+        <form style={col} onSubmit={(e) => { e.preventDefault(); if (typed.trim()) send({ type: "answer", for: q.id, value: typed.trim() }); }}>
+          <input style={box} value={typed} onChange={(e) => setTyped(e.target.value)} aria-label="Sign-in code" inputMode="numeric" autoComplete="one-time-code" />
+          <button type="submit" className="sb-btn-hover" style={S.btnPrimary}>Send code</button>
+        </form>
+      )}
+      {q && !answering && q.options && q.options.length <= 3 && (
+        <div style={{ display: "flex", gap: 10 }}>
+          {q.options.map((o, i) => (
+            <button key={o.value} className="sb-btn-hover" style={i ? S.btnSecondary : S.btnPrimary} onClick={() => send({ type: "answer", for: q.id, value: o.value })}>{o.label}</button>
+          ))}
+        </div>
+      )}
+      {q && !answering && q.options && q.options.length > 3 && (
+        <div style={{ display: "flex", gap: 10, flexWrap: "wrap", justifyContent: "center" }}>
+          <Dropdown value={choice} onChange={setChoice} placeholder="— choose —" options={q.options} T={T} width={210} />
+          <button className="sb-btn-hover" style={{ ...S.btnPrimary, opacity: choice ? 1 : 0.5 }} disabled={!choice} onClick={() => send({ type: "answer", for: q.id, value: choice })}>OK</button>
+        </div>
+      )}
+      {problem}
+      {!going && <button className="sb-linkbtn" onClick={forget} style={{ all: "unset", cursor: "pointer", color: T.textFaint, fontSize: 12 }}>Forget this PC</button>}
+    </div>
+  );
+}
+
 function WeekWarn({ label, tip }) {
   const ref = useRef(null);
   const [at, setAt] = useState(null);

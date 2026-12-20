@@ -118,6 +118,7 @@ index.html                     the whole app. Edit this. Served as-is.
   ├─ script #1                 THE ONLINE LAYER (config, db, window.storage, stash, compile)
   └─ script #app-source        the React app, ~3,100 lines of JSX
 extension/                     Chrome extension that fills Payroller. See "The Payroller filler"
+  └─ remote.js                 also loaded by the app on a phone
 logo.png                       the supplied Support Beyond artwork, untouched
 supabase/schema.sql            run this in the SQL Editor. Re-runnable.
 supabase/repair-columns.sql    run if saves start failing
@@ -1239,6 +1240,44 @@ by itself after a save.
 `sweep` used to wait a fixed 120ms after each scroll and skipped people when the page
 drew slowly. `drawn` waits for a card across the middle of the list and for the set
 of cards to settle.
+
+### Starting it from a phone (`extension/remote.js`)
+
+Liam: "can I have automation to run the extension on behalf of my pc from my phone". The
+app shows **Run payroll on the home PC** wherever the extension isn't installed
+(`RemoteRun` in `index.html`). The PC picks the press up within 30 seconds (an alarm) and
+does exactly what the toolbar button does.
+
+- **Two rows in `payroll_config`**, `remote-ask` (phone to PC) and `remote-status` (PC to
+  phone). No migration was needed. The app only ever reads `main`, so they don't touch its
+  data or the stash check.
+- **Those rows are public, like the rest of the database, so everything in them is locked**
+  (AES-GCM) with a key made from a pairing code. The code is made on the extension's
+  Options page, typed into the phone once, and kept only in `storage.local` and the
+  phone's `localStorage`. **Never put it, or an unlocked message, in the database or the
+  repo:** whoever has it can start a pay run.
+- The PC takes each message once, only if it is newer than the last and under 5 minutes
+  old. So an old press can't be replayed, or start a run hours later when the PC wakes.
+- `remote.js` is one file used by both ends. The app loads it from `/extension/remote.js`,
+  so **don't exclude `extension/` from the Vercel deploy**.
+- Questions go over as `{ id, text, options }` and are answered one at a time, through the
+  same setters as the buttons on the PC (`autoQuestion`, `answerRef`, `okToGoOn`). Either
+  end can answer.
+- **The phone reloads itself after a commit.** Its copy is older than the PC's by then, and
+  an edit there would save the old figures back over the new ones.
+- The PC must be on, awake, online and have Chrome running. The screen is kept on during a
+  run. If Payroller's page isn't being drawn (locked, or covered), the phone says so.
+
+**Signing in to Payroller** (`signIn` in `payroller.js`), only on a run from the phone.
+Chrome's password manager fills the boxes; the extension checks `:autofill`, never reads
+the values, and presses each button **once**, because of the IP block. The code is typed on
+the phone and deleted from the database as the PC reads it; three tries, then it stops.
+The pages are `/login` (`emailAddress`, then `password`) and
+`/verify-two-factor-authentication` (`code`), read from Payroller's public page code.
+
+**Not yet seen on the real site:** the sign-in. Chrome may hold a saved password back until
+a person clicks the page; then the form refuses, nothing is sent, and the phone says to
+sign in on the PC. Nor has a run with the PC locked been tried.
 
 ### Name matching (`matchNameToRoster`)
 

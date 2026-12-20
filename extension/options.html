@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Pair a phone</title>
+<style>
+  body { font: 14px/1.5 system-ui, sans-serif; color: #111827; background: #fff; max-width: 460px; margin: 24px; }
+  h1 { font-size: 18px; margin: 0 0 8px } p { margin: 8px 0 }
+  .code { font: 700 22px/1.4 Consolas, monospace; letter-spacing: 1px; margin: 14px 0; user-select: all }
+  button { font: inherit; font-weight: 600; border-radius: 9px; border: 1px solid #2a5fa8; background: #2a5fa8; color: #fff; padding: 8px 14px; margin-right: 8px; cursor: pointer }
+  button.s { background: #fff; color: #2a5fa8 } [hidden] { display: none }
+</style>
+<h1>Run payroll from your phone</h1>
+<div id="off" hidden>
+  <p>Pairing lets one phone start the run on this PC and answer its questions.</p>
+  <button id="make">Pair a phone</button>
+</div>
+<div id="on" hidden>
+  <p>On the phone, open the timesheet app, press <b>Run payroll on the home PC</b> and type this code:</p>
+  <div class="code" id="code"></div>
+  <p>Keep it to yourself: whoever has it can start your payroll.</p>
+  <button class="s" id="again">New code</button><button class="s" id="stop">Turn off</button>
+</div>
+<p id="msg" role="status"></p>
+<script src="options.js"></script>
+</html>

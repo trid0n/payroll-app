@@ -24,6 +24,7 @@ chrome.storage.onChanged.addListener((changes) => {
 // The week on its way back from Jibble, and how it is going.
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   if (msg.type === "jibble") toPage(msg);
+  if (msg.type === "answer") toPage(msg);
   // The toolbar button. An app still loading asks for itself once it is ready.
   if (msg.type === "auto") { if (pageReady) toPage({ type: "auto", week: msg.week }); reply(pageReady); }
 });
@@ -37,8 +38,10 @@ window.addEventListener("message", async (ev) => {
     const week = await chrome.runtime.sendMessage({ type: "run-ready" }).catch(() => null);
     if (week) toPage({ type: "auto", week });
   }
+  if (d.type === "committed") chrome.runtime.sendMessage({ type: "run-committed", text: d.text }).catch(() => {});
+  if (d.type === "autoState") chrome.runtime.sendMessage({ type: "run-state", text: d.text, question: d.question }).catch(() => {});
   if (d.type === "autoLook") chrome.runtime.sendMessage({ type: "run-look" }).catch(() => {});
-  if (d.type === "autoEnd") chrome.runtime.sendMessage({ type: "run-end" }).catch(() => {});
+  if (d.type === "autoEnd") chrome.runtime.sendMessage({ type: "run-end", text: d.text }).catch(() => {});
   if (d.type === "committed") {
     const { saved } = await chrome.storage.local.get("saved");
     if (saved?.sentAt === d.sentAt) await chrome.storage.local.remove("saved");

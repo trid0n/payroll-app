@@ -1,12 +1,13 @@
 {
   "manifest_version": 3,
   "name": "Support Beyond - Payroller filler",
-  "version": "2.2",
+  "version": "3.0",
   "description": "Brings the week in from Jibble and fills it into Payroller. Saves a clean pay run, never sends payslips.",
-  "permissions": ["storage"],
-  "host_permissions": ["https://payroll-app-trid0n1.vercel.app/*", "https://jibble-prod-storage.s3.amazonaws.com/*"],
+  "permissions": ["storage", "alarms", "power"],
+  "host_permissions": ["https://payroll-app-trid0n1.vercel.app/*", "https://jibble-prod-storage.s3.amazonaws.com/*", "https://grspmjuuqfvjkwlswioj.supabase.co/*"],
   "icons": { "128": "icon.png" },
   "action": { "default_title": "Do the week: Jibble, timesheet app, Payroller", "default_icon": "icon.png" },
+  "options_ui": { "page": "options.html", "open_in_tab": true },
   "background": { "service_worker": "background.js" },
   "content_scripts": [
     {

@@ -122,7 +122,12 @@
   // Steps down the list, calling visit at each stop until it returns something.
   // Chrome stops drawing a page that is not on screen, so cards would never
   // appear: switching tabs pauses the fill instead of breaking it.
-  const onScreen = () => until(() => !document.hidden, Infinity);
+  const onScreen = async () => {
+    if (!document.hidden) return;
+    const slow = setTimeout(() => note("Paused: Payroller's page isn't showing on the PC. It may be locked, or have another window on top."), 15000);
+    await until(() => !document.hidden, Infinity);
+    clearTimeout(slow);
+  };
   // Payroller draws the cards that came into view in its own time, and on a slow
   // moment a fixed wait skipped people. So: until a card is across the middle of the
   // list and the set of cards has stopped changing.
@@ -588,7 +593,17 @@
   const $ = (q) => root.querySelector(q);
   const HINT = "Keep this tab open and don't scroll while it fills. It saves by itself if nothing needs a look. Payslips are not sent.";
   let week = null, busy = false, maySubmit = false, finished = false, asking = false;
-  const say = (text, cls = "n") => { $(".msg").textContent = text; $(".msg").className = `msg ${cls}`; };
+  // What a paired phone is shown: only the newest line, at most every 1.5 seconds.
+  let running = false, savedWeek = false, noteText = "", noteTimer = null;
+  const note = (text) => {
+    if (!running) return;
+    noteText = text;
+    noteTimer = noteTimer || setTimeout(() => { noteTimer = null; if (running) ask({ type: "run-note", text: noteText }).catch(() => {}); }, 1500);
+  };
+  const say = (text, cls = "n") => {
+    $(".msg").textContent = text; $(".msg").className = `msg ${cls}`;
+    if (text !== HINT) note(text);
+  };
   say(HINT);
 
   const LABEL = {
@@ -719,6 +734,7 @@
     const listed = await until(() => payRows().find((r) => r.ending === end && r.status === "Saved" && (!reviewGross || r.cells.includes(reviewGross))), 20000);
     if (!listed) return say(`Save was pressed, but the pay runs list doesn't show ${week.label} as Saved${reviewGross ? ` at ${reviewGross}` : ""}. Check it there, then commit the week in the timesheet app yourself.${left}`, "warn");
     // bridge.js hands this to the timesheet app, which commits the week.
+    savedWeek = !!week.record;
     if (week.record) await chrome.storage.local.set({ saved: { sentAt: week.sentAt, record: week.record } });
     const commit = week.record ? "The timesheet app commits the week, next time it is open if it is closed now." : "Commit the week in the timesheet app yourself.";
     say(`Saved, no problems. ${commit} Payslips not sent and STP not reported yet.${left} (${total - before} requests to Payroller)`, "ok");
@@ -757,6 +773,14 @@
      so they are checked on the screen before it, and again on Review after it. */
   const LIST = "/business/run/overview";
   const ask = (msg) => chrome.runtime.sendMessage(msg);
+  // A question that can be answered here or on the phone, whichever comes first.
+  const waiting = new Map();
+  chrome.runtime.onMessage.addListener((msg) => { if (msg.type === "answer") waiting.get(msg.id)?.(msg.value); });
+  const askPhone = (question, done) => {
+    const id = `pay-${Date.now()}`;
+    waiting.set(id, (v) => { waiting.delete(id); done(v); });
+    ask({ type: "run-ask", question: { ...question, id } });
+  };
   const okToGoOn = async (text) => {
     asking = true;
     $(".out").replaceChildren();
@@ -765,9 +789,10 @@
       for (const [label, value] of [["OK, carry on", true], ["Stop", false]]) {
         const b = document.createElement("button");
         b.textContent = label; b.style.marginRight = "8px"; b.className = value ? "" : "s";
-        b.onclick = () => done(value);
+        b.onclick = () => { ask({ type: "run-answered" }); done(value); };
         $(".out").append(b);
       }
+      askPhone({ text, options: [{ label: "OK, carry on", value: "yes" }, { label: "Stop", value: "no" }] }, (v) => done(v === "yes"));
     });
     await refresh();
     const ok = await answer;
@@ -776,6 +801,48 @@
     await refresh();
     return ok;
   };
+  /* Signing in, when the phone started it and nobody is at the PC. Chrome fills in the
+     email and password it has saved; this only sees that it did, never what they are,
+     and presses each button once. Chrome may hold a saved password back until a person
+     touches the page, and then this fails and says so. The code is asked for on the
+     phone. Anything unexpected is left for a person. */
+  const CODE_PAGE = "/verify-two-factor-authentication";
+  const STEPS = [["/login", "emailAddress", "Continue"], ["/login", "password", "Log in"], [CODE_PAGE, "code", "Verify"]];
+  const signIn = async (run, over) => {
+    const found = ([path, name, label]) => {
+      if (location.pathname !== path) return null;
+      const input = [...document.querySelectorAll(`form input[name="${name}"]`)].find(seen);
+      const button = input && [...input.form.querySelectorAll("button")].find((b) => b.textContent.trim() === label && seen(b));
+      return button ? { input, button } : null;
+    };
+    const leave = (why) => note(`${why} Sign in to Payroller on the PC, through remote desktop if you're away, and it carries on.`);
+    for (let codes = 0; !over();) {
+      const step = await until(() => over() ? "over" : STEPS.find(found), 30 * 60 * 1000);
+      if (!step || step === "over") return;
+      if (!run.remote) return note("Payroller is asking for a sign-in on the PC.");
+      const [path, name] = step;
+      if (name !== "code") {
+        if (!(await until(() => found(step)?.input.matches(":autofill"), 8000))) return leave("Chrome didn't fill in the Payroller sign-in.");
+        if (!(await ask({ type: "run-step", step: `login-${name}` }))) return leave("Payroller didn't take the sign-in.");
+        note("Signing in to Payroller…");
+        found(step)?.button.click();
+        if (!(await until(() => !found(step), 15000))) return leave("Payroller didn't take the sign-in.");
+        continue;
+      }
+      if (++codes > 3) return leave("Three codes didn't work.");
+      const code = await new Promise((done) => {
+        askPhone({ kind: "code", text: codes === 1 ? "Payroller wants the sign-in code it sent you." : "That code didn't work. Payroller wants the newest one." }, done);
+        until(() => over() || location.pathname !== path, 30 * 60 * 1000).then(() => done(null)); // signed in at the PC instead
+      });
+      if (!code || !found(step)) { ask({ type: "run-answered" }); continue; }
+      const wrong = () => /Incorrect authentication code/.test(found(step)?.input.form.textContent);
+      type(found(step).input, String(code).replace(/\s/g, ""));
+      await until(() => !wrong(), 1000);
+      found(step)?.button.click();
+      await until(() => location.pathname !== path || wrong(), 15000);
+    }
+  };
+
   const sameWeek = (p, run) => p.from === run.from && p.to === run.to;
   // The box around a button that also shows the period it is for.
   const periodBy = (button) => {
@@ -812,13 +879,17 @@
   const createRun = async () => {
     const run = await ask({ type: "run-mine" });
     if (!run) return;
+    running = true; savedWeek = false;
+    let landed = false;
+    signIn(run, () => landed).catch(() => {});
     try {
       if (run.steps.includes("create")) fail("the page was reloaded part-way. Open that pay run and press Fill there");
       // Signing in is theirs to do, and can land somewhere other than the list.
       const at = await until(() => {
         if (!location.pathname.startsWith("/business/")) return null;
         return location.pathname !== LIST ? "elsewhere" : payRows().length ? "list" : null;
-      }, 10 * 60 * 1000);
+      }, 30 * 60 * 1000);
+      landed = true;
       if (!at) fail("nobody signed in, or the pay runs list never appeared");
       if (at === "elsewhere") {
         if (!(await ask({ type: "run-step", step: "list" }))) fail("Payroller wouldn't open the pay runs list");
@@ -835,7 +906,7 @@
         approved = await okToGoOn(`There is already a pay run ending ${nice} (${there()[0].status}, ${there()[0].cells[2]}). If you carry on, it is changed to match Jibble. No second one is made.`);
         if (!approved) fail("nothing was changed");
       }
-      if (run.phase === "check") { await ask({ type: "run-checked", approved }); return; }
+      if (run.phase === "check") { running = false; await ask({ type: "run-checked", approved }); return; }
 
       await refresh();
       if (!week || week.payWeekEnd !== run.to) fail("the week from the timesheet app isn't the one this run is for");
@@ -854,7 +925,10 @@
       finished = true;
       say(`Not finished: ${e.message}.`, "warn");
     }
-    await ask({ type: "run-end" });
+    landed = true; running = false;
+    const detail = [...root.querySelectorAll(".out .r")]
+      .map((r) => [...r.children].filter((x) => x.tagName !== "BUTTON").map((x) => x.textContent.trim()).join(". ")).filter(Boolean).join("\n");
+    await ask({ type: "run-end", ok: savedWeek, text: $(".msg").textContent, detail });
     refresh();
   };
   createRun().catch(() => {}); // the extension was reloaded under this page

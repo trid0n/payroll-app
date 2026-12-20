@@ -1,7 +1,10 @@
-/* Two jobs. The toolbar button runs the whole week, from Jibble to Payroller. And it
+importScripts("remote.js");
+
+/* Three jobs. The toolbar button runs the whole week, from Jibble to Payroller. And it
    carries a week from Jibble to the timesheet app: opens Jibble in its own tab,
    lets jibble.js press Export there, then fetches the finished file and hands it to
-   the app's tab. The file goes nowhere else and is not kept. */
+   the app's tab. The file goes nowhere else and is not kept. Last, a paired phone can
+   press the button from away, see how it goes and answer its questions. */
 const FILES = "https://jibble-prod-storage.s3.amazonaws.com/";
 const JOB_MS = 12 * 60 * 1000;
 
@@ -53,7 +56,84 @@ const APP = "https://payroll-app-trid0n1.vercel.app/";
 const PAY_RUNS = "https://app.payroller.com.au/business/run/overview";
 const getRun = async () => (await chrome.storage.session.get("run")).run || null;
 const setRun = (run) => chrome.storage.session.set({ run });
-const endRun = () => chrome.storage.session.remove("run");
+const endRun = async () => {
+  await chrome.storage.session.remove("run");
+  chrome.power.releaseKeepAwake();
+};
+const showTab = async (id) => {
+  const tab = await chrome.tabs.get(id).catch(() => null);
+  if (!tab) return;
+  const win = await chrome.windows.get(tab.windowId).catch(() => null);
+  await chrome.windows.update(tab.windowId, { focused: true, ...(win?.state === "minimized" ? { state: "normal" } : {}) }).catch(() => {});
+  await front(id);
+};
+
+/* ---------- the paired phone ---------- */
+const ASK_MS = 5 * 60 * 1000; // a press older than this is forgotten, not acted on later
+const getPair = async () => (await chrome.storage.local.get("pair")).pair || null;
+const getStatus = async () => (await chrome.storage.session.get("status")).status || {};
+// One at a time, so an older line can never land on top of a newer one.
+let reporting = Promise.resolve();
+const report = (patch) => (reporting = reporting.then(async () => {
+  const next = { ...(await getStatus()), ...patch, at: Date.now() };
+  // Marked unsent until it has gone, so poll can send it again after a dropped connection.
+  await chrome.storage.session.set({ status: { ...next, unsent: true } });
+  const pair = await getPair();
+  if (pair) await sbRemote.put(pair.code, sbRemote.STATUS, { ...next, unsent: false });
+  await chrome.storage.session.set({ status: { ...next, unsent: false } });
+}).catch(() => {}));
+const stopped = async (text, detail = "") => { await endRun(); await report({ text, detail, question: null, done: true, ok: false }); };
+
+const act = async (m) => {
+  if (m.type === "start") {
+    if (await liveTab()) return report({ seen: m.id });
+    await report({ seen: m.id });
+    return startRun(true);
+  }
+  const { question } = await getStatus();
+  if (m.type !== "answer" || !question || question.id !== m.for) return report({ seen: m.id });
+  await report({ seen: m.id, question: null, text: "Carrying on…" });
+  return chrome.tabs.sendMessage(question.tab, { type: "answer", id: question.id, value: m.value }).catch(() => {});
+};
+/* Every half minute, and every 3 seconds while a question is waiting. Each message is
+   used once and only if it is newer than the last, so an old one can't be replayed. */
+let polling = false;
+const poll = async () => {
+  if (polling) return;
+  polling = true;
+  try {
+    for (;;) {
+      const pair = await getPair();
+      if (!pair) return;
+      if ((await getStatus()).unsent) await report({});
+      const m = await sbRemote.take(pair.code, sbRemote.ASK);
+      if (m && m.at > (pair.lastAt || 0) && Math.abs(Date.now() - m.at) < ASK_MS) {
+        await chrome.storage.local.set({ pair: { ...pair, lastAt: m.at } });
+        await act(m);
+      }
+      if (!(await getStatus()).question) return;
+      await new Promise((r) => setTimeout(r, 3000));
+    }
+  } catch (e) { /* offline: the next alarm tries again */ } finally { polling = false; }
+};
+chrome.alarms.get("ask").then((a) => a || chrome.alarms.create("ask", { periodInMinutes: 0.5 }));
+chrome.alarms.onAlarm.addListener(() => poll());
+
+const pairing = async (type) => {
+  if (type === "pair-new") {
+    const code = sbRemote.newCode();
+    // Written first, so the phone can tell a right code from a wrong one.
+    try { await sbRemote.put(code, sbRemote.STATUS, { text: "Paired. Nothing has run yet.", done: true, at: Date.now() }); }
+    catch (e) { return { code: (await getPair())?.code, error: "Couldn't reach the database. Check the internet, then try again." }; }
+    await chrome.storage.session.remove("status");
+    await chrome.storage.local.set({ pair: { code, lastAt: Date.now() } });
+  }
+  if (type === "pair-off") {
+    await chrome.storage.local.remove("pair");
+    await Promise.all([sbRemote.drop(sbRemote.ASK), sbRemote.drop(sbRemote.STATUS)]).catch(() => {});
+  }
+  return { code: (await getPair())?.code };
+};
 
 // The Saturday-to-Friday week that finished last. Fixed once, at the press, and every
 // later step is checked against it.
@@ -64,22 +144,34 @@ const lastWeek = () => {
   return { from: day(back + 6), to: day(back) };
 };
 const openPayRuns = async (run) => {
-  const pay = await chrome.tabs.create({ url: "about:blank", active: true });
+  // Started from the phone, there may be no Chrome window open at all.
+  const pay = await chrome.tabs.create({ url: "about:blank", active: true })
+    .catch(async () => (await chrome.windows.create({ url: "about:blank" })).tabs[0]);
   await setRun({ ...run, payTab: pay.id });
+  await showTab(pay.id);
   await chrome.tabs.update(pay.id, { url: PAY_RUNS });
 };
 
 /* Three phases. "check": Payroller is asked first whether the week is there already.
    "app": Jibble and the timesheet app. "fill": back to Payroller. */
+const liveTab = async () => {
+  const run = await getRun();
+  if (!run) return null;
+  const tab = run.phase === "app" ? (await getJob())?.tab || run.appTab : run.payTab;
+  if (tab && await chrome.tabs.get(tab).catch(() => null)) return tab;
+  await endRun();
+  return null;
+};
+const startRun = async (remote) => {
+  chrome.power.requestKeepAwake("display"); // Payroller only draws its page while the screen is on
+  await report({ run: true, text: "Looking at Payroller…", detail: "", question: null, done: false, ok: false, committed: 0 });
+  await openPayRuns({ ...lastWeek(), phase: "check", steps: [], remote });
+};
 chrome.action.onClicked.addListener(async () => {
   // Already going: show the tab it is up to, never a second one alongside.
-  const run = await getRun();
-  if (run) {
-    const tab = run.phase === "app" ? (await getJob())?.tab || run.appTab : run.payTab;
-    if (tab && await chrome.tabs.get(tab).catch(() => null)) return front(tab);
-    await endRun();
-  }
-  await openPayRuns({ ...lastWeek(), phase: "check", steps: [] });
+  const tab = await liveTab();
+  if (tab) return showTab(tab);
+  await startRun(false);
 });
 
 const openApp = async (run) => {
@@ -103,39 +195,60 @@ const handleRun = async (msg, tab) => {
   if (tab.id === run.appTab && run.phase === "app") {
     if (msg.type === "run-ready") {
       if (!run.steps.includes("app")) { await setRun({ ...run, steps: ["app"] }); return weekOf(run); }
-      await endRun(); // reloaded part-way, so its half of the run is gone
+      await stopped("The timesheet app was reloaded part-way, so the run ended. Start it again.");
       return false;
     }
     // A question to answer, or it stopped: now it is worth looking at.
     if (msg.type === "run-look" || msg.type === "run-end") {
-      await chrome.windows.update(tab.windowId, { focused: true }).catch(() => {});
-      await front(tab.id);
-      if (msg.type === "run-end") await endRun();
+      await showTab(tab.id);
+      if (msg.type === "run-end") await stopped(msg.text || "The run stopped.");
+      return true;
+    }
+    if (msg.type === "run-state") {
+      await report({ text: msg.text, question: msg.question ? { ...msg.question, tab: tab.id } : null });
+      if (msg.question) poll();
       return true;
     }
     if (msg.type === "run-pay") {
       const next = { ...run, phase: "fill", steps: [] };
       if (!(await chrome.tabs.get(run.payTab).catch(() => null))) { await openPayRuns(next); return true; }
       await setRun(next);
-      await front(run.payTab);
+      await showTab(run.payTab);
       await chrome.tabs.update(run.payTab, { url: PAY_RUNS }); // loads it afresh
       return true;
     }
   }
   if (tab.id === run.payTab && run.phase !== "app") {
-    if (msg.type === "run-mine") return { phase: run.phase, steps: run.steps, ...weekOf(run) };
+    if (msg.type === "run-mine") return { phase: run.phase, steps: run.steps, remote: run.remote, ...weekOf(run) };
+    if (msg.type === "run-note") { await report({ text: msg.text }); return true; }
+    if (msg.type === "run-ask") { await report({ question: { ...msg.question, tab: tab.id } }); poll(); return true; }
+    if (msg.type === "run-answered") { await report({ question: null }); return true; }
     if (msg.type === "run-step") {
       if (run.steps.includes(msg.step)) return false;
       await setRun({ ...run, steps: [...run.steps, msg.step] });
       return true;
     }
     if (msg.type === "run-checked" && run.phase === "check") { await openApp({ ...run, approved: !!msg.approved }); return true; }
-    if (msg.type === "run-end") { await endRun(); return true; }
+    if (msg.type === "run-end") {
+      if (!msg.ok) await stopped(msg.text, msg.detail);
+      else {
+        await endRun();
+        const { committed } = await getStatus(); // the app can get there first
+        await report({ ...(committed ? {} : { text: "Saved in Payroller. Committing the week in the timesheet app…" }), detail: msg.detail, question: null, ok: true });
+      }
+      return true;
+    }
   }
   return false;
 };
 
-const handle = async (msg, tab) => {
+const handle = async (msg, tab, own) => {
+  if (msg.type.startsWith("pair-")) return own ? pairing(msg.type) : null;
+  if (msg.type === "run-committed") {
+    const s = await getStatus();
+    if (!s.done && (s.ok || (await getRun())?.phase === "fill")) await report({ text: `Saved in Payroller. ${msg.text}`, done: true, ok: true, committed: Date.now() });
+    return true;
+  }
   if (msg.type.startsWith("run-")) return handleRun(msg, tab);
   if (msg.type === "jibble-start") return start(msg.from, msg.to, tab.id);
   const job = await getJob();
@@ -152,12 +265,12 @@ const handle = async (msg, tab) => {
   return null;
 };
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
-  handle(msg, sender.tab).then(reply, () => reply(null));
+  handle(msg, sender.tab, !!sender.url?.startsWith(chrome.runtime.getURL(""))).then(reply, () => reply(null));
   return true; // the answer comes later
 });
 chrome.tabs.onRemoved.addListener(async (tabId) => {
   const run = await getRun();
-  if (run && tabId === (run.phase === "app" ? run.appTab : run.payTab)) await endRun();
+  if (run && tabId === (run.phase === "app" ? run.appTab : run.payTab)) await stopped("Its tab was closed on the PC, so the run ended.");
   const job = await getJob();
   if (job?.tab !== tabId) return;
   await endJob();
