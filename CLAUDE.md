@@ -1086,6 +1086,14 @@ fires `input`/`change`. Fields are found by `name` (`selectedPayRun.psl.N.h`,
 row's heading: the dropdown arrow in the same row is also a button, and was
 clicked by mistake the first time.
 
+**A scripted click on a bin submits the pay run.** The cards are all in one
+`<form>` and the bins have no `type`, so they are submit buttons, same as Review.
+A person's click gets away with it (React most likely removes the row before the
+browser gets to submitting); `.click()` from a script does not. It jumped the page to
+Review mid-fill. So every click goes through `press()`, which cancels the default,
+and a capturing `submit` listener blocks all submits while a fill runs. **Never
+call `.click()` directly in `payroller.js`.**
+
 **Payroller closes any open menu when the page scrolls, and takes cards out of
 the DOM when they are scrolled away** (the staff list is virtualised). Both broke
 the first real run: focusing an off-screen box scrolled the page, which shut the

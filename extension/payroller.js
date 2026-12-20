@@ -41,6 +41,16 @@
     input.dispatchEvent(new Event("change", { bubbles: true }));
     input.blur();
   };
+  /* Every click goes through here. The cards sit in one big form, and Payroller's
+     bins have no type, so to the browser they are submit buttons like Review: a
+     plain .click() on one also submits the pay run. Cancelling at the window, after
+     Payroller's own handlers have run, keeps the click and drops the submit. */
+  const press = (el) => {
+    const cancel = (ev) => ev.preventDefault();
+    window.addEventListener("click", cancel, { once: true });
+    el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: window }));
+    window.removeEventListener("click", cancel);
+  };
   const leaf = (root, text) =>
     [...root.querySelectorAll("*")].filter((e) => !e.children.length && e.textContent.trim() === text).pop() || null;
 
@@ -122,11 +132,11 @@
     const menu = () => document.querySelector('[data-testid^="pay-item-dropdown-"]');
     for (let tries = 0; tries < 5; tries++) {
       if (count() > before) break; // the last try landed late
-      if (!menu()) { await intoView(opener); opener().click(); }
+      if (!menu()) { await intoView(opener); press(opener()); }
       const choice = await until(() => menu() && [...document.querySelectorAll('[data-testid^="pay-item-dropdown-"][data-testid*="-item-"]')]
         .map((e) => leaf(e, item)).find(Boolean), 1000);
       if (!choice) continue;
-      choice.click();
+      press(choice);
       if (await until(() => count() > before, 2000)) break;
     }
     if (count() !== before + 1) fail(`adding "${item}" didn't work`);
@@ -139,7 +149,7 @@
     const h = leaf(box, heading);
     const bin = h && h.parentElement.querySelector("button");
     if (!bin || bin.getAttribute("aria-label") === "Toggle options") fail(`couldn't find the bin for a "${heading}" row`);
-    bin.click();
+    press(bin);
     if (!(await until(() => count() === before - 1))) fail(`removing a "${heading}" row didn't work`);
   };
 
@@ -149,10 +159,10 @@
     const now = () => get().textContent.trim();
     for (let tries = 0; tries < 4 && now() !== wanted; tries++) {
       const list = () => document.getElementById(get().getAttribute("aria-controls"));
-      if (!list()) { await intoView(get); get().click(); }
+      if (!list()) { await intoView(get); press(get()); }
       const option = await until(() => list() && leaf(list(), wanted), 1000);
       if (!option) continue;
-      option.click();
+      press(option);
       await until(() => now() === wanted, 1500);
     }
     if (now() !== wanted) fail(`couldn't set a dropdown to "${wanted}"`);
@@ -359,10 +369,10 @@
     for (let tries = 0; tries < 4 && !choice(); tries++) {
       await intoView(dots);
       if (choice()) break;
-      dots().dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+      press(dots());
       await until(choice, 1000);
     }
-    (choice() || fail("their menu didn't offer Exclude from this pay run")).click();
+    press(choice() || fail("their menu didn't offer Exclude from this pay run"));
     if (!(await until(() => !onPage(name), 4000))) fail("excluding them didn't work: Payroller may be asking you to confirm");
     // Everyone below moves up and is redrawn; the next person is looked for after that.
     const layout = () => cards().map((x) => cardName(x) + Math.round(x.getBoundingClientRect().top)).join();
@@ -373,7 +383,7 @@
   const includeList = () => document.querySelector('[data-testid="employee-dropdown-list"]');
   const toggleInclude = async (open) => {
     if (!!includeList() === open) return;
-    (document.querySelector('[data-testid="include-employees-button"]') || fail("couldn't find Include employee(s)")).click();
+    press(document.querySelector('[data-testid="include-employees-button"]') || fail("couldn't find Include employee(s)"));
     if (!(await until(() => !!includeList() === open, 2500))) fail("the Include employee(s) list didn't respond");
   };
   // Only ever picks a name already in Payroller's own list. "+ Add a new employee"
@@ -384,7 +394,7 @@
       .find((e) => !e.children.length && matchPerson(e.textContent.trim(), week.people) === person), 1500);
     if (!entry) { await toggleInclude(false); return null; }
     const name = entry.textContent.trim();
-    entry.click();
+    press(entry);
     await until(() => onPage(name), 1500);
     await toggleInclude(false);
     if (!onPage(name) && !(await sweep(() => onPage(name)))) fail("adding them to the pay run didn't work");
@@ -465,9 +475,17 @@
     if (added) res.notes.unshift("added to this pay run");
     show(line, name, res, res.state === "failed" ? again : null);
   };
+  // Second lock on the same door: while a fill runs, nothing can submit the pay
+  // run, whatever set it off. Review works normally again once it ends.
+  window.addEventListener("submit", (ev) => {
+    if (!busy) return;
+    ev.preventDefault();
+    ev.stopImmediatePropagation();
+  }, true);
+  const reviewing = () => !!document.querySelector('[data-testid="savePayrun"]');
   // One run at a time: two fills interleaving on the same card would be a mess.
   const guarded = async (job) => {
-    if (busy) return;
+    if (busy || reviewing()) return;
     busy = true; root.querySelectorAll("button").forEach((b) => { b.disabled = true; });
     try { await job(); } finally {
       busy = false; root.querySelectorAll("button").forEach((b) => { b.disabled = false; });
@@ -493,6 +511,7 @@
     const idle = names.filter((n) => { const p = matchPerson(n, week.people); return p && !works(p); }).length;
     const mayExclude = idle <= names.length / 2;
     for (const name of names) {
+      if (reviewing()) { show(newLine(), "Stopped", { state: "failed", notes: ["Payroller moved to the Review screen"] }); break; }
       const line = newLine();
       if (names.filter((n) => n === name).length > 1) { show(line, name, { state: "skipped", notes: ["two people here have this name"] }); continue; }
       await runOne(name, line, { mayExclude, added: added.has(name) });
@@ -510,8 +529,7 @@
     week = stored || null;
     // The edit cards stay in the page underneath the Review screen, which is
     // told apart by its Save button. Nothing may be changed from there.
-    const reviewing = document.querySelector('[data-testid="savePayrun"]');
-    host.style.display = week && cards().length && !reviewing ? "block" : "none";
+    host.style.display = week && cards().length && !reviewing() ? "block" : "none";
     if (week) $(".w").textContent = `Week ${week.label}, ${week.people.filter(works).length} people worked`;
   };
   document.documentElement.append(host);
