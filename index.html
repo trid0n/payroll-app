@@ -7131,6 +7131,7 @@ function RemoteRun({ T, S }) {
   const [alive, setAlive] = useState(0); // when the PC last checked in
   const [, tick] = useState(0);
   const firstCommit = useRef(null); // the commit this page already had when it opened
+  const pasteOpen = useRef(0); // when the phone's own paste prompt went up, 0 if it isn't
 
   useEffect(() => {
     if (!code) return undefined;
@@ -7140,6 +7141,8 @@ function RemoteRun({ T, S }) {
       const mine = ++latest, old = () => off || mine !== latest;
       let wait = 3000;
       clearTimeout(timer);
+      // Nothing is redrawn under the phone's paste prompt, in case that is what cancels it.
+      if (Date.now() - pasteOpen.current < 20000) { timer = setTimeout(look, 500); return; }
       try {
         if (!document.hidden) {
           await loadRemote();
@@ -7185,8 +7188,11 @@ function RemoteRun({ T, S }) {
   const pasteCode = async (q) => {
     setPasteErr("");
     let text = "";
+    pasteOpen.current = Date.now();
     try { text = await navigator.clipboard.readText(); }
-    catch (e) { setPasteErr("Your phone didn't allow the paste. Tap Paste from clipboard again, then Paste, or type the code in."); return; }
+    // An iPhone can refuse even after a yes. Its own Paste needs no permission, so point there.
+    catch (e) { setTyped(""); setPasteErr(`Your phone blocked the button (${(e && e.name) || "no reason given"}). Press and hold the box above, then tap Paste. It sends by itself.`); return; }
+    finally { pasteOpen.current = 0; }
     sendCode(q, text);
   };
   const send = async (msg) => {
@@ -7297,7 +7303,7 @@ function RemoteRun({ T, S }) {
       {answering && <div role="status" style={{ ...line, color: T.textDim }}>Sending your answer…</div>}
       {q && !answering && q.kind === "code" && (
         <form style={col} onSubmit={(e) => { e.preventDefault(); if (typed.trim()) sendCode(q, typed); }}>
-          <input style={box} type="text" id="one-time-code" name="one-time-code" value={typed} onChange={(e) => codeChanged(q, e.target.value)} aria-label="Sign-in code" inputMode="numeric" autoComplete="one-time-code" />
+          <input style={box} type="text" id="one-time-code" name="one-time-code" value={typed} onChange={(e) => codeChanged(q, e.target.value)} aria-label="Sign-in code" placeholder="Hold here to paste" inputMode="numeric" autoComplete="one-time-code" />
           <div style={{ display: "flex", gap: 10 }}>
             <button type="button" className="sb-btn-hover" style={S.btnPrimary} onClick={() => pasteCode(q)}>Paste from clipboard</button>
             <button type="submit" className="sb-btn-hover" style={S.btnSecondary}>Send code</button>

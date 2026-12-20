@@ -1349,7 +1349,9 @@ digits are in. Three tries, then it is left to him. `run-mine` from a freshly lo
 any question the page before it asked. Seen live, 20 Dec 2026: the phone was asked for the code.
 A paste or keyboard suggestion sends itself (`codeChanged`: more than one character at once);
 typed digits wait for Send code. **Paste from clipboard** puts anything in the box but only sends
-a 6-digit code, as a wrong one uses up a try. The suggestion is the iPhone's own, from `one-time-code`, and
+a 6-digit code, as a wrong one uses up a try. Liam's iPhone refuses the button even after he
+allows it; the cause isn't known. So nothing redraws while the prompt is up, the message names
+the error, and it points to holding the box and tapping Paste, which needs no permission. The suggestion is the iPhone's own, from `one-time-code`, and
 a page can't offer the clipboard there.
 
 **The phone looks again the moment the app is reopened** (`back` in `RemoteRun`). An iPhone can
