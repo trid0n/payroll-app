@@ -295,6 +295,8 @@ const handleRun = async (msg, tab) => {
   }
   if (tab.id === run.payTab && run.phase !== "app") {
     if (msg.type.startsWith("run-click")) return run.remote ? realClick(msg, tab.id) : false;
+    // Asked by a page that has just loaded, so a question from the one before it is dead.
+    if (msg.type === "run-mine" && (await getStatus()).question?.tab === tab.id) await report({ question: null });
     if (msg.type === "run-mine") return { phase: run.phase, steps: run.steps, remote: run.remote, ...weekOf(run) };
     if (msg.type === "run-saving") { await setRun({ ...run, saving: true }); return true; } // past this, no cancelling
     if (msg.type === "run-note") { await report({ text: msg.text }); return true; }

@@ -7060,6 +7060,7 @@ function RemoteRun({ T, S }) {
   const [status, setStatus] = useState(null);
   const [sent, setSent] = useState(null); // { id, at, type, for } until the PC says it has seen it
   const [err, setErr] = useState("");
+  const [pasteErr, setPasteErr] = useState(""); // its own, as every look at the PC clears err
   const [alive, setAlive] = useState(0); // when the PC last checked in
   const [, tick] = useState(0);
   const firstCommit = useRef(null); // the commit this page already had when it opened
@@ -7093,7 +7094,19 @@ function RemoteRun({ T, S }) {
     return () => { off = true; clearTimeout(timer); };
   }, [code]);
 
+  // One tap: an iPhone shows its own Paste bubble first, and nothing is read without it.
+  const pasteCode = async (q) => {
+    setPasteErr("");
+    let text = "";
+    try { text = await navigator.clipboard.readText(); }
+    catch (e) { setPasteErr("Your phone didn't allow the paste. Tap Paste code again, then Paste, or type the code in."); return; }
+    const whole = text.replace(/[\s-]/g, "");
+    const found = /^\d{6}$/.test(whole) ? [whole] : [...new Set((text.match(/\d+/g) || []).filter((d) => d.length === 6))];
+    if (found.length !== 1) { setPasteErr("There's no 6-digit code in what you copied. Copy just the code, then try again."); return; }
+    send({ type: "answer", for: q.id, value: found[0] });
+  };
   const send = async (msg) => {
+    setPasteErr("");
     if (msg.type !== "answer") setPicks({});
     const ask = { ...msg, id: `${Date.now()}-${Math.random().toString(36).slice(2)}`, at: Date.now() };
     setErr(""); setSent({ id: ask.id, at: ask.at, type: msg.type, for: msg.for }); setTyped(""); setChoice("");
@@ -7198,7 +7211,11 @@ function RemoteRun({ T, S }) {
       {q && !answering && q.kind === "code" && (
         <form style={col} onSubmit={(e) => { e.preventDefault(); if (typed.trim()) send({ type: "answer", for: q.id, value: typed.trim() }); }}>
           <input style={box} value={typed} onChange={(e) => setTyped(e.target.value)} aria-label="Sign-in code" inputMode="numeric" autoComplete="one-time-code" />
-          <button type="submit" className="sb-btn-hover" style={S.btnPrimary}>Send code</button>
+          <div style={{ display: "flex", gap: 10 }}>
+            <button type="button" className="sb-btn-hover" style={S.btnPrimary} onClick={() => pasteCode(q)}>Paste code</button>
+            <button type="submit" className="sb-btn-hover" style={S.btnSecondary}>Send code</button>
+          </div>
+          {pasteErr && <div role="alert" style={{ ...line, color: T.warn, fontWeight: 600 }}>{pasteErr}</div>}
         </form>
       )}
       {q && !answering && !q.items && q.options && q.options.length <= 3 && (

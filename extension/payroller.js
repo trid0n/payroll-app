@@ -984,7 +984,7 @@
         // so a person does that part. Sent now and not through note, as this page is about to go.
         if (name === "emailAddress") {
           clearTimeout(noteTimer); noteTimer = null;
-          await ask({ type: "run-note", text: "Payroller needs its password and code. Sign in on the PC, through remote desktop if you're away, and it carries on." });
+          await ask({ type: "run-note", text: "Payroller needs its password. Sign in on the PC, through remote desktop if you're away. If it wants a code after that, you can send it from here." });
         }
         found(step)?.button.click();
         if (!(await until(() => !found(step), 15000))) { leave("Payroller didn't take the sign-in."); await passed(step); }

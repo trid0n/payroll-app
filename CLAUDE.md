@@ -1322,9 +1322,17 @@ If a step fails, the phone says to sign in on the PC, and a later code is still 
 
 **The password is always his to enter.** Seen live, 20 Dec 2026: the click worked and the email
 went in, but Continue then leads to `auth.bookipi.com` (Payroller's parent), where pressing Log in
-runs reCAPTCHA. **Don't automate that page**: it would be getting round a bot check. So the
+runs reCAPTCHA. **Don't automate that page**, not even the button: it would be getting round a
+bot check. Liam asked several times and was told no each time. So the
 phone is told to sign in on the PC, and the run carries on once Payroller is open again. The
 password and phone-code steps in `signIn` only matter if Payroller shows its own older form.
+
+**The 6-digit code after it can be sent from the phone** (`extension/code.js`, on
+`auth.bookipi.com`'s `/mfa/email` and `/mfa/auth` only). Liam asked for a paste button; it is on
+the phone, as that is where the code gets copied. Checking a code has no reCAPTCHA (sending one
+does, so it never presses Resend). It presses nothing: the page checks the code itself once six
+digits are in. Three tries, then it is left to him. `run-mine` from a freshly loaded page drops
+any question the page before it asked. Read from the site's public code, **not yet seen live**.
 
 The phone shows an **Open remote desktop** link whenever the run waits for a sign-in or
 Payroller's page isn't showing (`needsPC`, matched on the message's wording, so keep "sign in"
