@@ -41,6 +41,12 @@ cards to match the app, deletes allowances left at 0, excludes people with no
 shifts and includes anyone missing. Read what it
 lists, check the figures, then press Review yourself. It never does that for you.
 
+**If Payroller won't let you sign in** (endless loading circle, or "undefined" is
+not valid JSON) but works on your phone's mobile data, your home internet address
+has probably been blocked. Turn the extension off, turn the router off at the wall
+for about 10 minutes, then sign in again. Don't use the router's pinhole Reset
+button. In a hurry, use your phone's hotspot.
+
 After the files in `extension` change, press the reload arrow on its card in
 `chrome://extensions`.
 

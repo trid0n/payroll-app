@@ -1094,6 +1094,18 @@ Review mid-fill. So every click goes through `press()`, which cancels the defaul
 and a capturing `submit` listener blocks all submits while a fill runs. **Never
 call `.click()` directly in `payroller.js`.**
 
+**Payroller can block the internet connection, and it looks like a sign-in bug.**
+After version 1.2/1.3 fills that were submitting the form repeatedly, Payroller
+stuck on a loading circle at /login, then showed `Error signing in: "undefined"
+is not valid JSON`, in Incognito and on a phone on the same Wi-Fi, but not on
+mobile data. Requests were coming back with status 430. What fixed it: router off
+at the wall for a few minutes, which gave a new public IP, then signing in again
+(clearing Payroller's site data if the error persists). Check the IP really
+changed: `Invoke-RestMethod https://api.ipify.org`. A phone hotspot is the way
+round it. That the submits caused the block is likely, not proven. **Until a fill's
+request count has been measured on a throwaway draft, treat the extension as not
+ready for a real pay run**, 1.5 included.
+
 **The panel is only in the page while an open pay run is.** Payroller's React root
 is the whole document, so an extra element present during a page load is a
 hydration risk. Added after Chrome got stuck on /login; whether the panel caused
