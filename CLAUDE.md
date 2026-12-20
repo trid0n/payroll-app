@@ -997,6 +997,25 @@ that gets typed into Payroller. **It copies the bare number, not the formatted
 dollars** — a `$` in a tax template field is one more thing to delete. It is
 given a fixed width for the usual reason.
 
+#### Setting her tax automatically (screens read 20 Dec 2026, NOT BUILT yet)
+
+Liam wants a week Brytnie works to finish by itself. Until it is built, `taxByHand` in
+`payroller.js` still stops the save. Read off the real site, nothing saved:
+
+- **No payslip is needed.** The View screen of a saved pay run has a table (the one with
+  "EOFY Final") with Earnings and Tax columns per person. The 40% rule matched a real week
+  there to the dollar. Find the columns by heading.
+- `/business/people`: rows `tr[data-testid^="employee-list-row-"]`, click the name, then
+  `employee-summary-edit-button` (the pencil). **`employee-summary-delete-button` is right
+  beside it.**
+- In `edit-employment-details-modal`, the "Template" tab button has no test id. The box is
+  `input[name="taxAmount"]`, at the bottom. It sits under an on/off switch, so stop if it is
+  missing. Save is the submit button with `form="employeeTamplateForm"` (their spelling).
+- Plan: save the week, read Earnings, set the template if it is wrong, Save, then Edit the
+  same pay run, save again, and check the Tax column. Commit in the app only after that.
+- **Unproven:** that editing and saving picks up the new amount. Payroller says it applies
+  "when they are created or updated".
+
 ### Faith's implied hours in the cross-check
 
 Faith Winfield has standing admin hours that are **always entered in Payroller
