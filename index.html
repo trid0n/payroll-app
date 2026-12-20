@@ -2331,7 +2331,7 @@ function App() {
     let meta = document.querySelector('meta[name="theme-color"]');
     if (!meta) { meta = document.createElement("meta"); meta.name = "theme-color"; document.head.append(meta); }
     meta.content = T.header; // the strip behind the phone's clock
-    const paint = () => { const c = window.scrollY > 0 ? T.page : T.header; if (root.dataset.sbBack !== c) { root.dataset.sbBack = c; root.style.background = c; } };
+    const paint = () => { const c = window.scrollY > 0 ? T.page : T.header; if (root.dataset.sbBack !== c) { root.dataset.sbBack = c; root.style.background = document.body.style.background = c; } }; // an iPhone goes by body
     paint();
     window.addEventListener("scroll", paint, { passive: true });
     return () => window.removeEventListener("scroll", paint);

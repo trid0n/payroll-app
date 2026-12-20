@@ -1306,7 +1306,7 @@ does exactly what the toolbar button does.
   at Liam's request, so the steps, video and a question fit one phone screen. Phone widths only. A
   strip of the header stays so the top is still blue.
 - **Pulling the phone down past the top shows the header's colour** (Liam asked): it is the `html`
-  background, which changes to the page's colour once scrolled so the bottom doesn't go blue too.
+  and `body` background (an iPhone goes by `body`, so `html` alone did nothing), which changes to the page's colour once scrolled so the bottom doesn't go blue too.
   Touch screens only, as on a PC it would show in the gutter kept for the scrollbar.
 - **Cancel and Start again** (Liam asked) work until Payroller's Save is about to be
   pressed (`run-saving`), then are refused, as nobody could say what was saved. Cancelling
@@ -1392,6 +1392,7 @@ Payroller's page isn't showing (`needsPC`, matched on the message's wording, so 
 in those). It is a link because Google refuses to be framed (`X-Frame-Options`, checked). On an
 iPhone it opens in Chrome (`googlechromes://`), at Liam's request.
 
+A whole run from his phone went through live on 20 Dec 2026, updating an existing pay run in 1:08.
 **Not yet seen:** the run carrying on after that sign-in. Nor has a run with the PC locked been tried.
 
 ### Name matching (`matchNameToRoster`)
