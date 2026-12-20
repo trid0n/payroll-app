@@ -445,7 +445,7 @@ const endLive = async () => {
 const hook = async (tabId) => {
   if (!live || live.tab || clicking) return;
   const url = (await chrome.debugger.getTargets()).find((t) => t.tabId === tabId)?.url;
-  if (!canShow(url)) { await toLive({ type: "live-frame" }); return; }
+  if (!canShow(url)) { if (/^https:/.test(url || "")) await toLive({ type: "live-frame" }); return; } // a tab still opening isn't a sign-in page
   if (!live || clicking) return;
   live.tab = tabId;
   try {

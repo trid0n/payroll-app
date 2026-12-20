@@ -7187,12 +7187,15 @@ function RunSteps({ status, waiting, lost, T }) {
   );
 }
 /* The run's Payroller tab as live video, straight from the PC. The other end is live.js in
-   the extension. Off until asked for, and off again when the app is left, to save data. */
-function LiveView({ code, T, S }) {
+   the extension. Starts by itself (Liam), goes off when the app is left, to save data, and
+   comes back with it. Stop watching keeps it off for the rest of that run. */
+let liveOffFor = null; // the run it was stopped for. Out here to outlive a change of tab.
+function LiveView({ code, run, T, S }) {
   const [state, setState] = useState("off"); // off, joining or on
   const [problem, setProblem] = useState("");
-  const video = useRef(null), call = useRef(null);
+  const video = useRef(null), call = useRef(null), turn = useRef(0);
   const stop = (why = "") => {
+    turn.current++;
     const pc = call.current;
     call.current = null;
     if (pc) pc.close();
@@ -7202,8 +7205,10 @@ function LiveView({ code, T, S }) {
     setState("joining"); setProblem("");
     const fail = "Couldn't get the video. Your mobile network may not allow it; your home Wi-Fi should. Payroll carries on either way.";
     let pc;
+    const go = ++turn.current;
     try {
       await loadRemote();
+      if (go !== turn.current) return; // stopped, or left, while that loaded
       const R = window.sbRemote, id = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
       pc = call.current = new RTCPeerConnection({ iceServers: R.ICE });
       const mine = () => call.current === pc;
@@ -7227,13 +7232,14 @@ function LiveView({ code, T, S }) {
         const a = await R.get(code, R.VIDEO).catch(() => null);
         if (a && a.for === id && mine()) { answered = true; await pc.setRemoteDescription({ type: "answer", sdp: a.sdp }); }
       }
-    } catch (e) { if (!pc || call.current === pc) stop(fail); }
+    } catch (e) { if (pc ? call.current === pc : go === turn.current) stop(fail); }
   };
   useEffect(() => {
-    const away = () => { if (document.hidden && call.current) stop(); };
-    document.addEventListener("visibilitychange", away);
-    return () => { document.removeEventListener("visibilitychange", away); if (call.current) { call.current.close(); call.current = null; } };
-  }, []);
+    const seen = () => { if (document.hidden) stop(); else if (!call.current && liveOffFor !== run) start(); };
+    seen();
+    document.addEventListener("visibilitychange", seen);
+    return () => { document.removeEventListener("visibilitychange", seen); turn.current++; if (call.current) { call.current.close(); call.current = null; } };
+  }, [run]);
   const bigger = () => {
     const v = video.current;
     if (v.webkitEnterFullscreen) v.webkitEnterFullscreen(); else if (v.requestFullscreen) v.requestFullscreen().catch(() => {});
@@ -7248,7 +7254,7 @@ function LiveView({ code, T, S }) {
         </button>
       )}
       {problem && <div role="alert" style={{ fontSize: 13, lineHeight: 1.5, textAlign: "center", color: T.textDim }}>{problem}</div>}
-      <button className="sb-btn-hover" style={S.btnSecondary} onClick={() => (state === "off" ? start() : stop())}>{state === "off" ? "Watch live" : "Stop watching"}</button>
+      <button className="sb-btn-hover" style={S.btnSecondary} onClick={() => { liveOffFor = state === "off" ? null : run; if (state === "off") start(); else stop(); }}>{state === "off" ? "Watch live" : "Stop watching"}</button>
     </div>
   );
 }
@@ -7417,7 +7423,7 @@ function RemoteRun({ T, S, onRunning, onCommitted }) {
         </div>
       )}
       {steps && <RunSteps status={status} lost={lost} waiting={q ? "Waiting for your answer" : needsPC ? "Waiting for you on the PC" : ""} T={T} />}
-      {going && !starting && status.live && <LiveView code={code} T={T} S={S} />}
+      {going && !starting && status.live && <LiveView code={code} run={status.startedAt} T={T} S={S} />}
       {status && !starting && !q && (!steps || status.done || lost || needsPC) && (
         <div role="status" style={{ ...line, color: bad ? T.warn : status.committed ? T.good : T.textDim, fontWeight: 600 }}>
           {lost ? `Nothing heard from the PC for a while. Last: ${status.text}` : status.text}

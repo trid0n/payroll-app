@@ -1372,6 +1372,10 @@ bot check. Liam asked several times and was told no each time. So the
 phone is told to sign in on the PC, and the run carries on once Payroller is open again. The
 password and phone-code steps in `signIn` only matter if Payroller shows its own older form.
 
+**Payroller has no longer sign-in to turn on** that could be found (checked 20 Dec 2026): no "keep
+me signed in" on its sign-in page, in its public page code or in its guides. How long a sign-in
+lasts isn't stated anywhere.
+
 **The 6-digit code after it can be sent from the phone** (`extension/code.js`, on
 `auth.bookipi.com`'s `/mfa/email` and `/mfa/auth` only). Liam asked for a paste button; it is on
 the phone, as that is where the code gets copied. Checking a code has no reCAPTCHA (sending one
@@ -1394,6 +1398,8 @@ tab on the phone, only while somebody is watching.
 - The video goes straight from the PC to the phone and nothing is kept. Only the two notes that set
   it up go through the database (`remote-watch`, `remote-video`), locked like the rest, because
   they hold internet addresses. Google's STUN server tells each end its own address.
+- **It starts by itself** with a run (Liam asked), stops when the app is left and comes back with
+  it. Stop watching keeps it off for the rest of that run (`liveOffFor`).
 - **It only looks. Never send it anything that clicks or types.** It is never attached to a sign-in
   page (`canShow`), which also leaves the debugger free for `realClick`; only one can be attached.
 - Nothing about it may hold up or stop a run: `watch` is never awaited by `poll`.

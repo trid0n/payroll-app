@@ -67,7 +67,7 @@ asks you to sign in, do that and it carries on.
 **Starting it from your phone:** on the PC, right-click the bird, choose **Options**, then
 **Pair a phone**. On the phone, open the timesheet app, press **Run payroll on the home
 PC** and type the code. That is once only; the button then starts the run and shows its
-progress step by step, and any questions, with **Cancel** and **Start again**. **Watch live** shows Payroller as video while it works. The PC has to be on, awake and signed in to Windows, with Chrome running; a dot on the phone
+progress step by step, and any questions, with **Cancel** and **Start again**. Payroller also shows as live video while it works; **Stop watching** turns that off. The PC has to be on, awake and signed in to Windows, with Chrome running; a dot on the phone
 shows whether it is. Chrome can have no window open, as long as **Continue running background
 apps when Google Chrome is closed** is on in `chrome://settings/system`. If Payroller has
 signed out, the phone says so: sign in on the PC, or press **Open remote desktop** if you're away,
