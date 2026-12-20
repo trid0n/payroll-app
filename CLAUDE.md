@@ -1302,6 +1302,12 @@ does exactly what the toolbar button does.
   timed, so don't add pretend progress. `reach` in `background.js` moves it along; `at` in
   `payroller.js` says which step and which person. Jibble's step runs beside the others.
   Brytnie's second fill and save all count as her tax step.
+- **The page's top bar and upload button fold away during a run** (`remoteRunning`, `.sb-runfold`),
+  at Liam's request, so the steps, video and a question fit one phone screen. Phone widths only. A
+  strip of the header stays so the top is still blue.
+- **Pulling the phone down past the top shows the header's colour** (Liam asked): it is the `html`
+  background, which changes to the page's colour once scrolled so the bottom doesn't go blue too.
+  Touch screens only, as on a PC it would show in the gutter kept for the scrollbar.
 - **Cancel and Start again** (Liam asked) work until Payroller's Save is about to be
   pressed (`run-saving`), then are refused, as nobody could say what was saved. Cancelling
   moves Payroller's tab off the page, which is what kills the filler. The next run fetches

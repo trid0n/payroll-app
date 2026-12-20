@@ -2321,6 +2321,21 @@ function App() {
   const [activeTab, setActiveTab] = useState("sec-import");
   // Import is the tab used nearly every time; the rest sit behind one "More" pill.
   const [navMoreOpen, setNavMoreOpen] = useState(false);
+  const [remoteRunning, setRemoteRunning] = useState(false); // a run started from this phone
+  /* Pulling a phone past the top shows the page's own backdrop, so there it is the header's
+     colour and the two read as one block. Past the bottom shows it too, hence the change back
+     once scrolled. Touch only: on a PC it would show in the scrollbar's gutter. */
+  useEffect(() => {
+    if (!window.matchMedia("(pointer: coarse)").matches) return undefined;
+    const root = document.documentElement;
+    let meta = document.querySelector('meta[name="theme-color"]');
+    if (!meta) { meta = document.createElement("meta"); meta.name = "theme-color"; document.head.append(meta); }
+    meta.content = T.header; // the strip behind the phone's clock
+    const paint = () => { const c = window.scrollY > 0 ? T.page : T.header; if (root.dataset.sbBack !== c) { root.dataset.sbBack = c; root.style.background = c; } };
+    paint();
+    window.addEventListener("scroll", paint, { passive: true });
+    return () => window.removeEventListener("scroll", paint);
+  }, [T.header, T.page]);
   const navPill = (active) => ({
     background: active ? HEADER_TEXT : "rgba(255,255,255,0.06)",
     border: `1px solid ${active ? HEADER_TEXT : "rgba(255,255,255,0.14)"}`,
@@ -4222,6 +4237,8 @@ function App() {
         .sb-weektable tbody > tr:last-child > td,
         .sb-weektable tbody > tr.sb-datarow:nth-last-child(2) > td { border-bottom: none !important; }
         .sb-editblock .sb-table th { border-bottom-width: 1px !important; }
+        .sb-runfold { display: grid; grid-template-columns: 100%; grid-template-rows: 1fr; }
+        .sb-runfold > div { min-height: 0; }
         .sb-rateperson { cursor: pointer; }
         .sb-rateperson > td:nth-child(n+6) { cursor: default; }  /* the rates copy instead */
         .sb-personname { all: unset; cursor: pointer; font-weight: 600; transition: color 0.15s ease; }
@@ -4385,7 +4402,14 @@ function App() {
         }
         @media (max-width: 640px) {
           .sb-pagepad { padding: 12px !important; }
-          .sb-headerpad { padding: 20px 16px !important; }
+          .sb-headerpad { padding: 20px 16px !important; transition: padding 0.45s cubic-bezier(.4,0,.2,1); }
+          /* Out of the way during a run from the phone, so the steps, video and
+             questions fit. A strip of the header stays, so the top is still blue. */
+          .sb-runfold { transition: grid-template-rows 0.45s cubic-bezier(.4,0,.2,1), margin 0.45s cubic-bezier(.4,0,.2,1), opacity 0.3s ease, visibility 0.45s; }
+          .sb-headerpad.sb-running { padding: 6px 16px !important; }
+          .sb-running.sb-runfold, .sb-running > .sb-runfold { grid-template-rows: 0fr; opacity: 0; visibility: hidden; }
+          .sb-running.sb-runfold > div, .sb-running > .sb-runfold > div { overflow: hidden; }
+          .sb-running.sb-runfold { margin-bottom: -14px; }
           .sb-card { padding: 14px 14px !important; }
           .sb-h1 { font-size: 21px !important; }
           .sb-sub { font-size: 13px !important; }
@@ -4398,9 +4422,10 @@ function App() {
         }
       `}</style>
 
-      <div className="sb-headerpad" style={{ background: T.header, color: HEADER_TEXT, padding: "38px 24px 36px", borderBottom: `1px solid ${T.divider}` }}>
+      <div className={`sb-headerpad${remoteRunning ? " sb-running" : ""}`} style={{ background: T.header, color: HEADER_TEXT, padding: "38px 24px 36px", borderBottom: `1px solid ${T.divider}` }}>
         {/* The logo and title are centred, with Undo and the theme toggle pinned to
             the right so they don't drag the title off centre. */}
+        <div className="sb-runfold"><div>
         <div style={{ maxWidth: 1440, margin: "0 auto", position: "relative", display: "flex", flexDirection: "column", alignItems: "center", gap: 4 }}>
           <div style={{ textAlign: "center" }}>
             <div style={{ height: 30, marginBottom: 8, display: "flex", alignItems: "center", justifyContent: "center" }}>
@@ -4452,6 +4477,7 @@ function App() {
             </div>
           </div>
         </div>
+        </div></div>
       </div>
 
       <div className="sb-pagepad" style={{ maxWidth: 1440, margin: "0 auto", padding: "24px", display: "flex", flexDirection: "column", gap: 18 }}>
@@ -4571,6 +4597,7 @@ function App() {
           <div style={nothingImported
             ? { display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 14 }
             : undefined}>
+            <div className={`sb-runfold${remoteRunning ? " sb-running" : ""}`}><div>
             <div className="sb-btnrow" style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center", justifyContent: "center", marginTop: nothingImported ? 0 : 12 }}>
               {/* The acknowledgement that the file went in, and the thing that
                   appears to open the card: the tick pops on the pick, and the
@@ -4605,7 +4632,8 @@ function App() {
                 </button>
               )}
             </div>
-            {!canFetchJibble && nothingImported && <RemoteRun T={T} S={S} />}
+            </div></div>
+            {!canFetchJibble && nothingImported && <RemoteRun T={T} S={S} onRunning={setRemoteRunning} />}
             {jibble && !auto && <div role="status" style={{ marginTop: nothingImported ? 0 : 12, fontSize: 13, color: jibble.state === "failed" ? T.warn : T.textDim }}>{jibble.text}</div>}
             {/* Only a failed import says anything here: no filename and no "CSV
                 loaded." on success (Liam) — the week check and the popup cover that. */}
@@ -7184,7 +7212,7 @@ function LiveView({ code, T, S }) {
 const remoteDesktopLink = (ua) => /iPhone|iPad|iPod/.test(ua) && !/CriOS/.test(ua)
   ? { href: "googlechromes://remotedesktop.google.com/access" }
   : { href: "https://remotedesktop.google.com/access", target: "_blank", rel: "noopener noreferrer" };
-function RemoteRun({ T, S }) {
+function RemoteRun({ T, S, onRunning }) {
   const [code, setCode] = useState(() => { try { return localStorage.getItem(REMOTE_CODE_KEY) || ""; } catch (e) { return ""; } });
   const [pairingOpen, setPairingOpen] = useState(false);
   const [typed, setTyped] = useState("");
@@ -7198,6 +7226,11 @@ function RemoteRun({ T, S }) {
   const [, tick] = useState(0);
   const firstCommit = useRef(null); // the commit this page already had when it opened
   const pasteOpen = useRef(0); // when the phone's own paste prompt went up, 0 if it isn't
+  // Folds the page's top bar away during a run. A ref, as it is worked out after the early return below.
+  const busy = useRef(false);
+  busy.current = false;
+  useEffect(() => { onRunning(busy.current); });
+  useEffect(() => () => onRunning(false), []);
 
   useEffect(() => {
     if (!code) return undefined;
@@ -7316,6 +7349,7 @@ function RemoteRun({ T, S }) {
   // Quiet for this long means the PC went off part-way, so the button comes back.
   const lost = !!(status && !status.done && !q && Date.now() - status.at > 10 * 60 * 1000);
   const going = !!(status && !status.done && !lost);
+  busy.current = going || (starting && waited < REMOTE_ASK_MS);
   // Waiting on something only a person at the PC's screen can do.
   const needsPC = !!(status && !status.done && !starting && !q && /sign in|page isn't showing/i.test(status.text));
   // Kept for a while after the end, to see that every step went through.
