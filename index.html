@@ -3455,8 +3455,9 @@ function App() {
   const [payrollerSent, setPayrollerSent] = useState("");
   const sendToPayroller = () => {
     const dates = shifts.map((s) => s.dateISO).filter(Boolean).sort();
+    // Everyone, not only who worked: the filler excludes the rest from the pay run,
+    // and has to tell "no shifts" from a name it has never heard of.
     const people = perEmployee
-      .filter((e) => e.hasShifts || isFaithName(e.name))
       .map((e) => {
         const lvl = levels[e.level] || levels.l21;
         const [count1, count2] = ledgerBreakCounts(e);
@@ -3464,6 +3465,7 @@ function App() {
         const standing = isFaithName(e.name) ? FAITH_IMPLIED_HOURS : 0;
         return {
           id: e.id,
+          works: e.hasShifts || isFaithName(e.name),
           names: [e.name, ...Object.keys(aliases).filter((k) => aliases[k] === e.id)],
           hourly: { hours: truncate2((e.buckets[LEDGER_HOURLY_BUCKET] || 0) + standing), rate: lvl.hourly, standing },
           extra: LEDGER_BUCKETS
@@ -5076,7 +5078,7 @@ function App() {
                     {payrollerSent && (
                       <div style={{ fontSize: 12, marginTop: 8, color: payrollerSent === "ok" ? T.good : T.warn }}>
                         {payrollerSent === "ok"
-                          ? "Sent. Open the pay run in Payroller and press Fill this page."
+                          ? "Sent. Open the pay run in Payroller and press Fill this pay run."
                           : "That didn't reach the extension. Reload this page, then import the week again."}
                       </div>
                     )}

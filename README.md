@@ -36,7 +36,9 @@ into Payroller. To install it, once per computer:
 3. Reload the timesheet app and Payroller if they were already open.
 
 Each week: press **Send to Payroller** on the cross-check card, open the pay run
-in Payroller, and press **Fill this page** once; it does everyone. Read what it
+in Payroller, and press **Fill this pay run** once; it does everyone. It corrects
+cards to match the app, deletes allowances left at 0, excludes people with no
+shifts and includes anyone missing. Read what it
 lists, check the figures, then press Review yourself. It never does that for you.
 
 After the files in `extension` change, press the reload arrow on its card in

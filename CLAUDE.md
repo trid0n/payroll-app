@@ -1041,27 +1041,40 @@ extension. Plain files, no build step, installed from this folder via
   on the cross-check card. The app posts the week, the bridge puts it in
   `chrome.storage.local`. Nothing goes to Supabase or the repo. It is dropped
   after 24 hours so last week can't be filled into this week's run.
-- `payroller.js` runs on Payroller and shows **Fill this page**. One press
+- `payroller.js` runs on Payroller and shows **Fill this pay run**. One press
   does everyone: the staff list is one scrolling list, not pages. (Only about
   five cards are in the DOM at a time, which first read as paging.)
 - **Never make it press Review.** That click is Liam's.
-- **A person who already has figures is left alone**, so pressing it twice can't
-  double anyone. "Replace figures" clears that one person first: every Extra
-  hours row is deleted, and hours and allowance units go back to 0.
+- **Cards are made to match the app**, at Liam's request: a card that is already
+  right is left untouched, so pressing it twice changes nothing; anything else is
+  corrected, which deletes Extra hours rows that aren't the app's. An "Other -
+  General" row with units at a rate it doesn't recognise is kept and listed.
+- **Allowance rows left at 0 are binned** (his request). That is why km and break
+  rows can also be *added*: a later run may start without them. The exception is
+  the km rows of someone crossing 5,000km, which wait to be filled in by hand.
+- **No shifts means excluded** (⋮ → Exclude from this pay run); **shifts but not in
+  the run means included**. The app therefore sends the whole roster with a
+  `works` flag, which is also how "no shifts" is told from a name it has never
+  heard of. Not automatic, only listed with an "Exclude anyway" button: someone
+  with no shifts but figures on their card (could be leave), and everybody, if
+  more than half the run would go (a half-imported week). It never uses
+  "+ Add a new employee".
+- **The panel hides on the Review screen.** The edit cards stay in the DOM beneath
+  it, so it could otherwise change figures unseen. Told apart by `savePayrun`.
 - **Every extra rate is an Extra hours row**, Option left on "Ordinary hours",
   Name from `LEDGER_BUCKETS`. That includes both overtime tiers, taken from Liam
   saying *all* extra rate rows work that way. Payroller also offers "Overtime -
   exempt from super", so this is the place to look if super on overtime is ever
   questioned.
 - **Breaks** are "Other - General" / "Subject to tax and super". A missing row is
-  added, a spare duplicate deleted, and an empty row within 12% of a current
-  rate is re-rated (a rate change), never joined by a second one. Rates are
-  compared in cents: Payroller holds some as 21.80998.
-- **Km is only typed into rows that are already exactly right**: $1.05 "Subject
+  added, and one within 12% of a current rate is re-rated (a rate change), never
+  joined by a second one. Rates are compared in cents: Payroller holds some as
+  21.80998.
+- **Km rows are made to be exactly one set**: $1.05 "Subject
   to tax, Exempt from super" over 5,000; $0.14 with that same option plus $0.91
   "Exempt from tax and super" under it (rates read from `kmSettings`). In the
   app's wording "exempt" on the over-threshold rate means exempt from *super*;
-  it is still taxed. A crossing week or a wrong set of rows is listed, not filled.
+  it is still taxed. Wrong rows are swapped. A crossing week is listed, not filled.
 - **Ordinary rates are never changed**, only flagged. A sleepover is filled if a
   row at its rate exists and listed if not: its tax Option isn't known.
 - Faith gets `FAITH_IMPLIED_HOURS` added, and it is said so on her line.
@@ -1087,7 +1100,10 @@ fails in a way that looks like a bug.
 **Seen on the live page:** typing hours, and adding and deleting several Extra
 hours rows in a row at 650px high.
 A full real run then filled 9 people in one press (week Dec 12 - 18, 2026).
-**Not yet confirmed live:** adding an Allowance row and setting its two dropdowns.
+**Not yet confirmed live:** adding an Allowance row and setting its two dropdowns,
+binning allowance rows, excluding, and including. The Include list's container and
+button were read off the real page, but with nobody in it; what an entry looks like,
+and whether Exclude asks for confirmation, are guesses that fail with a message.
 
 ### Name matching (`matchNameToRoster`)
 
