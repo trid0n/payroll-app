@@ -10,23 +10,60 @@ const JOB_MS = 12 * 60 * 1000;
 
 const getJob = async () => {
   const { job } = await chrome.storage.session.get("job");
-  return job && Date.now() - job.at < JOB_MS ? job : null;
+  return job && (job.early || Date.now() - job.at < JOB_MS) ? job : null;
 };
+// One change at a time, as the early fetch and the app asking for it can cross.
+let jobTurn = Promise.resolve();
+const withJob = (fn) => (jobTurn = jobTurn.catch(() => {}).then(async () => fn(await getJob())));
+const patchJob = (id, patch) => withJob((job) => job?.id === id && chrome.storage.session.set({ job: { ...job, ...patch } }));
 const endJob = () => chrome.storage.session.remove("job");
 const tell = (job, msg) => chrome.tabs.sendMessage(job.appTab, { type: "jibble", ...msg }).catch(() => {}); // that tab may be gone
 const front = (tab) => chrome.tabs.update(tab, { active: true }).catch(() => {});
 
 const start = async (from, to, appTab) => {
   if (!/^\d{4}-\d\d-\d\d$/.test(from) || !/^\d{4}-\d\d-\d\d$/.test(to)) return;
+  if (await useEarly(from, to, appTab)) return;
   // A second press starts over rather than running two at once.
   const old = await getJob();
   await endJob();
-  if (old) await chrome.tabs.remove(old.tab).catch(() => {});
+  if (old?.tab) await chrome.tabs.remove(old.tab).catch(() => {});
   // In front, because a login may be needed and Chrome slows down a hidden page.
-  const tab = await chrome.tabs.create({ url: "about:blank", active: true });
-  await chrome.storage.session.set({ job: { from, to, appTab, tab: tab.id, at: Date.now(), steps: [] } });
-  await chrome.tabs.update(tab.id, { url: `https://web.jibble.io/timesheets/overview/${from}/week` });
+  await openJibble({ from, to, appTab }, { active: true });
 };
+const openJibble = async (job, where) => {
+  const tab = await chrome.tabs.create({ url: "about:blank", ...where });
+  await chrome.storage.session.set({ job: { ...job, id: Date.now(), tab: tab.id, at: Date.now(), steps: [] } });
+  await chrome.tabs.update(tab.id, { url: `https://web.jibble.io/timesheets/overview/${job.from}/week` });
+};
+
+/* A run gets its week from Jibble straight away, behind Payroller, so it is ready by the
+   time somebody has signed in and answered. Only a head start: if it fails nothing is said,
+   and the app's own request then does it the usual way, in front. */
+const fetchEarly = async (run) => {
+  if (await getJob()) return;
+  const pay = await chrome.tabs.get((await getRun()).payTab);
+  await openJibble({ from: run.from, to: run.to, early: true }, { active: false, windowId: pay.windowId });
+};
+const dropEarly = () => withJob(async (job) => {
+  if (!job?.early) return;
+  await endJob();
+  if (job.tab) await chrome.tabs.remove(job.tab).catch(() => {});
+});
+const fileFor = (job, csv) => ({ state: "done", name: `Jibble ${job.from} to ${job.to}.csv`, csv });
+// The app wants the week: hand over the early one, or let it finish as an ordinary one.
+const useEarly = (from, to, appTab) => withJob(async (job) => {
+  if (!job?.early || job.from !== from || job.to !== to) return false;
+  if (job.csv) {
+    await endJob();
+    // The app asks as it is clearing the last week away; an answer before that is lost.
+    setTimeout(() => tell({ appTab }, fileFor(job, job.csv)), 500);
+    return true;
+  }
+  await chrome.storage.session.set({ job: { ...job, early: false, appTab, at: Date.now() } });
+  if (job.tab) await front(job.tab);
+  if (job.note) tell({ appTab }, { state: "busy", text: job.note });
+  return true;
+});
 
 // Jibble takes a moment to write the file, and until then the address is an error.
 const fetchFile = async (id) => {
@@ -39,7 +76,20 @@ const fetchFile = async (id) => {
   return null;
 };
 
+const finishEarly = async (job, id) => {
+  await patchJob(job.id, { tab: null });
+  await chrome.tabs.remove(job.tab).catch(() => {});
+  const csv = await fetchFile(id);
+  const good = csv !== null && /EntryType/.test(csv.split("\n")[0]);
+  await withJob(async (now) => {
+    if (now?.id !== job.id) return; // the run was stopped meanwhile
+    if (good && now.early) return chrome.storage.session.set({ job: { ...now, csv } });
+    await endJob();
+    if (!now.early) tell(now, good ? fileFor(now, csv) : { state: "failed", text: "Jibble made the export, but the file never arrived. Try again." });
+  });
+};
 const finish = async (job, id) => {
+  if (job.early) return finishEarly(job, id);
   await endJob();
   // Closed before Jibble's page gets to its own download of the same file.
   await chrome.tabs.remove(job.tab).catch(() => {});
@@ -49,7 +99,7 @@ const finish = async (job, id) => {
   if (run && (await getRun())?.id !== run.id) return null; // cancelled while the file was on its way
   if (text === null) return tell(job, { state: "failed", text: "Jibble made the export, but the file never arrived. Try again." });
   if (!/EntryType/.test(text.split("\n")[0])) return tell(job, { state: "failed", text: "Jibble sent something that isn't a time entries list." });
-  return tell(job, { state: "done", name: `Jibble ${job.from} to ${job.to}.csv`, csv: text });
+  return tell(job, fileFor(job, text));
 };
 
 /* ---------- the toolbar button ---------- */
@@ -59,6 +109,7 @@ const getRun = async () => (await chrome.storage.session.get("run")).run || null
 const setRun = (run) => chrome.storage.session.set({ run });
 const endRun = async () => {
   await chrome.storage.session.remove("run");
+  await dropEarly();
   chrome.power.releaseKeepAwake();
 };
 const showTab = async (id) => {
@@ -206,8 +257,10 @@ const liveTab = async () => {
 const startRun = async (remote) => {
   chrome.power.requestKeepAwake("display"); // Payroller only draws its page while the screen is on
   await report({ run: true, text: "Looking at Payroller…", detail: "", question: null, done: false, ok: false, committed: 0 });
-  await openPayRuns({ id: Date.now(), ...lastWeek(), phase: "check", steps: [], remote });
+  const run = { id: Date.now(), ...lastWeek(), phase: "check", steps: [], remote };
+  await openPayRuns(run);
   poll();
+  await fetchEarly(run).catch(() => {});
 };
 chrome.action.onClicked.addListener(() => inTurn(async () => {
   // Already going: show the tab it is up to, never a second one alongside.
@@ -287,6 +340,7 @@ const handleRun = async (msg, tab) => {
       return true;
     }
     if (msg.type === "run-pay") {
+      await dropEarly(); // the app had the week already
       const next = { ...run, phase: "fill", steps: [] };
       if (!(await chrome.tabs.get(run.payTab).catch(() => null))) { await openPayRuns(next); return true; }
       await setRun(next);
@@ -337,9 +391,16 @@ const handle = async (msg, tab, own) => {
   if (msg.type === "jibble-job") return { from: job.from, to: job.to };
   if (msg.type === "jibble-step") {
     if (job.steps.includes(msg.step)) return false;
-    await chrome.storage.session.set({ job: { ...job, steps: [...job.steps, msg.step] } });
+    await patchJob(job.id, { steps: [...job.steps, msg.step] });
     return true;
   }
+  if (job.early && msg.type === "jibble-note") {
+    await patchJob(job.id, { note: msg.text });
+    const signIn = /sign in/i.test(msg.text);
+    if (signIn || (await getStatus()).detail) await report({ detail: signIn ? "Jibble is signed out too. Its tab is next to Payroller's, so sign in there as well." : "" });
+    return null;
+  }
+  if (job.early && msg.type === "jibble-failed") { await dropEarly(); return null; }
   if (msg.type === "jibble-note") await tell(job, { state: "busy", text: msg.text });
   if (msg.type === "jibble-failed") { await endJob(); await tell(job, { state: "failed", text: `${msg.text[0].toUpperCase()}${msg.text.slice(1)}.` }); await front(job.appTab); }
   if (msg.type === "jibble-exported") await finish(job, msg.id);
@@ -355,5 +416,6 @@ chrome.tabs.onRemoved.addListener(async (tabId) => {
   const job = await getJob();
   if (job?.tab !== tabId) return;
   await endJob();
+  if (job.early) return;
   tell(job, { state: "failed", text: "The Jibble tab was closed before it finished." });
 });

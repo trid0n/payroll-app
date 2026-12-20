@@ -569,6 +569,8 @@ Payroller by hand.
 - **Km**: matches `26km`, `26 kms`, and the common typo `26kn`. Any other bare
   number in a note becomes an **approval candidate** rather than being silently
   trusted — a stray number is more often a golf score than a missed km figure.
+  A number followed by am or pm (`5pm`, `5:30 p.m`) is a time and is never asked about
+  (Liam asked).
 
   Those candidates are asked **as a gate straight after the import**: while any
   are unanswered, `reviewOpen` holds back the whole week's figures and shows
@@ -1226,7 +1228,7 @@ extension's toolbar icon (`icon.png`, the bird cropped from `logo.png`) does it.
 starting a second run. Three phases:
 
 1. **check** - Payroller's pay runs list is read first, at Liam's request, before
-   anything is fetched. If the week is there it shows the status and total and waits for
+   anything is changed. If the week is there it shows the status and total and waits for
    **OK, carry on**. Once OK'd, that pay run is edited; a second is never made. One that
    is STP Reported is a stop, not a question, as it has gone to the ATO.
 2. **app** - the app's tab works **in the background** (Liam: "maybe there's no need to
@@ -1236,6 +1238,12 @@ starting a second run. Three phases:
    A week already on screen is used as it is, since it may have been corrected by hand.
 3. **fill** - the list is loaded afresh, then either Edit on the existing pay run
    (`openExisting`) or New pay run and Create, once (`openNew`).
+
+**Jibble is fetched from the moment the run starts** (`fetchEarly`), in a tab behind Payroller,
+whether or not the week is already there (Liam asked, as signing in takes a while). The file is
+held in the job as `csv` until the app asks for the week (`useEarly`). It is only a head start: a
+failure is silent and the app's own request then runs in front as before. The app's questions
+still come after Payroller's. **Not yet seen live:** Jibble exporting from a hidden tab.
 
 **Dates are checked at every step:** the export request, every shift in the file, the list
 row, the period on the View or New pay run screen, and Review before Save. **The edit
@@ -1335,7 +1343,8 @@ does, so it never presses Resend). It presses nothing: the page checks the code 
 digits are in. Three tries, then it is left to him. `run-mine` from a freshly loaded page drops
 any question the page before it asked. Seen live, 20 Dec 2026: the phone was asked for the code.
 A paste or keyboard suggestion sends itself (`codeChanged`: more than one character at once);
-typed digits wait for Send code. The suggestion is the iPhone's own, from `one-time-code`, and
+typed digits wait for Send code. **Paste from clipboard** puts anything in the box but only sends
+a 6-digit code, as a wrong one uses up a try. The suggestion is the iPhone's own, from `one-time-code`, and
 a page can't offer the clipboard there.
 
 **The phone looks again the moment the app is reopened** (`back` in `RemoteRun`). An iPhone can

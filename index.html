@@ -1343,6 +1343,7 @@ function extractKm(notes) {
 function extractKmCandidates(notes) {
   const kmRe = /\d+(?:\.\d+)?\s*k\s*[nm]s?\b/gi;
   const breakRe = /\d+\s*breaks?\s*(?:@|at)\s*\$?\d+(?:\.\d+)?/gi;
+  const timeRe = /\d+(?:[:.]\d+)*\s*[ap]\.?\s*m\b/gi; // 5pm, 5:30 p.m: a time, never km
   const candidates = [];
   notes.forEach((note, noteIdx) => {
     const consumed = [];
@@ -1351,6 +1352,8 @@ function extractKmCandidates(notes) {
     while ((m = kmRe.exec(note))) consumed.push([m.index, m.index + m[0].length]);
     breakRe.lastIndex = 0;
     while ((m = breakRe.exec(note))) consumed.push([m.index, m.index + m[0].length]);
+    timeRe.lastIndex = 0;
+    while ((m = timeRe.exec(note))) consumed.push([m.index, m.index + m[0].length]);
     const numRe = /\b\d+(?:\.\d+)?\b/g;
     let nm;
     while ((nm = numRe.exec(note))) {
@@ -7105,7 +7108,8 @@ function RemoteRun({ T, S }) {
   const sendCode = (q, text) => {
     const whole = text.replace(/[\s-]/g, "");
     const found = /^\d{6}$/.test(whole) ? [whole] : [...new Set((text.match(/\d+/g) || []).filter((d) => d.length === 6))];
-    if (found.length !== 1) { setPasteErr("There's no 6-digit code in what you copied. Copy just the code, then try again."); return; }
+    // Shown but not sent: a wrong code uses up one of the three tries.
+    if (found.length !== 1) { setTyped(text.trim().slice(0, 100)); setPasteErr(text.trim() ? "That isn't a 6-digit code, so it wasn't sent." : "There's nothing on your clipboard."); return; }
     send({ type: "answer", for: q.id, value: found[0] });
   };
   // Several characters at once is a paste or the keyboard's own suggestion, so it goes
@@ -7118,7 +7122,7 @@ function RemoteRun({ T, S }) {
     setPasteErr("");
     let text = "";
     try { text = await navigator.clipboard.readText(); }
-    catch (e) { setPasteErr("Your phone didn't allow the paste. Tap Paste code again, then Paste, or type the code in."); return; }
+    catch (e) { setPasteErr("Your phone didn't allow the paste. Tap Paste from clipboard again, then Paste, or type the code in."); return; }
     sendCode(q, text);
   };
   const send = async (msg) => {
@@ -7225,10 +7229,10 @@ function RemoteRun({ T, S }) {
       )}
       {answering && <div role="status" style={{ ...line, color: T.textDim }}>Sending your answer…</div>}
       {q && !answering && q.kind === "code" && (
-        <form style={col} onSubmit={(e) => { e.preventDefault(); if (typed.trim()) send({ type: "answer", for: q.id, value: typed.trim() }); }}>
+        <form style={col} onSubmit={(e) => { e.preventDefault(); if (typed.trim()) sendCode(q, typed); }}>
           <input style={box} type="text" id="one-time-code" name="one-time-code" value={typed} onChange={(e) => codeChanged(q, e.target.value)} aria-label="Sign-in code" inputMode="numeric" autoComplete="one-time-code" />
           <div style={{ display: "flex", gap: 10 }}>
-            <button type="button" className="sb-btn-hover" style={S.btnPrimary} onClick={() => pasteCode(q)}>Paste code</button>
+            <button type="button" className="sb-btn-hover" style={S.btnPrimary} onClick={() => pasteCode(q)}>Paste from clipboard</button>
             <button type="submit" className="sb-btn-hover" style={S.btnSecondary}>Send code</button>
           </div>
           {pasteErr && <div role="alert" style={{ ...line, color: T.warn, fontWeight: 600 }}>{pasteErr}</div>}
