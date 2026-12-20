@@ -1072,6 +1072,12 @@ function fyOfISO(iso) {
    from a real sheet's own dates precisely so it can't be wrong about that. */
 const PAYROLL_WEEK_END_DOW = 5; // Friday, 0 = Sunday
 
+function localTodayISO() {
+  const now = new Date();
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+}
+
 // The last day of the most recently FINISHED payroll week. On the week-end day
 // itself that week isn't done yet, so it returns the one before.
 function lastCompletedWeekEnd(todayISO) {
@@ -2459,12 +2465,9 @@ function App() {
   const importWeekCheck = useMemo(() => {
     const dates = shifts.map((s) => s.dateISO).filter(Boolean).sort();
     if (!dates.length) return null;
-    const now = new Date();
-    const pad = (n) => String(n).padStart(2, "0");
-    const today = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
     const from = dates[0], to = dates[dates.length - 1];
     const already = committedSheets.some((s) => s.dateFrom === from && s.dateTo === to);
-    return weekImportStatus(from, to, today, already);
+    return weekImportStatus(from, to, localTodayISO(), already);
   }, [shifts, committedSheets]);
 
   const onFileChange = (e) => {
@@ -3229,6 +3232,32 @@ function App() {
     setGrowTick((t) => t + 1);
   }, [handleParse]);
 
+  /* Fetching the week from Jibble, through the extension (extension/jibble.js). It
+     always asks for the Saturday-to-Friday week that finished last, the one payroll
+     is run for, and what comes back goes through the same import as a file. */
+  const canFetchJibble = document.documentElement.dataset.sbJibble === "1";
+  const [jibble, setJibble] = useState(null); // { state: "busy" | "failed", text }
+  const jibbleWeekTo = lastCompletedWeekEnd(localTodayISO());
+  const jibbleWeekFrom = addDaysISO(jibbleWeekTo, -6);
+  const fetchJibble = () => {
+    setJibble({ state: "busy", text: "Opening Jibble…" });
+    window.postMessage({ source: "sb-timesheet", type: "jibbleFetch", from: jibbleWeekFrom, to: jibbleWeekTo }, window.location.origin);
+  };
+  const onJibbleRef = useRef(null);
+  onJibbleRef.current = (msg) => {
+    if (msg.state !== "done") { setJibble({ state: msg.state, text: msg.text }); return; }
+    setJibble(null);
+    // A file uploaded by hand while this was on its way wins.
+    if (shifts.length === 0) applyImport(msg.name, msg.csv);
+  };
+  useEffect(() => {
+    const onMessage = (ev) => {
+      if (ev.source === window && ev.data && ev.data.source === "sb-filler" && ev.data.type === "jibble") onJibbleRef.current(ev.data);
+    };
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+  }, []);
+
   /* Re-upload, from the chip beside a wrong-week warning. The import controls
      have gone by then in one-at-a-time, so it has its own input. It clears what
      was keyed to people on the wrong week first — hour, km, break and
@@ -3496,6 +3525,7 @@ function App() {
     const onMessage = (ev) => {
       if (ev.source !== window || !ev.data || ev.data.source !== "sb-filler") return;
       if (ev.data.type === "saved") { commitSavedRef.current(ev.data); return; }
+      if (ev.data.type) return;
       setPayrollerSent(ev.data.ok ? "ok" : "failed");
     };
     window.addEventListener("message", onMessage);
@@ -4419,7 +4449,13 @@ function App() {
                 </span>
               </button>
               <input ref={fileInputRef} type="file" accept=".csv,text/csv" onChange={onFileChange} style={{ display: "none" }} />
+              {canFetchJibble && (
+                <button className="sb-btn-hover" style={S.btnSecondary} onClick={fetchJibble}>
+                  Get {formatWeekRange(jibbleWeekFrom, jibbleWeekTo)} from Jibble
+                </button>
+              )}
             </div>
+            {jibble && <div role="status" style={{ marginTop: nothingImported ? 0 : 12, fontSize: 13, color: jibble.state === "failed" ? T.warn : T.textDim }}>{jibble.text}</div>}
             {/* Only a failed import says anything here: no filename and no "CSV
                 loaded." on success (Liam) — the week check and the popup cover that. */}
             {parseMsg && !parseOk && <div style={{ marginTop: nothingImported ? 0 : 12, fontSize: 13.5, color: T.warn, fontWeight: 600 }}>{parseMsg}</div>}

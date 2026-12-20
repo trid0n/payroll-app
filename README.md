@@ -51,6 +51,10 @@ has probably been blocked. Turn the extension off, turn the router off at the wa
 for about 10 minutes, then sign in again. Don't use the router's pinhole Reset
 button. In a hurry, use your phone's hotspot.
 
+The same extension adds a **Get … from Jibble** button beside the upload button. It
+opens Jibble, exports last week's Time entries list and loads it here. If Jibble
+asks you to sign in, do that and it carries on.
+
 After the files in `extension` change, press the reload arrow on its card in
 `chrome://extensions`.
 

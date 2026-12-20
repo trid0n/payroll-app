@@ -2,6 +2,7 @@
    the extension's own storage, where payroller.js picks it up, and hands back a
    week Payroller has saved so the app can commit it. Nothing leaves this browser. */
 document.documentElement.dataset.sbFiller = "1";
+document.documentElement.dataset.sbJibble = "1";
 
 const toPage = (msg) => window.postMessage({ source: "sb-filler", ...msg }, location.origin);
 
@@ -20,6 +21,9 @@ chrome.storage.onChanged.addListener((changes) => {
   if (changes.saved?.newValue && !changes.saved.newValue.claimedAt) deliver();
 });
 
+// The week on its way back from Jibble, and how it is going.
+chrome.runtime.onMessage.addListener((msg) => { if (msg.type === "jibble") toPage(msg); });
+
 window.addEventListener("message", async (ev) => {
   if (ev.source !== window || ev.origin !== location.origin) return;
   const d = ev.data;
@@ -28,6 +32,10 @@ window.addEventListener("message", async (ev) => {
   if (d.type === "committed") {
     const { saved } = await chrome.storage.local.get("saved");
     if (saved?.sentAt === d.sentAt) await chrome.storage.local.remove("saved");
+  }
+  if (d.type === "jibbleFetch") {
+    try { await chrome.runtime.sendMessage({ type: "jibble-start", from: d.from, to: d.to }); }
+    catch (e) { toPage({ type: "jibble", state: "failed", text: "The extension was updated. Reload this page, then try again." }); }
   }
   if (d.type !== "week") return;
   let ok = false;

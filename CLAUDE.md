@@ -1162,6 +1162,37 @@ The Include list's container and
 button were read off the real page, but with nobody in it; what an entry looks like,
 and whether Exclude asks for confirmation, are guesses that fail with a message.
 
+### Getting the week from Jibble (`extension/jibble.js`)
+
+Liam asked for the week to be exported from Jibble and loaded by itself. With the
+extension installed, **Get Dec 12 - Dec 18 from Jibble** sits beside the upload
+button. It always asks for `lastCompletedWeekEnd`, and the file goes through
+`applyImport` like an uploaded one, so the week check and the km/overnight
+questions still apply.
+
+- `background.js` opens Jibble in its own tab and holds the job for 12 minutes in
+  `storage.session`. `jibble.js` does nothing in any other Jibble tab.
+- **Signing in is his.** Signed out, it waits and carries on afterwards. It never
+  reads the login token.
+- **Three organisations are all called "Support Beyond".** The right one is the red
+  badge in the middle, recognised by its id (`ORG`; an id, not a credential). It
+  switches by clicking the red one, once, then checks the id.
+- The week is in the address: `/timesheets/overview/<Saturday>/week`.
+- **The Export panel opens on "Timesheets list" every time**, which has no shift
+  notes. Both ticks are set and read back, then checked again off the request
+  itself. An unexpected parameter on that request means a filter is on in Jibble,
+  which would leave people out, so it stops.
+- **How the file arrives:** the start request answers with an id, and Jibble's page
+  later sends the browser to its storage address plus that id. The extension closes
+  the Jibble tab, then tries that address itself every 2 seconds for a minute. A
+  content script can't see the page's own requests, hence `jibble-hook.js` in the
+  MAIN world, which only listens.
+
+**Confirmed on real Jibble:** the panel, the ticks, the organisation list and the
+start request. **Not yet confirmed:** fetching the finished file from the storage
+address (worked out from Jibble's code), the login wait, switching organisation,
+and that closing the tab beats Jibble's own download.
+
 ### Name matching (`matchNameToRoster`)
 
 In order: known alias lookup → exact name → slugified match → **first word only**
