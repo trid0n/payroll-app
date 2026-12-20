@@ -26,6 +26,24 @@ The offline double-click-and-open version it grew out of is kept in `archive/`.
 
 ---
 
+## Filling Payroller automatically
+
+The `extension` folder is a small Chrome extension that types the checked week
+into Payroller. To install it, once per computer:
+
+1. In Chrome, open `chrome://extensions` and turn on **Developer mode**.
+2. Click **Load unpacked** and choose this project's `extension` folder.
+3. Reload the timesheet app and Payroller if they were already open.
+
+Each week: press **Send to Payroller** on the cross-check card, open the pay run
+in Payroller, and press **Fill this page** on each page of staff. Read what it
+lists, check the figures, then press Review yourself. It never does that for you.
+
+After the files in `extension` change, press the reload arrow on its card in
+`chrome://extensions`.
+
+---
+
 ## Access model — please read
 
 **There is no login, and the repository is public.** Anyone can read and edit

@@ -3443,6 +3443,58 @@ function App() {
 
   /* ---- commit / delete sheets ---- */
 
+  /* ---- handing the week to the Payroller filler extension (extension/) ----
+     The page can't reach Payroller itself, so it posts the week to the
+     extension's own script on this page, which keeps it in this browser only.
+     hasPayrollerFiller is false wherever the extension isn't installed, so the
+     button never shows up somewhere it can't do anything.
+
+     Every figure is taken from what the ledger shows, overrides included, so
+     what gets filled in is what was read across. */
+  const hasPayrollerFiller = document.documentElement.dataset.sbFiller === "1";
+  const [payrollerSent, setPayrollerSent] = useState("");
+  const sendToPayroller = () => {
+    const dates = shifts.map((s) => s.dateISO).filter(Boolean).sort();
+    const people = perEmployee
+      .filter((e) => e.hasShifts || isFaithName(e.name))
+      .map((e) => {
+        const lvl = levels[e.level] || levels.l21;
+        const [count1, count2] = ledgerBreakCounts(e);
+        // Her standing hours are never in Jibble and always in Payroller.
+        const standing = isFaithName(e.name) ? FAITH_IMPLIED_HOURS : 0;
+        return {
+          id: e.id,
+          names: [e.name, ...Object.keys(aliases).filter((k) => aliases[k] === e.id)],
+          hourly: { hours: truncate2((e.buckets[LEDGER_HOURLY_BUCKET] || 0) + standing), rate: lvl.hourly, standing },
+          extra: LEDGER_BUCKETS
+            .filter(([b]) => b !== LEDGER_HOURLY_BUCKET && e.buckets[b])
+            .map(([b, , field, payrollerName]) => ({ name: payrollerName, hours: e.buckets[b], rate: lvl[field] })),
+          km: { under: e.kmInfo.underKm, over: e.kmInfo.overKm },
+          breaks: [{ units: count1, rate: allowances.break1 }, { units: count2, rate: allowances.break2 }],
+          sleepovers: { units: ledgerSleepCount(e), rate: allowances.sleepover },
+        };
+      });
+    window.postMessage({
+      source: "sb-timesheet", type: "week",
+      week: {
+        label: formatWeekRange(dates[0], dates[dates.length - 1]), sentAt: Date.now(),
+        kmRates: { underTaxable: kmSettings.underTaxable, underExempt: kmSettings.underExempt, over: kmSettings.overExempt },
+        people,
+      },
+    }, window.location.origin);
+  };
+  // The extension answers once the week is stored; only then does the button say so.
+  useEffect(() => {
+    const onMessage = (ev) => {
+      if (ev.source !== window || !ev.data || ev.data.source !== "sb-filler") return;
+      setPayrollerSent(ev.data.ok ? "ok" : "failed");
+    };
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+  }, []);
+  // Sent figures go stale the moment one is edited, so the button resets.
+  useEffect(() => { setPayrollerSent(""); }, [perEmployee, allowances]);
+
   const commitSheet = async () => {
     if (activeEmployees.length === 0) return;
     const dates = shifts.map((s) => s.dateISO).filter(Boolean).sort();
@@ -5018,6 +5070,18 @@ function App() {
                           minHeight={FOCUS_LEDGER_MIN_HEIGHT} heightRef={slotHeightRef} marginTop={20}>
               <div style={focusMode ? undefined : { marginTop: 22, paddingTop: 18, borderTop: `1px solid ${T.divider}` }}>
                 {!focusMode && <div style={{ fontWeight: 700, fontSize: 13, color: T.text, marginBottom: 4 }}>Cross-check against Payroller</div>}
+                {hasPayrollerFiller && (
+                  <div style={{ marginBottom: 22 }}>
+                    <button className="sb-btn-hover" style={S.btnPrimary} onClick={sendToPayroller}>Send to Payroller</button>
+                    {payrollerSent && (
+                      <div style={{ fontSize: 12, marginTop: 8, color: payrollerSent === "ok" ? T.good : T.warn }}>
+                        {payrollerSent === "ok"
+                          ? "Sent. Open the pay run in Payroller and press Fill this page."
+                          : "That didn't reach the extension. Reload this page, then import the week again."}
+                      </div>
+                    )}
+                  </div>
+                )}
                 <p style={{ fontSize: 12.5, color: T.textDim, marginTop: 4 }}>
                   Select Preview payslip in Payroller, press Ctrl+A and paste it all below.
                 </p>

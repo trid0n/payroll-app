@@ -117,6 +117,7 @@ index.html                     the whole app. Edit this. Served as-is.
   ├─ <head>                    splash CSS + pre-paint theme
   ├─ script #1                 THE ONLINE LAYER (config, db, window.storage, stash, compile)
   └─ script #app-source        the React app, ~3,100 lines of JSX
+extension/                     Chrome extension that fills Payroller. See "The Payroller filler"
 logo.png                       the supplied Support Beyond artwork, untouched
 supabase/schema.sql            run this in the SQL Editor. Re-runnable.
 supabase/repair-columns.sql    run if saves start failing
@@ -1027,6 +1028,53 @@ which is otherwise the far end of the page and up to fourteen arrow presses
 away. It sets the index directly rather than going through `stepFocus`: this is
 a jump from elsewhere on the page, not a step along the run, and the cross-check
 can be open in "Show all" where there is no current index to animate from.
+
+### The Payroller filler (`extension/`)
+
+A small unpacked Chrome extension that types a checked week into Payroller's
+Edit pay run screen. A web page can't touch another site, so it has to be an
+extension. Plain files, no build step, installed from this folder via
+`chrome://extensions` → Load unpacked.
+
+- `bridge.js` runs on the live app. It sets `data-sb-filler` on `<html>` before
+  React starts, which is the only thing that makes **Send to Payroller** appear
+  on the cross-check card. The app posts the week, the bridge puts it in
+  `chrome.storage.local`. Nothing goes to Supabase or the repo. It is dropped
+  after 24 hours so last week can't be filled into this week's run.
+- `payroller.js` runs on Payroller and shows **Fill this page**. Payroller
+  lists five people per page, so it is pressed once per page.
+- **Never make it press Review.** That click is Liam's.
+- **A person who already has figures is left alone**, so pressing it twice can't
+  double anyone. "Replace figures" clears that one person first: every Extra
+  hours row is deleted, and hours and allowance units go back to 0.
+- **Every extra rate is an Extra hours row**, Option left on "Ordinary hours",
+  Name from `LEDGER_BUCKETS`. That includes both overtime tiers, taken from Liam
+  saying *all* extra rate rows work that way. Payroller also offers "Overtime -
+  exempt from super", so this is the place to look if super on overtime is ever
+  questioned.
+- **Breaks** are "Other - General" / "Subject to tax and super". A missing row is
+  added, a spare duplicate deleted, and an empty row within 12% of a current
+  rate is re-rated (a rate change), never joined by a second one. Rates are
+  compared in cents: Payroller holds some as 21.80998.
+- **Km is only typed into rows that are already exactly right**: $1.05 "Subject
+  to tax, Exempt from super" over 5,000; $0.14 with that same option plus $0.91
+  "Exempt from tax and super" under it (rates read from `kmSettings`). In the
+  app's wording "exempt" on the over-threshold rate means exempt from *super*;
+  it is still taxed. A crossing week or a wrong set of rows is listed, not filled.
+- **Ordinary rates are never changed**, only flagged. A sleepover is filled if a
+  row at its rate exists and listed if not: its tax Option isn't known.
+- Faith gets `FAITH_IMPLIED_HOURS` added, and it is said so on her line.
+- Everything is read back off the page before a person is called filled.
+
+Payroller is React: setting `.value` is ignored, so it uses the native setter and
+fires `input`/`change`. Fields are found by `name` (`selectedPayRun.psl.N.h`,
+`.eh.K.n/h/r`, `.alw.K.u/r`) and `data-testid`. Row bins must be found through the
+row's heading: the dropdown arrow in the same row is also a button, and was
+clicked by mistake the first time.
+
+**Seen on the live page:** typing hours, adding and deleting an Extra hours row.
+**Only tested on a mock:** adding an Allowance row, setting its two dropdowns, and
+the whole run end to end.
 
 ### Name matching (`matchNameToRoster`)
 

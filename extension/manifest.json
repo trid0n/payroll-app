@@ -1,0 +1,19 @@
+{
+  "manifest_version": 3,
+  "name": "Support Beyond - Payroller filler",
+  "version": "1.0",
+  "description": "Fills a Payroller pay run from the checked week in the timesheet calculator. Never presses Review.",
+  "permissions": ["storage"],
+  "content_scripts": [
+    {
+      "matches": ["https://payroll-app-trid0n1.vercel.app/*"],
+      "js": ["bridge.js"],
+      "run_at": "document_start"
+    },
+    {
+      "matches": ["https://app.payroller.com.au/*"],
+      "js": ["payroller.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}
