@@ -1102,9 +1102,9 @@ mobile data. Requests were coming back with status 430. What fixed it: router of
 at the wall for a few minutes, which gave a new public IP, then signing in again
 (clearing Payroller's site data if the error persists). Check the IP really
 changed: `Invoke-RestMethod https://api.ipify.org`. A phone hotspot is the way
-round it. That the submits caused the block is likely, not proven. **Until a fill's
-request count has been measured on a throwaway draft, treat the extension as not
-ready for a real pay run**, 1.5 included.
+round it. That the submits caused the block is likely, not proven. Version 1.6
+then did a full real run (11 filled, 3 excluded, week Dec 12 - 18, 2026) with every
+line clean. Its request count has never been measured.
 
 **The panel is only in the page while an open pay run is.** Payroller's React root
 is the whole document, so an extra element present during a page load is a
@@ -1130,7 +1130,7 @@ and including. Binning zero rows ran live without complaint. Exclude opens from 
 ⋮ *svg* only (a click on the box around it does nothing) and its menu is drawn
 twice, one copy hidden, under `employee-dropdown-menu-N`; choosing it opens an
 "Exclude this employee" box with Cancel and Proceed, which names nobody, so a box
-already open is cancelled rather than confirmed. Pressing Proceed is unproven live.
+already open is cancelled rather than confirmed. Excluding three people this way worked live on 1.6.
 The Include list's container and
 button were read off the real page, but with nobody in it; what an entry looks like,
 and whether Exclude asks for confirmation, are guesses that fail with a message.
