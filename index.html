@@ -3474,12 +3474,15 @@ function App() {
           km: { under: e.kmInfo.underKm, over: e.kmInfo.overKm },
           breaks: [{ units: count1, rate: allowances.break1 }, { units: count2, rate: allowances.break2 }],
           sleepovers: { units: ledgerSleepCount(e), rate: allowances.sleepover },
+          // Her 40% is worked out from the payslip, so a week she works is not auto-saved.
+          taxByHand: isBrytnieName(e.name),
         };
       });
     window.postMessage({
       source: "sb-timesheet", type: "week",
       week: {
         label: formatWeekRange(dates[0], dates[dates.length - 1]), sentAt: Date.now(),
+        dateFrom: dates[0], dateTo: dates[dates.length - 1],
         kmRates: { underTaxable: kmSettings.underTaxable, underExempt: kmSettings.underExempt, over: kmSettings.overExempt },
         people,
       },
@@ -5078,7 +5081,7 @@ function App() {
                     {payrollerSent && (
                       <div style={{ fontSize: 12, marginTop: 8, color: payrollerSent === "ok" ? T.good : T.warn }}>
                         {payrollerSent === "ok"
-                          ? "Sent. Open the pay run in Payroller and press Fill this pay run."
+                          ? "Sent. Open the pay run in Payroller and press Fill and save this pay run."
                           : "That didn't reach the extension. Reload this page, then import the week again."}
                       </div>
                     )}

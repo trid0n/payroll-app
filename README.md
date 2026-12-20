@@ -36,10 +36,12 @@ into Payroller. To install it, once per computer:
 3. Reload the timesheet app and Payroller if they were already open.
 
 Each week: press **Send to Payroller** on the cross-check card, open the pay run
-in Payroller, and press **Fill this pay run** once; it does everyone. It corrects
+in Payroller, and press **Fill and save this pay run** once; it does everyone. It corrects
 cards to match the app, deletes allowances left at 0, excludes people with no
-shifts and includes anyone missing. Read what it
-lists, check the figures, then press Review yourself. It never does that for you.
+shifts and includes anyone missing. It
+lists only problems and unusual changes. With no problems it presses Review and
+then Save by itself. It never sends payslips. If it lists a problem, nothing is
+saved: sort it out and press Fill again, or press Review yourself.
 
 **If Payroller won't let you sign in** (endless loading circle, or "undefined" is
 not valid JSON) but works on your phone's mobile data, your home internet address

@@ -1,9 +1,9 @@
 /* Runs on Payroller. Fills the people on the current page of an Edit pay run
    from the week the timesheet calculator sent.
 
-   It never presses Review. Cards are changed to match the app, people with no
-   shifts are excluded and missing people are included. Anything it isn't sure of
-   is listed rather than guessed. */
+   Cards are changed to match the app, people with no shifts are excluded and
+   missing people are included. Only problems and unusual changes are listed. With
+   no problems it presses Review, then Save. Never "Save and send payslips". */
 (() => {
   const MAX_AGE_MS = 24 * 60 * 60 * 1000;
   const BREAK_TAX = "Subject to tax and super";
@@ -54,6 +54,32 @@
   const leaf = (root, text) =>
     [...root.querySelectorAll("*")].filter((e) => !e.children.length && e.textContent.trim() === text).pop() || null;
 
+  /* ---------- going easy on Payroller ---------- */
+  /* Payroller has blocked this connection once, answering with status 430. So the
+     requests its page makes are watched: when they bunch up the fill waits, and at
+     the first refusal it stops for good rather than pushing on. */
+  const CALM = { requests: 15, per: 10000 };
+  const PERSON_GAP_MS = 600;
+  let sent = [], refused = 0, total = 0;
+  new PerformanceObserver((list) => {
+    for (const e of list.getEntries()) {
+      const u = new URL(e.name);
+      if (!/(^|\.)payroller\.com\.au$/.test(u.hostname) || /^\/(_next\/)?static\//.test(u.pathname)) continue;
+      total++; sent.push(performance.now());
+      if (e.responseStatus === 429 || e.responseStatus === 430) refused = e.responseStatus;
+    }
+  }).observe({ type: "resource" });
+  const stopIfRefused = () => {
+    if (refused) throw Object.assign(new Error(`Payroller started refusing requests (${refused}). Leave it alone for a while before trying again`), { halt: true });
+  };
+  const pace = async () => {
+    await until(() => {
+      sent = sent.filter((t) => performance.now() - t < CALM.per);
+      return refused || sent.length < CALM.requests;
+    }, 60000);
+    stopIfRefused();
+  };
+
   /* ---------- reading a card ---------- */
   const cards = () => [...document.querySelectorAll('[data-testid^="employee-payrun-card-"]')];
   const cardName = (c) => (c.querySelector('[data-testid^="employee-name-"]')?.textContent || "").trim();
@@ -78,8 +104,6 @@
       option: (trig("option")?.textContent || "").trim(), type: (trig("type")?.textContent || "").trim(),
     };
   });
-  const hasFigures = (c) =>
-    num(hourInput(c).value) !== 0 || extraRows(c).length > 0 || allowanceRows(c).some((r) => num(r.units.value) !== 0);
 
   /* ---------- acting on a card ---------- */
   /* Payroller takes cards out of the page when they are scrolled away, and closes
@@ -127,6 +151,7 @@
   };
 
   const addItem = async (c, item, count) => {
+    await pace();
     const before = count();
     const opener = () => c().querySelector('[data-testid^="pay-item-button-"]') || fail("couldn't find the Pay item button");
     const menu = () => document.querySelector('[data-testid^="pay-item-dropdown-"]');
@@ -145,6 +170,7 @@
   // The bin sits beside the row's heading. Finding it through the heading matters:
   // the dropdown arrow in the same row is also a button.
   const removeRow = async (box, heading, count) => {
+    await pace();
     const before = count();
     const h = leaf(box, heading);
     const bin = h && h.parentElement.querySelector("button");
@@ -208,20 +234,18 @@
   const crossing = (person) => person.km.under > 0 && person.km.over > 0;
   const kmWanted = (person, rates) => {
     const { under, over } = person.km;
-    if (crossing(person) || (!under && !over)) return [];
-    return over
-      ? [{ rate: rates.over, option: KM_TAXED, units: over }]
-      : [{ rate: rates.underTaxable, option: KM_TAXED, units: under }, { rate: rates.underExempt, option: KM_EXEMPT, units: under }];
+    // A week that crosses 5,000km has both halves, so all three rows.
+    return [
+      { rate: rates.underTaxable, option: KM_TAXED, units: under },
+      { rate: rates.underExempt, option: KM_EXEMPT, units: under },
+      { rate: rates.over, option: KM_TAXED, units: over },
+    ].filter((w) => w.units > 0);
   };
   const kmRows = (c) => allowanceRows(c).filter((r) => r.type === KM_TYPE);
   const isRow = (r, w) => sameRate(r.rate.value, w.rate) && r.option === w.option;
-  /* A crossing week needs both halves at once, and no real payslip of one has been
-     seen, so its km rows are left exactly as they are. */
   const fixKm = async (c, person, rates, notes) => {
-    if (crossing(person)) {
-      notes.push(`crosses 5,000km this week: enter ${person.km.under}km at the under rates and ${person.km.over}km at $${rates.over} yourself`);
-      return;
-    }
+    // No real payslip of a crossing week has been seen, so it asks for a look.
+    if (crossing(person)) notes.push(`crosses 5,000km this week: ${person.km.under}km at the under rates and ${person.km.over}km at $${rates.over}, check it`);
     const wanted = kmWanted(person, rates);
     if (!wanted.length) { kmRows(c).forEach((r) => type(r.units, 0)); return; }
     const wrongRow = () => {
@@ -234,19 +258,16 @@
       });
     };
     for (let r = wrongRow(); r; r = wrongRow()) {
-      notes.push(`removed a $${r.rate.value} km row that isn't right for them this week`);
       await removeRow(r.box, "Allowance", allowanceCount(c));
     }
     for (const w of wanted) {
-      if (!kmRows(c).some((r) => isRow(r, w))) {
-        await addAllowance(c, KM_TYPE, w.option, w.rate);
-        notes.push(`added a $${w.rate} km row`);
-      }
+      if (!kmRows(c).some((r) => isRow(r, w))) await addAllowance(c, KM_TYPE, w.option, w.rate);
       type((await until(() => kmRows(c).find((r) => isRow(r, w)))).units, w.units);
     }
   };
 
   const generalRows = (c) => allowanceRows(c).filter((r) => r.type === BREAK_TYPE);
+  const untracked = (c) => allowanceRows(c).filter((r) => r.type !== BREAK_TYPE && r.type !== KM_TYPE && num(r.units.value) !== 0);
   const fixBreaks = async (c, person, notes) => {
     const wanted = person.breaks.filter((b) => num(b.rate) > 0);
     const sleep = person.sleepovers;
@@ -254,80 +275,87 @@
     const known = (r) => [...wanted, sleep].some((k) => sameRate(k.rate, r.rate.value));
     const isOldBreak = (r) => r.option === BREAK_TAX && !known(r) && wanted.some((b) => drift(r, b) <= RATE_DRIFT);
 
-    // Everything recognised starts from 0, so a stale count can't survive. An
-    // allowance this doesn't recognise was put there by a person and is kept.
-    for (const r of generalRows(c)) {
-      if (known(r) || isOldBreak(r)) { if (num(r.units.value) !== 0) type(r.units, 0); }
-      else if (num(r.units.value) !== 0) notes.push(`left a $${r.rate.value} allowance alone: check it yourself`);
+    const stranger = () => generalRows(c).find((r) => num(r.units.value) !== 0 && !known(r) && !isOldBreak(r));
+    for (let r = stranger(); r; r = stranger()) {
+      notes.push(`removed ${r.units.value} x $${r.rate.value} allowance the app doesn't have`);
+      await removeRow(r.box, "Allowance", allowanceCount(c));
     }
+    // Types the app has no figure for (laundry and so on) can't differ from it.
+    for (const r of untracked(c)) notes.push(`left ${r.units.value} x $${r.rate.value} "${r.type}" alone, the app doesn't track those: check it`);
+    // Everything recognised starts from 0, so a stale count can't survive.
+    for (const r of generalRows(c)) if (num(r.units.value) !== 0) type(r.units, 0);
     for (const b of wanted.filter((k) => k.units)) {
       const mine = () => generalRows(c).find((r) => isRow(r, { rate: b.rate, option: BREAK_TAX }));
       if (!mine()) {
         // A row left at last year's rate is re-rated rather than joined by a second one.
         const old = generalRows(c).filter((r) => isOldBreak(r) && drift(r, b) <= RATE_DRIFT).sort((x, y) => drift(x, b) - drift(y, b))[0];
-        if (old) {
-          notes.push(`break rate changed from $${old.rate.value} to $${b.rate}`);
-          type(old.rate, b.rate);
-        } else {
-          await addAllowance(c, BREAK_TYPE, BREAK_TAX, b.rate);
-          notes.push(`added a $${b.rate} break row`);
-        }
+        if (old) type(old.rate, b.rate);
+        else await addAllowance(c, BREAK_TYPE, BREAK_TAX, b.rate);
       }
       type((await until(mine)).units, b.units);
     }
     if (sleep.units) {
-      const row = generalRows(c).find((r) => sameRate(r.rate.value, sleep.rate));
-      if (row) type(row.units, sleep.units);
-      else notes.push(`${sleep.units} sleepover${sleep.units > 1 ? "s" : ""} at $${sleep.rate} to add yourself`);
+      const mine = () => generalRows(c).find((r) => sameRate(r.rate.value, sleep.rate));
+      if (!mine()) {
+        // Taxed the way breaks are. Nobody has confirmed that for sleepovers, so it
+        // asks for a look.
+        await addAllowance(c, BREAK_TYPE, BREAK_TAX, sleep.rate);
+        notes.push(`added a $${sleep.rate} sleepover row as "${BREAK_TAX}", check it`);
+      }
+      type((await until(mine)).units, sleep.units);
     }
   };
 
-  // Rows still at 0 are binned. A crossing person's km rows are the exception:
-  // they are waiting to be filled in by hand.
-  const emptyRows = (c, person) =>
-    allowanceRows(c).filter((r) => num(r.units.value) === 0 && !(r.type === KM_TYPE && crossing(person)));
+  const emptyRows = (c) => allowanceRows(c).filter((r) => num(r.units.value) === 0);
+
+  // A missing rate in the app is not a rate of $0 to copy across.
+  const rateDiffers = (c, person) => num(person.hourly.rate) > 0 && !sameRate(rateInput(c).value, person.hourly.rate);
 
   /* What, if anything, on the card doesn't match the app. Used both to skip a card
      that is already right and to prove a finished one really is: a figure that
      didn't stick must not be reported as done. */
   const mismatch = (c, person, rates) => {
     if (cents(hourInput(c).value) !== cents(person.hourly.hours)) return "ordinary hours";
+    if (rateDiffers(c, person)) return "the ordinary rate";
     if (!extraMatches(c, person)) return "the extra hours rows";
-    if (!crossing(person)) {
-      const wanted = kmWanted(person, rates), rows = kmRows(c);
-      if (rows.length !== wanted.length || wanted.some((w) => !rows.some((r) => isRow(r, w) && num(r.units.value) === w.units))) return "km";
-    }
+    const wanted = kmWanted(person, rates), rows = kmRows(c);
+    if (rows.length !== wanted.length || wanted.some((w) => !rows.some((r) => isRow(r, w) && num(r.units.value) === w.units))) return "km";
     const total = (rate, option) => generalRows(c)
       .filter((r) => sameRate(r.rate.value, rate) && (!option || r.option === option))
       .reduce((a, r) => a + num(r.units.value), 0);
     if (person.breaks.some((b) => num(b.rate) > 0 && total(b.rate, BREAK_TAX) !== b.units)) return "breaks";
-    if (emptyRows(c, person).length) return "a row left at 0";
+    if (person.sleepovers.units && total(person.sleepovers.rate) !== person.sleepovers.units) return "sleepovers";
+    const all = generalRows(c).reduce((a, r) => a + num(r.units.value), 0);
+    if (all !== person.breaks.reduce((a, b) => a + b.units, person.sleepovers.units)) return "the allowances";
+    if (emptyRows(c).length) return "a row left at 0";
     return null;
   };
 
   const fillCard = async (c, person, rates) => {
     const notes = [];
-    const bad = [person.hourly, ...person.extra].find((r) => r.hours && !(num(r.rate) > 0));
+    const allowances = [...person.breaks, person.sleepovers].map((a) => ({ name: "a break or sleepover", hours: a.units, rate: a.rate }));
+    const bad = [person.hourly, ...person.extra, ...allowances].find((r) => r.hours && !(num(r.rate) > 0));
     if (bad) return { state: "skipped", notes: [`no rate for ${bad.name || "Hourly"} in the app`] };
-    const had = hasFigures(c);
-    const right = !mismatch(c, person, rates);
-    if (!right) {
+    if (mismatch(c, person, rates)) {
       if (cents(hourInput(c).value) !== cents(person.hourly.hours)) type(hourInput(c), person.hourly.hours);
       await fixExtra(c, person);
     }
-    // These two also carry the notes about what is left to do by hand, so they
-    // run on a card that is already right too, where they change nothing.
+    const newRate = rateDiffers(c, person);
+    if (newRate) {
+      notes.push(`ordinary rate changed from $${rateInput(c).value} to $${person.hourly.rate}`);
+      type(rateInput(c), person.hourly.rate);
+    }
+    // These two also carry the notes about what to look at, so they run on a card
+    // that is already right too, where they change nothing.
     await fixKm(c, person, rates, notes);
     await fixBreaks(c, person, notes);
-    for (let r = emptyRows(c, person)[0]; r; r = emptyRows(c, person)[0]) await removeRow(r.box, "Allowance", allowanceCount(c));
+    for (let r = emptyRows(c)[0]; r; r = emptyRows(c)[0]) await removeRow(r.box, "Allowance", allowanceCount(c));
 
-    if (!sameRate(rateInput(c).value, person.hourly.rate)) {
-      notes.push(`ordinary rate is $${rateInput(c).value} here and $${person.hourly.rate} in the app: not changed`);
-    }
-    if (person.hourly.standing) notes.push(`includes the standing ${person.hourly.standing}h`);
+    // Her flat tax depends on this week's gross, so it can't be right before Review.
+    if (person.taxByHand) notes.push("worked this week, so her 40% tax has to be set before saving: check it");
     if (!(await until(() => !mismatch(c, person, rates), 1500))) fail(`${mismatch(c, person, rates)} didn't come out right`);
-    const attention = notes.some((n) => /yourself|not changed/.test(n));
-    return { state: attention ? "attention" : right ? "right" : had ? "corrected" : "done", notes };
+    const attention = notes.some((n) => /check it$/.test(n));
+    return { state: attention ? "attention" : "done", notes };
   };
 
   /* The app's own order: full name or alias first, then a lone first name that is
@@ -420,6 +448,62 @@
     return name;
   };
 
+  /* ---------- checking, then saving ---------- */
+  const PERIOD = /^(\d{1,2} [A-Z][a-z]{2} \d{4}) - (\d{1,2} [A-Z][a-z]{2} \d{4})$/;
+  const iso = (text) => {
+    const [d, m, y] = text.split(" ");
+    const month = "JanFebMarAprMayJunJulAugSepOctNovDec".indexOf(m) / 3 + 1;
+    return `${y}-${String(month).padStart(2, "0")}-${d.padStart(2, "0")}`;
+  };
+  // The periods ("12 Dec 2026 - 18 Dec 2026") shown anywhere inside root.
+  const periods = (root) => [...root.querySelectorAll("*")].filter((e) => !e.children.length)
+    .map((e) => PERIOD.exec(e.textContent.trim())).filter(Boolean).map((m) => ({ text: m[0], from: iso(m[1]), to: iso(m[2]) }));
+  const coversWeek = (p) => p.from <= week.dateFrom && week.dateTo <= p.to;
+
+  // Read once more, top to bottom, after everything has been typed: correcting a
+  // later person must not have disturbed an earlier one.
+  const recheck = async () => {
+    const read = new Map();
+    await sweep(() => { cards().forEach((card) => {
+      const id = card.dataset.testid, name = cardName(card);
+      if (read.has(id)) return;
+      const person = matchPerson(name, week.people);
+      let wrong = null;
+      if (!person || !works(person)) wrong = "shouldn't be in this pay run";
+      else try { const off = mismatch(() => card, person, week.kmRates); if (off) wrong = `${off} didn't stay right`; } catch (e) { wrong = "couldn't be read back"; }
+      read.set(id, { name, person, wrong });
+    }); });
+    const all = [...read.values()];
+    for (const p of week.people.filter(works)) {
+      const n = all.filter((r) => r.person === p).length;
+      if (n !== 1) all.push({ name: p.names[0], wrong: n ? "is in this pay run twice" : "is missing from this pay run" });
+    }
+    return all.filter((r) => r.wrong);
+  };
+
+  // The only two clicks allowed to submit anything, and each is made once: a
+  // second Save could make a second pay run.
+  const reviewAndSave = async () => {
+    const form = cards()[0]?.closest("form");
+    const review = [...(form || document).querySelectorAll('button[type="submit"]')].filter((b) => b.textContent.trim() === "Review" && seen(b));
+    if (review.length !== 1) fail("couldn't find the Review button");
+    stopIfRefused();
+    maySubmit = true;
+    try { review[0].click(); } finally { maySubmit = false; }
+    const save = () => document.querySelector('[data-testid="savePayrun"]');
+    if (!(await until(save, 20000))) fail("Payroller didn't open its Review screen");
+    const modal = () => document.querySelector('[data-testid="cy-review-payrun-modal"]');
+    const shown = await until(() => modal() && periods(modal()).length && periods(modal()), 10000);
+    if (!shown) fail("couldn't read the pay period on the Review screen");
+    if (!shown.every(coversWeek)) fail(`this pay run is for ${shown[0].text}, not the week that was sent`);
+    const ready = await until(() => save() && !save().disabled && seen(save()), 10000);
+    // "Save and send payslips" sits right beside it.
+    if (!ready || save().textContent.trim() !== "Save") fail("couldn't find the Save button");
+    stopIfRefused();
+    save().click();
+    if (!(await until(() => !save(), 30000))) fail("Save was pressed, but Payroller is still on this screen: see what it's asking before pressing Save again");
+  };
+
   /* ---------- the panel ---------- */
   const host = document.createElement("div");
   host.style.cssText = "position:fixed;left:16px;bottom:16px;z-index:2147483000;display:none";
@@ -432,23 +516,26 @@
       button { font: inherit; font-weight: 600; cursor: pointer; border-radius: 9px; border: 1px solid #2a5fa8; background: #2a5fa8; color: #fff; padding: 8px 14px }
       button:disabled { opacity: .5; cursor: default }
       .s { padding: 2px 8px; background: #fff; color: #2a5fa8; font-size: 12px; margin-top: 4px }
-      .r { border-top: 1px solid #e5e7eb; padding: 7px 0 } .r:first-child { margin-top: 12px }
+      .r { border-top: 1px solid #e5e7eb; padding: 7px 0 } .r:empty { display: none } .out { margin-top: 10px }
       .n { color: #4b5563; font-size: 12px } .ok { color: #1e7a4a } .warn { color: #b5502e }
     </style>
-    <div class="p"><b>Fill from timesheet</b><div class="w"></div><button class="go">Fill this pay run</button><div class="n" style="margin-top:6px">Keep this tab open and don't scroll while it fills.</div><div class="out"></div></div>`;
+    <div class="p"><b>Fill from timesheet</b><div class="w"></div><button class="go">Fill and save this pay run</button><div class="msg" style="margin-top:8px"></div><div class="out"></div><button class="s close" style="display:none">Close</button></div>`;
   const $ = (q) => root.querySelector(q);
-  let week = null, busy = false;
+  const HINT = "Keep this tab open and don't scroll while it fills. It saves by itself if nothing needs a look. Payslips are not sent.";
+  let week = null, busy = false, maySubmit = false, finished = false;
+  const say = (text, cls = "n") => { $(".msg").textContent = text; $(".msg").className = `msg ${cls}`; };
+  say(HINT);
 
   const LABEL = {
-    done: ["ok", "filled"], right: ["ok", "already right"], corrected: ["ok", "corrected to match the app"],
-    excluded: ["ok", "excluded, no shifts"], attention: ["warn", "filled, needs a look"],
-    skipped: ["warn", "left alone"], failed: ["warn", "stopped part-way: check this person"],
+    done: ["ok", "corrected to match the app"], excluded: ["ok", "excluded, no shifts"],
+    attention: ["warn", "filled, needs a look"], skipped: ["warn", "left alone"], failed: ["warn", "stopped part-way: check this person"],
   };
   const newLine = () => { const d = document.createElement("div"); $(".out").append(d); return d; };
   const show = (line, name, res, action) => {
     const [cls, text] = LABEL[res.state];
-    line.className = "r";
+    line.className = cls === "warn" ? "r bad" : "r";
     line.replaceChildren();
+    if (cls === "ok" && !res.notes.length) return; // nothing to say about a clean one
     const head = document.createElement("div");
     const b = document.createElement("b"); b.textContent = name + " ";
     const st = document.createElement("span"); st.className = cls; st.textContent = text;
@@ -466,6 +553,7 @@
   const attempt = async (job, name) => {
     for (let tries = 0; ; tries++) {
       try { return await job(); } catch (e) {
+        if (e.halt) throw e;
         if (e.message === GONE && name && tries < 2 && (await sweep(() => onPage(name)))) continue;
         return { state: "failed", notes: [e.message] };
       }
@@ -473,31 +561,35 @@
   };
 
   const works = (p) => p.works !== false;
-  const runOne = async (name, line, { mayExclude = true, force = false, added = false } = {}) => {
+  const runOne = async (name, line, { mayExclude = true, force = false } = {}) => {
     const person = matchPerson(name, week.people);
-    const again = { label: "Try again", run: () => runOne(name, line, { mayExclude, force, added }) };
+    const again = { label: "Try again", run: () => runOne(name, line, { mayExclude, force }) };
     if (!person) return show(line, name, { state: "skipped", notes: ["the timesheet app doesn't know this name"] });
     const c = liveCard(name);
     if (!onPage(name) && !(await sweep(() => onPage(name)))) return show(line, name, { state: "skipped", notes: ["no longer in this pay run"] });
     if (!hourInput(c) || !rateInput(c)) return show(line, name, { state: "skipped", notes: ["open their card first, it is collapsed"] }, again);
     if (!works(person)) {
-      // Figures on someone with no shifts may be leave or a payment made on
-      // purpose, so taking them out needs a click.
-      const other = fields(c).some((i) => !/\.psl\.\d+\.(h|r|eh\.\d+\.\w+|alw\.\d+\.\w+)$/.test(i.name));
+      // Leftover hours, breaks and km go with them, and are listed. Leave, or a kind
+      // of payment the app doesn't track, may be on purpose, so that needs a click.
+      const other = untracked(c).length || fields(c).some((i) => !/\.psl\.\d+\.(h|r|eh\.\d+\.\w+|alw\.\d+\.\w+)$/.test(i.name));
+      const had = [
+        ...(num(hourInput(c).value) ? [`${hourInput(c).value} ordinary hours`] : []),
+        ...extraRows(c).map((r) => `${r.hours.value || 0}h ${r.name.value}`),
+        ...allowanceRows(c).filter((r) => num(r.units.value)).map((r) => `${r.units.value} x $${r.rate.value}`),
+      ];
       const anyway = { label: "Exclude anyway", run: () => runOne(name, line, { force: true }) };
-      if (!force && (hasFigures(c) || other)) return show(line, name, { state: "skipped", notes: ["no shifts this week, but their card has figures on it"] }, anyway);
+      if (!force && other) return show(line, name, { state: "skipped", notes: ["no shifts this week, but their card has leave or another payment on it"] }, anyway);
       if (!force && !mayExclude) return show(line, name, { state: "skipped", notes: ["no shifts this week"] }, anyway);
-      const res = await attempt(async () => { await exclude(name); return { state: "excluded", notes: [] }; }, name);
+      const res = await attempt(async () => { await exclude(name); return { state: "excluded", notes: had.length ? [`their card had ${had.join(", ")}`] : [] }; }, name);
       return show(line, name, res, res.state === "failed" ? anyway : null);
     }
     const res = await attempt(() => fillCard(c, person, week.kmRates), name);
-    if (added) res.notes.unshift("added to this pay run");
     show(line, name, res, res.state === "failed" ? again : null);
   };
   // Second lock on the same door: while a fill runs, nothing can submit the pay
-  // run, whatever set it off. Review works normally again once it ends.
+  // run, whatever set it off, except the one Review click in reviewAndSave.
   window.addEventListener("submit", (ev) => {
-    if (!busy) return;
+    if (!busy || maySubmit) return;
     ev.preventDefault();
     ev.stopImmediatePropagation();
   }, true);
@@ -510,8 +602,18 @@
       busy = false; root.querySelectorAll("button").forEach((b) => { b.disabled = false; });
     }
   };
+  $(".close").onclick = () => { finished = false; $(".out").replaceChildren(); say(HINT); refresh(); };
   $(".go").onclick = () => guarded(async () => {
     $(".out").replaceChildren();
+    try { await fillAndSave(); } catch (e) { finished = true; say(`Not finished: ${e.message}`, "warn"); }
+  });
+  const fillAndSave = async () => {
+    if (!week.dateFrom || !week.dateTo) return say("This week was sent by an older version of the timesheet app. Reload the app, then press Send to Payroller again.", "warn");
+    const other = periods(document).filter((p) => !coversWeek(p));
+    if (other.length && !periods(document).some(coversWeek)) return say(`Nothing changed: this pay run is for ${other[0].text}, not ${week.label}.`, "warn");
+    const before = total;
+    refused = 0;
+    say("Reading the pay run…");
     const start = await everyone();
     const there = new Set(start.map((n) => matchPerson(n, week.people)).filter(Boolean));
     const added = new Set();
@@ -529,13 +631,26 @@
     // than to empty the pay run.
     const idle = names.filter((n) => { const p = matchPerson(n, week.people); return p && !works(p); }).length;
     const mayExclude = idle <= names.length / 2;
-    for (const name of names) {
-      if (reviewing()) { show(newLine(), "Stopped", { state: "failed", notes: ["Payroller moved to the Review screen"] }); break; }
+    for (const [i, name] of names.entries()) {
+      if (reviewing()) fail("Payroller moved to the Review screen on its own, so nothing was saved");
+      say(`Filling ${name} (${i + 1} of ${names.length})…`);
+      await new Promise((r) => setTimeout(r, PERSON_GAP_MS));
+      await pace();
       const line = newLine();
       if (names.filter((n) => n === name).length > 1) { show(line, name, { state: "skipped", notes: ["two people here have this name"] }); continue; }
-      await runOne(name, line, { mayExclude, added: added.has(name) });
+      await runOne(name, line, { mayExclude });
     }
-  });
+    if (!root.querySelector(".bad")) {
+      say("Checking everyone once more…");
+      for (const r of await recheck()) show(newLine(), r.name, { state: "failed", notes: [r.wrong] });
+    }
+    if (root.querySelector(".bad")) return say("Not saved. Sort these out, then press Fill again, or press Review yourself if they're fine.", "warn");
+    say("No problems. Saving…");
+    await pace();
+    await reviewAndSave();
+    finished = true;
+    say(`Saved, no problems. Payslips were not sent. (${total - before} requests to Payroller)`, "ok");
+  };
 
   const refresh = async () => {
     if (busy) return;
@@ -544,13 +659,17 @@
     catch (e) { clearInterval(timer); host.remove(); return; } // extension reloaded
     // Last week's figures must never be one click away from this week's pay run.
     if (stored && Date.now() - stored.sentAt > MAX_AGE_MS) { await chrome.storage.local.remove("week"); stored = null; }
-    if (stored?.sentAt !== week?.sentAt) $(".out").replaceChildren();
+    if (stored && stored.sentAt !== week?.sentAt) { $(".out").replaceChildren(); finished = false; say(HINT); }
     week = stored || null;
     // The edit cards stay in the page underneath the Review screen, which is
     // told apart by its Save button. Nothing may be changed from there.
     // Payroller's app owns the whole document, so nothing is added to it until an
     // open pay run is on screen: never on the login page or while a page loads.
-    const wanted = !!week && cards().length > 0 && !reviewing();
+    // The one exception is the result of a save, which stays until it is closed.
+    const canFill = !!week && cards().length > 0 && !reviewing();
+    const wanted = canFill || finished;
+    $(".go").style.display = canFill && !finished ? "" : "none";
+    $(".close").style.display = finished ? "" : "none";
     host.style.display = wanted ? "block" : "none";
     if (wanted && !host.isConnected) document.documentElement.append(host);
     else if (!wanted && host.isConnected) host.remove();

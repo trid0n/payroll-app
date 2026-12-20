@@ -1041,22 +1041,40 @@ extension. Plain files, no build step, installed from this folder via
   on the cross-check card. The app posts the week, the bridge puts it in
   `chrome.storage.local`. Nothing goes to Supabase or the repo. It is dropped
   after 24 hours so last week can't be filled into this week's run.
-- `payroller.js` runs on Payroller and shows **Fill this pay run**. One press
+- `payroller.js` runs on Payroller and shows **Fill and save this pay run**. One press
   does everyone: the staff list is one scrolling list, not pages. (Only about
   five cards are in the DOM at a time, which first read as paging.)
-- **Never make it press Review.** That click is Liam's.
+- **With no problems it presses Review, then Save** (Liam asked, 20 Dec 2026; before
+  that it was never to submit). **Never "Save and send payslips" or Report STP.**
+  Save is found by `savePayrun` and its text must be exactly "Save". Review and Save
+  are each clicked once, never retried: a second Save could make a second pay run.
+- **Anything in the warning colour stops the save** (`.bad`). Before Review everyone
+  is read back once more (`recheck`), and the period must cover the week sent: on
+  the edit screen before anything is touched, then again on the Review screen
+  (`cy-review-payrun-modal`). The app sends `dateFrom`/`dateTo` for this.
+- **A week Brytnie works is never auto-saved** (`taxByHand`): her 40% can only be
+  worked out from the payslip. A crossing week, and a sleepover row it had to add
+  (its tax Option is assumed to be the same as a break's), stop for a look too.
+- **Clean people aren't listed.** Only problems and unusual changes are: a changed
+  ordinary rate, a removed allowance, figures on someone excluded. Those last three
+  don't stop the save.
+- **It watches Payroller's own requests** (`pace`, a `PerformanceObserver`), because
+  of the block described below: it waits while 15 or more went out in the last 10
+  seconds, leaves 600ms between people, and stops without saving on a 429 or 430.
+  The total is printed after a save, so the first real figure will come from there.
 - **Cards are made to match the app**, at Liam's request: a card that is already
   right is left untouched, so pressing it twice changes nothing; anything else is
-  corrected, which deletes Extra hours rows that aren't the app's. An "Other -
-  General" row with units at a rate it doesn't recognise is kept and listed.
+  corrected, which deletes Extra hours rows that aren't the app's, removes "Other -
+  General" rows at a rate the app doesn't have, and changes the ordinary rate
+  ("anything that differs, give the app power to change"). Allowance types the app
+  has no figure for, laundry say, are left and stop the save.
 - **Allowance rows left at 0 are binned** (his request). That is why km and break
-  rows can also be *added*: a later run may start without them. The exception is
-  the km rows of someone crossing 5,000km, which wait to be filled in by hand.
+  rows can also be *added*: a later run may start without them.
 - **No shifts means excluded** (⋮ → Exclude from this pay run); **shifts but not in
   the run means included**. The app therefore sends the whole roster with a
   `works` flag, which is also how "no shifts" is told from a name it has never
   heard of. Not automatic, only listed with an "Exclude anyway" button: someone
-  with no shifts but figures on their card (could be leave), and everybody, if
+  with no shifts but leave or an untracked payment on their card, and everybody, if
   more than half the run would go (a half-imported week). It never uses
   "+ Add a new employee".
 - **The panel hides on the Review screen.** The edit cards stay in the DOM beneath
@@ -1074,10 +1092,9 @@ extension. Plain files, no build step, installed from this folder via
   to tax, Exempt from super" over 5,000; $0.14 with that same option plus $0.91
   "Exempt from tax and super" under it (rates read from `kmSettings`). In the
   app's wording "exempt" on the over-threshold rate means exempt from *super*;
-  it is still taxed. Wrong rows are swapped. A crossing week is listed, not filled.
-- **Ordinary rates are never changed**, only flagged. A sleepover is filled if a
-  row at its rate exists and listed if not: its tax Option isn't known.
-- Faith gets `FAITH_IMPLIED_HOURS` added, and it is said so on her line.
+  it is still taxed. Wrong rows are swapped. A crossing week gets
+  all three rows.
+- Faith gets `FAITH_IMPLIED_HOURS` added.
 - Everything is read back off the page before a person is called filled.
 
 Payroller is React: setting `.value` is ignored, so it uses the native setter and
