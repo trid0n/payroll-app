@@ -1328,7 +1328,8 @@ password and phone-code steps in `signIn` only matter if Payroller shows its own
 
 The phone shows an **Open remote desktop** link whenever the run waits for a sign-in or
 Payroller's page isn't showing (`needsPC`, matched on the message's wording, so keep "sign in"
-in those). It is a link because Google refuses to be framed (`X-Frame-Options`, checked).
+in those). It is a link because Google refuses to be framed (`X-Frame-Options`, checked). On an
+iPhone it opens in Chrome (`googlechromes://`), at Liam's request.
 
 **Not yet seen:** the run carrying on after that sign-in. Nor has a run with the PC locked been tried.
 

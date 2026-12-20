@@ -7046,6 +7046,11 @@ const loadRemote = () => window.sbRemote ? Promise.resolve() : new Promise((ok, 
   s.src = "/extension/remote.js"; s.onload = ok; s.onerror = no;
   document.head.append(s);
 });
+// An iPhone opens links in Safari, or inside the Home Screen app. googlechromes:// is
+// Chrome's own https there, and does nothing if Chrome isn't installed.
+const remoteDesktopLink = (ua) => /iPhone|iPad|iPod/.test(ua) && !/CriOS/.test(ua)
+  ? { href: "googlechromes://remotedesktop.google.com/access" }
+  : { href: "https://remotedesktop.google.com/access", target: "_blank", rel: "noopener noreferrer" };
 function RemoteRun({ T, S }) {
   const [code, setCode] = useState(() => { try { return localStorage.getItem(REMOTE_CODE_KEY) || ""; } catch (e) { return ""; } });
   const [pairingOpen, setPairingOpen] = useState(false);
@@ -7166,7 +7171,7 @@ function RemoteRun({ T, S }) {
           {lost ? `Nothing heard from the PC for a while. Last: ${status.text}` : status.text}
         </div>
       )}
-      {needsPC && <a className="sb-btn-hover" style={{ ...S.btnPrimary, textDecoration: "none" }} href="https://remotedesktop.google.com/access" target="_blank" rel="noopener noreferrer">Open remote desktop</a>}
+      {needsPC && <a className="sb-btn-hover" style={{ ...S.btnPrimary, textDecoration: "none" }} {...remoteDesktopLink(navigator.userAgent)}>Open remote desktop</a>}
       {status && !starting && !q && status.detail && <div style={{ ...line, color: T.textDim, whiteSpace: "pre-line" }}>{status.detail}</div>}
       {q && q.text && <div style={{ ...line, color: T.text, fontWeight: 600 }}>{q.text}</div>}
       {q && q.items && !answering && (
