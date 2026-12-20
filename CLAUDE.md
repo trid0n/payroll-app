@@ -1094,6 +1094,11 @@ Review mid-fill. So every click goes through `press()`, which cancels the defaul
 and a capturing `submit` listener blocks all submits while a fill runs. **Never
 call `.click()` directly in `payroller.js`.**
 
+**The panel is only in the page while an open pay run is.** Payroller's React root
+is the whole document, so an extra element present during a page load is a
+hydration risk. Added after Chrome got stuck on /login; whether the panel caused
+that was never established.
+
 **Payroller closes any open menu when the page scrolls, and takes cards out of
 the DOM when they are scrolled away** (the staff list is virtualised). Both broke
 the first real run: focusing an off-screen box scrolled the page, which shut the

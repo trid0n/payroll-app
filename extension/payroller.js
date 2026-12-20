@@ -529,10 +529,14 @@
     week = stored || null;
     // The edit cards stay in the page underneath the Review screen, which is
     // told apart by its Save button. Nothing may be changed from there.
-    host.style.display = week && cards().length && !reviewing() ? "block" : "none";
+    // Payroller's app owns the whole document, so nothing is added to it until an
+    // open pay run is on screen: never on the login page or while a page loads.
+    const wanted = !!week && cards().length > 0 && !reviewing();
+    host.style.display = wanted ? "block" : "none";
+    if (wanted && !host.isConnected) document.documentElement.append(host);
+    else if (!wanted && host.isConnected) host.remove();
     if (week) $(".w").textContent = `Week ${week.label}, ${week.people.filter(works).length} people worked`;
   };
-  document.documentElement.append(host);
   const timer = setInterval(refresh, 1000);
   refresh();
 })();
