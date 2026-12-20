@@ -997,24 +997,28 @@ that gets typed into Payroller. **It copies the bare number, not the formatted
 dollars** — a `$` in a tax template field is one more thing to delete. It is
 given a fixed width for the usual reason.
 
-#### Setting her tax automatically (screens read 20 Dec 2026, NOT BUILT yet)
+#### Setting her tax automatically (`settleTax` in `payroller.js`)
 
-Liam wants a week Brytnie works to finish by itself. Until it is built, `taxByHand` in
-`payroller.js` still stops the save. Read off the real site, nothing saved:
+A week Brytnie works is finished by the extension, at Liam's request. A week she doesn't
+work she is excluded, and her tax is left alone.
 
-- **No payslip is needed.** The View screen of a saved pay run has a table (the one with
-  "EOFY Final") with Earnings and Tax columns per person. The 40% rule matched a real week
-  there to the dollar. Find the columns by heading.
-- `/business/people`: rows `tr[data-testid^="employee-list-row-"]`, click the name, then
-  `employee-summary-edit-button` (the pencil). **`employee-summary-delete-button` is right
-  beside it.**
-- In `edit-employment-details-modal`, the "Template" tab button has no test id. The box is
-  `input[name="taxAmount"]`, at the bottom. It sits under an on/off switch, so stop if it is
-  missing. Save is the submit button with `form="employeeTamplateForm"` (their spelling).
-- Plan: save the week, read Earnings, set the template if it is wrong, Save, then Edit the
-  same pay run, save again, and check the Tax column. Commit in the app only after that.
-- **Unproven:** that editing and saving picks up the new amount. Payroller says it applies
-  "when they are created or updated".
+- **No payslip is needed.** Once the week is saved, its View screen has a table with
+  Earnings and Tax columns per person, found by heading. The 40% rule matched a real week
+  there to the dollar.
+- If the tax is wrong: People, her name, `employee-summary-edit-button` (the pencil;
+  **`employee-summary-delete-button` is right beside it**), the Template tab,
+  `input[name="taxAmount"]`, Save. Then the same pay run is opened with Edit, checked and
+  saved again, and the tax is read back. Only then is the week stored for committing.
+- The tax box sits under an on/off switch. No box means the switch is off, and it stops.
+- It moves by Payroller's side menu, as a page reload would end the script. One that
+  happens anyway is caught by the `saved` step and reported.
+- If it stops here the hours are already saved, and the message says so. The week is then
+  committed by hand.
+- The app sends the rate as `flatTax`. `taxByHand` stays for an older extension, which
+  still stops for a person.
+- **Not seen on the real site:** the side menu keeping the page loaded, the Template Save,
+  and saving again picking up the new amount. Payroller says it applies "when they are
+  created or updated". The read-back at the end is what catches it if not.
 
 ### Faith's implied hours in the cross-check
 
@@ -1082,8 +1086,8 @@ extension. Plain files, no build step, installed from this folder via
   straight away if it is open. The app ignores a week overlapping one already
   committed, or km would double. A lock plus a 20s claim stops two open tabs both
   committing it. A week he saves by hand is still committed by hand.
-- **A week Brytnie works is never auto-saved** (`taxByHand`): her 40% can only be
-  worked out from the payslip. A crossing week, and a sleepover row it had to add
+- **A week Brytnie works is saved twice**, with her tax set in between. See "Setting her
+  tax automatically". A crossing week, and a sleepover row it had to add
   (its tax Option is assumed to be the same as a break's), stop for a look too.
 - **Clean people aren't listed.** Only problems and unusual changes are: a changed
   ordinary rate, a removed allowance, figures on someone excluded. Those last three
@@ -1243,8 +1247,7 @@ auto-committed and it says so.
 
 **It also stops for:** a shift with no clock-out (the parser drops those, as they have no
 hours; `unfinished` names them), one shift over 24 hours, two pay runs for the week, or any
-other week offered. Everything the filler stops for still applies, so a week Brytnie works
-is always finished by hand. Redoing a committed week does not change the committed sheet:
+other week offered. Everything the filler stops for still applies. Redoing a committed week does not change the committed sheet:
 the line shown says to delete it in Km's History and commit again.
 
 The missing clock-out check only runs here. A week uploaded by hand still drops
@@ -1290,6 +1293,11 @@ does exactly what the toolbar button does.
   run is moving between phases. The PC looks for messages every 3 seconds during a run.
 - **The phone reloads itself after a commit.** Its copy is older than the PC's by then, and
   an edit there would save the old figures back over the new ones.
+- **Whether the PC is on** is a third row, `remote-alive`: the extension writes the time
+  there every half minute, locked like the others, and the phone calls it off after 100
+  seconds of silence. It really means Chrome is running, so the wording says so. Nothing
+  here can turn the PC on: a web page can't send a wake-up packet and a PC that is off
+  can't run the extension. That needs something always on at home.
 - The PC must be on, awake, online and have Chrome running. The screen is kept on during a
   run. If Payroller's page isn't being drawn (locked, or covered), the phone says so.
 

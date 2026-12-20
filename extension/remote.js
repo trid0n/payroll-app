@@ -63,5 +63,5 @@ globalThis.sbRemote = (() => {
     return unseal(code, row, r.data);
   };
   const drop = (row) => call(`?id=eq.${row}`, { method: "DELETE" });
-  return { newCode, tidy, put, get, take, drop, ASK: "remote-ask", STATUS: "remote-status" };
+  return { newCode, tidy, put, get, take, drop, ASK: "remote-ask", STATUS: "remote-status", ALIVE: "remote-alive" };
 })();

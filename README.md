@@ -55,7 +55,8 @@ button. In a hurry, use your phone's hotspot.
 the pin) and press the bird. It first checks whether
 Payroller already has that week, and asks before changing it. Then it gets the week from Jibble, loads it here, makes the pay
 run in Payroller, fills it, saves it and commits the week. Sign in if it asks, and answer
-any questions; it carries on by itself. If something looks wrong it stops and says why.
+any questions; it carries on by itself. In a week Brytnie works it also sets her 40% tax
+and saves the pay run a second time. If something looks wrong it stops and says why.
 It never sends payslips or reports STP.
 
 The same extension adds a **Get … from Jibble** button beside the upload button. It
@@ -65,7 +66,7 @@ asks you to sign in, do that and it carries on.
 **Starting it from your phone:** on the PC, right-click the bird, choose **Options**, then
 **Pair a phone**. On the phone, open the timesheet app, press **Run payroll on the home
 PC** and type the code. That is once only; the button then starts the run and shows its
-progress and questions, with **Cancel** and **Start again**. The PC has to be on and awake with Chrome open. If Payroller has
+progress and questions, with **Cancel** and **Start again**. The PC has to be on and awake with Chrome open; a dot on the phone shows whether it is. If Payroller has
 signed out, the password saved in Chrome is used and the phone asks for the code Payroller
 sends you. If that doesn't work, sign in on the PC and the run carries on. If you lose the
 phone, press **New code** on the Options page.

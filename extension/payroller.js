@@ -370,8 +370,8 @@
     await fixBreaks(c, person, notes);
     for (let r = emptyRows(c)[0]; r; r = emptyRows(c)[0]) await removeRow(r.box, "Allowance", allowanceCount(c));
 
-    // Her flat tax depends on this week's gross, so it can't be right before Review.
-    if (person.taxByHand) notes.push("worked this week, so her 40% tax has to be set before saving: check it");
+    // Sent by an app page from before flatTax: settleTax can't do it, so a person must.
+    if (person.taxByHand && !person.flatTax) notes.push("worked this week, so her 40% tax has to be set before saving: check it");
     if (!(await until(() => !mismatch(c, person, rates), 1500))) fail(`${mismatch(c, person, rates)} didn't come out right`);
     const attention = notes.some((n) => /check it$/.test(n));
     return { state: attention ? "attention" : "done", notes };
@@ -545,6 +545,7 @@
     if (!ready || save().textContent.trim() !== "Save") fail("couldn't find the Save button");
     stopIfRefused();
     if (running && !(await ask({ type: "run-saving" }))) fail("it was cancelled");
+    if (running) await ask({ type: "run-step", step: "saved" });
     save().click();
     /* Save is followed by a "Send payslips" box (Save only / Send payslips), then the
        STP declaration. The first can be switched off for 30 days, so neither is
@@ -689,9 +690,27 @@
     try { await fillAndSave(); } catch (e) { finished = true; say(`Not finished: ${e.message}`, "warn"); }
   });
   const fillAndSave = async () => {
-    if (!week.dateFrom || !week.dateTo) return say("This week was sent by an older version of the timesheet app. Reload the app, then press Send to Payroller again.", "warn");
+    const done = await fillOnce();
+    if (!done) return;
+    let tax = "", left = done.left;
+    const taxed = week.people.find((p) => p.flatTax && works(p));
+    if (taxed) {
+      try { const r = await settleTax(taxed); tax = ` ${r.text}`; left = r.left || left; } catch (e) {
+        return say(`The week is saved in Payroller, but ${taxed.names[0]}'s tax isn't settled: ${e.message}. Once it's right, commit the week in the timesheet app yourself.`, "warn");
+      }
+    }
+    // bridge.js hands this to the timesheet app, which commits the week.
+    savedWeek = !!week.record;
+    if (week.record) await chrome.storage.local.set({ saved: { sentAt: week.sentAt, record: week.record } });
+    const commit = week.record ? "The timesheet app commits the week, next time it is open if it is closed now." : "Commit the week in the timesheet app yourself.";
+    say(`Saved, no problems.${tax} ${commit} Payslips not sent and STP not reported yet.${left} (${total - done.before} requests to Payroller)`, "ok");
+  };
+  // Null unless the list shows the week as saved. Whatever stopped it has been said.
+  const fillOnce = async () => {
+    const stop = (text) => { say(text, "warn"); return null; };
+    if (!week.dateFrom || !week.dateTo) return stop("This week was sent by an older version of the timesheet app. Reload the app, then press Send to Payroller again.");
     const other = periods(document).filter((p) => !coversWeek(p));
-    if (other.length && !periods(document).some(coversWeek)) return say(`Nothing changed: this pay run is for ${other[0].text}, not ${week.label}.`, "warn");
+    if (other.length && !periods(document).some(coversWeek)) return stop(`Nothing changed: this pay run is for ${other[0].text}, not ${week.label}.`);
     const before = total;
     refused = 0;
     say("Reading the pay run…");
@@ -725,20 +744,131 @@
       say("Checking everyone once more…");
       for (const r of await recheck()) show(newLine(), r.name, { state: "failed", notes: [r.wrong] });
     }
-    if (root.querySelector(".bad")) return say("Not saved. Sort these out, then press Fill again, or press Review yourself if they're fine.", "warn");
+    if (root.querySelector(".bad")) return stop("Not saved. Sort these out, then press Fill again, or press Review yourself if they're fine.");
     say("No problems. Saving…");
     await pace();
     const left = await reviewAndSave();
-    finished = true;
+    finished = true; // keeps the panel up, as the cards are gone from here on
     // Saved is only believed once the list says so, for this week and this total.
     const end = week.payWeekEnd || week.dateTo;
     const listed = await until(() => payRows().find((r) => r.ending === end && r.status === "Saved" && (!reviewGross || r.cells.includes(reviewGross))), 20000);
-    if (!listed) return say(`Save was pressed, but the pay runs list doesn't show ${week.label} as Saved${reviewGross ? ` at ${reviewGross}` : ""}. Check it there, then commit the week in the timesheet app yourself.${left}`, "warn");
-    // bridge.js hands this to the timesheet app, which commits the week.
-    savedWeek = !!week.record;
-    if (week.record) await chrome.storage.local.set({ saved: { sentAt: week.sentAt, record: week.record } });
-    const commit = week.record ? "The timesheet app commits the week, next time it is open if it is closed now." : "Commit the week in the timesheet app yourself.";
-    say(`Saved, no problems. ${commit} Payslips not sent and STP not reported yet.${left} (${total - before} requests to Payroller)`, "ok");
+    if (!listed) return stop(`Save was pressed, but the pay runs list doesn't show ${week.label} as Saved${reviewGross ? ` at ${reviewGross}` : ""}. Check it there, then commit the week in the timesheet app yourself.${left}`);
+    return { left, before };
+  };
+
+  /* ---------- a flat tax set from the week's pay ---------- */
+  /* Brytnie's tax is 40% of her pay for the week, which Payroller only knows once the
+     week is saved. So: read it off the saved pay run, put the figure in the Template tab
+     of her details, save the pay run again so it picks that up, and read the tax back. */
+  const money = (n) => `$${n.toFixed(2)}`;
+  const goTo = async (item, ready, what) => {
+    await pace();
+    const box = document.querySelector(`[data-testid="navbar-sidebar-item-${item}"]`);
+    const words = box && [...box.querySelectorAll("span")].find((s) => s.textContent.trim());
+    if (!words) fail(`couldn't find ${what} in Payroller's side menu`);
+    press(words);
+    if (!(await until(ready, 20000))) fail(`${what} didn't open`);
+  };
+  const goToList = () => goTo("payroll-stp", () => location.pathname === LIST && payRows().length && payRows().every((r) => r.ending), "Payroll & STP");
+  const goToPeople = () => goTo("people", () => peopleRows().length, "People");
+  const peopleRows = () => [...document.querySelectorAll('tr[data-testid^="employee-list-row-"]')];
+  const isFor = (root, person) => [...root.querySelectorAll("span")].some((s) => !s.children.length && matchPerson(s.textContent.trim(), week.people) === person);
+
+  // Their earnings and tax on the View screen, which shows its dates as well.
+  const readPay = async (person, run) => {
+    const rows = payRows().filter((r) => r.ending === run.to);
+    if (rows.length !== 1) fail("couldn't find this week in the pay runs list");
+    await openView(rows[0], run);
+    const read = () => {
+      for (const t of document.querySelectorAll("table")) {
+        const heads = [...t.querySelectorAll("th")].map((h) => h.textContent.trim());
+        const at = ["Earnings", "Tax"].map((h) => heads.indexOf(h));
+        if (at.includes(-1)) continue;
+        const mine = [...t.querySelectorAll("tr")].filter((r) => r.querySelector("td") && isFor(r, person));
+        if (mine.length !== 1) continue;
+        const [gross, tax] = at.map((i) => /^\$([\d,]+\.\d\d)$/.exec(mine[0].children[i]?.textContent.trim())?.[1].replace(/,/g, ""));
+        if (gross && tax) return { gross: num(gross), tax: num(tax) };
+      }
+      return null;
+    };
+    return (await until(read, 15000)) || fail("couldn't read their pay on the saved pay run");
+  };
+
+  const setTemplateTax = async (person, target) => {
+    const rows = peopleRows().filter((r) => isFor(r, person));
+    if (rows.length !== 1) fail(`couldn't find exactly one ${person.names[0]} under People`);
+    press([...rows[0].querySelectorAll("span")].find((s) => matchPerson(s.textContent.trim(), week.people) === person));
+    // The bin that deletes a person sits right beside this pencil.
+    const pencil = () => document.querySelector('[data-testid="employee-summary-edit-button"]');
+    const name = () => document.querySelector('[data-testid="employee-summary-full-name"]')?.textContent.trim();
+    if (!(await until(() => pencil() && name(), 15000))) fail("their details didn't open");
+    if (matchPerson(name(), week.people) !== person) fail(`${name()}'s details opened instead`);
+    await pace();
+    press(pencil().querySelector("img, svg") || pencil());
+    const modal = () => document.querySelector('[data-testid="edit-employment-details-modal"]');
+    const tab = () => modal() && [...modal().querySelectorAll('button[type="button"]')].find((b) => b.textContent.trim() === "Template");
+    if (!(await until(tab, 15000))) fail("couldn't find the Template tab");
+    press(tab());
+    // Only there while the Fixed tax amount switch is on.
+    const input = () => modal()?.querySelector('input[name="taxAmount"]');
+    if (!(await until(input, 10000))) fail("the Template tab has no Fixed tax amount box, so its switch may be off");
+    await new Promise((r) => setTimeout(r, 800)); // their saved figures can land after the box does
+    if (cents(input().value) === cents(target)) return;
+    type(input(), target);
+    await new Promise((r) => setTimeout(r, 400));
+    const save = [...modal().querySelectorAll('button[type="submit"]')].filter((b) => b.getAttribute("form") === input()?.form?.id && b.textContent.trim() === "Save" && !b.disabled);
+    if (cents(input()?.value) !== cents(target) || save.length !== 1) fail(`couldn't change the Fixed tax amount to $${target}`);
+    stopIfRefused();
+    const asked = total;
+    maySubmit = true;
+    try { save[0].click(); } finally { maySubmit = false; }
+    // Closed, or at least sent and gone quiet. The tax is read back at the end anyway.
+    if (!(await until(() => !modal() || total > asked, 15000))) fail("Payroller didn't take the new Fixed tax amount");
+    await until(() => !sent.some((t) => performance.now() - t < 1500), 10000);
+  };
+
+  const settleTax = async (person) => {
+    const who = person.names[0];
+    if (!week.payWeekEnd) fail("the timesheet app didn't say which week this is");
+    const start = new Date(`${week.payWeekEnd}T00:00:00Z`);
+    start.setUTCDate(start.getUTCDate() - 6);
+    const run = { from: start.toISOString().slice(0, 10), to: week.payWeekEnd };
+    say(`Working out ${who}'s tax…`);
+    await pace();
+    const pay = await readPay(person, run);
+    if (!(pay.gross > 0)) fail("their pay reads as nothing");
+    const target = Math.round(pay.gross * person.flatTax);
+    const right = `${who}'s tax is ${money(target)}, ${Math.round(person.flatTax * 100)}% of ${money(pay.gross)}.`;
+    if (cents(pay.tax) === cents(target)) return { text: right };
+    say(`Setting ${who}'s tax to ${money(target)}…`);
+    await goToPeople();
+    await setTemplateTax(person, target);
+    await goToList();
+    say(`Saving the pay run again with ${who}'s tax…`);
+    const rows = payRows().filter((r) => r.ending === run.to);
+    if (rows.length !== 1 || rows[0].status !== "Saved") fail("the pay run isn't in the list as Saved any more");
+    await openExisting(rows[0], run);
+    await staffSettled();
+    const lines = [...$(".out").childNodes];
+    const again = await fillOnce();
+    if (!again) fail(`saving it again stopped. ${$(".msg").textContent.replace(/\.$/, "")}`);
+    $(".out").replaceChildren(...lines);
+    // Round by another page, so the figures aren't the ones from before.
+    say(`Checking ${who}'s tax…`);
+    await goToPeople();
+    await goToList();
+    const now = await readPay(person, run);
+    if (cents(now.tax) !== cents(target)) fail(`it should be ${money(target)} but the saved pay run still has ${money(now.tax)}. The new figure is on the Template tab of their details`);
+    return { text: right, left: again.left };
+  };
+  // The staff arrive in pieces, so wait for them to stop changing.
+  const staffSettled = async () => {
+    let last = "", since = performance.now();
+    await until(() => {
+      const now = cards().map(cardName).join();
+      if (now !== last) { last = now; since = performance.now(); }
+      return now && performance.now() - since > 1500;
+    }, 20000);
   };
 
   const refresh = async () => {
@@ -851,15 +981,18 @@
     while (box && !periods(box).length) box = box.parentElement;
     return box && periods(box)[0];
   };
-  const openExisting = async (found, run) => {
+  // "Send all payslips" and "Report STP" sit beside this one.
+  const editButton = () => [document.querySelector('[data-testid="edit-payrun-button"]')].find((b) => b && seen(b) && b.textContent.trim() === "Edit");
+  const openView = async (found, run) => {
     press(found.row.querySelector("td span") || found.row);
-    // "Send all payslips" and "Report STP" sit beside this one.
-    const edit = () => [document.querySelector('[data-testid="edit-payrun-button"]')].find((b) => b && seen(b) && b.textContent.trim() === "Edit");
-    const p = await until(() => periodBy(edit), 15000);
+    const p = await until(() => periodBy(editButton), 15000);
     if (!p) fail("couldn't read the dates on the pay run that's already there");
     if (!sameWeek(p, run)) fail(`the pay run that opened is for ${p.text}, not ${week.label}. Nothing was changed`);
+  };
+  const openExisting = async (found, run) => {
+    await openView(found, run);
     await pace();
-    press(edit());
+    press(editButton());
     if (!(await until(() => cards().length, 45000))) fail("Edit was pressed, but the pay run didn't open");
   };
   const openNew = async (run) => {
@@ -884,6 +1017,7 @@
     let landed = false;
     signIn(run, () => landed).catch(() => {});
     try {
+      if (run.steps.includes("saved")) fail("the page was reloaded after the week was saved, so check it there and commit the week in the timesheet app yourself");
       if (run.steps.includes("create")) fail("the page was reloaded part-way. Open that pay run and press Fill there");
       // Signing in is theirs to do, and can land somewhere other than the list.
       const at = await until(() => {
@@ -913,13 +1047,7 @@
       if (!week || week.payWeekEnd !== run.to) fail("the week from the timesheet app isn't the one this run is for");
       await pace();
       if (there().length) await openExisting(there()[0], run); else await openNew(run);
-      // The staff arrive in pieces, so wait for them to stop changing.
-      let last = "", since = performance.now();
-      await until(() => {
-        const now = cards().map(cardName).join();
-        if (now !== last) { last = now; since = performance.now(); }
-        return now && performance.now() - since > 1500;
-      }, 20000);
+      await staffSettled();
       await refresh();
       await guarded(fillAndSave);
     } catch (e) {

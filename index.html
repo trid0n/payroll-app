@@ -3543,8 +3543,9 @@ function App() {
           km: { under: e.kmInfo.underKm, over: e.kmInfo.overKm },
           breaks: [{ units: count1, rate: allowances.break1 }, { units: count2, rate: allowances.break2 }],
           sleepovers: { units: ledgerSleepCount(e), rate: allowances.sleepover },
-          // Her 40% is worked out from the payslip, so a week she works is not auto-saved.
-          taxByHand: isBrytnieName(e.name),
+          // Worked out from what Payroller says she earned, so the extension does it there.
+          // taxByHand is for an older copy of the extension, which stops for it instead.
+          taxByHand: isBrytnieName(e.name), flatTax: isBrytnieName(e.name) ? BRYTNIE_TAX_RATE : 0,
         };
       });
     window.postMessage({
@@ -7054,6 +7055,7 @@ function RemoteRun({ T, S }) {
   const [status, setStatus] = useState(null);
   const [sent, setSent] = useState(null); // { id, at, type, for } until the PC says it has seen it
   const [err, setErr] = useState("");
+  const [alive, setAlive] = useState(0); // when the PC last checked in
   const [, tick] = useState(0);
   const firstCommit = useRef(null); // the commit this page already had when it opened
 
@@ -7064,8 +7066,9 @@ function RemoteRun({ T, S }) {
       try {
         if (!document.hidden) {
           await loadRemote();
-          const s = await window.sbRemote.get(code, window.sbRemote.STATUS);
+          const [s, beat] = await Promise.all([window.sbRemote.STATUS, window.sbRemote.ALIVE].map((r) => window.sbRemote.get(code, r)));
           if (off) return;
+          setAlive(beat ? beat.at : 0);
           setErr(s ? "" : "The PC isn't paired with this phone any more. Forget this PC, then pair again.");
           if (s) {
             setStatus(s);
@@ -7105,7 +7108,7 @@ function RemoteRun({ T, S }) {
   };
   const forget = () => {
     try { localStorage.removeItem(REMOTE_CODE_KEY); } catch (e) { /* nothing was kept */ }
-    setCode(""); setStatus(null); setSent(null); setErr(""); firstCommit.current = null;
+    setCode(""); setStatus(null); setAlive(0); setSent(null); setErr(""); firstCommit.current = null;
   };
 
   const line = { fontSize: 13, lineHeight: 1.5, textAlign: "center", maxWidth: 420 };
@@ -7129,6 +7132,9 @@ function RemoteRun({ T, S }) {
     </div>
   );
 
+  // It checks in every half minute, so three missed ones mean it has gone.
+  const on = Date.now() - alive < 100000;
+  const lastOn = new Date(alive).toLocaleString([], { ...(new Date(alive).toDateString() === new Date().toDateString() ? {} : { weekday: "short", day: "numeric", month: "short" }), hour: "numeric", minute: "2-digit" });
   const waited = sent ? Date.now() - sent.at : 0;
   const starting = !!(sent && !sent.for);
   const q = status && !status.done && !(starting && waited < REMOTE_ASK_MS) ? status.question : null;
@@ -7139,6 +7145,12 @@ function RemoteRun({ T, S }) {
   const bad = lost || !!(status && status.run && status.done && !status.ok);
   return (
     <div style={col}>
+      {!!alive && (
+        <div role="status" style={{ ...line, display: "flex", alignItems: "center", justifyContent: "center", gap: 8, color: T.textDim }}>
+          <span aria-hidden="true" style={{ width: 9, height: 9, flexShrink: 0, borderRadius: "50%", boxSizing: "border-box", border: `2px solid ${on ? T.good : T.textFaint}`, background: on ? T.good : "transparent" }} />
+          <span>{on ? "The PC is on" : `The PC is off or asleep, or Chrome is closed. Last on ${lastOn}`}</span>
+        </div>
+      )}
       {!going && !(starting && waited < REMOTE_ASK_MS) && <button className="sb-btn-hover" style={S.btnPrimary} onClick={() => send({ type: "start" })}>Run payroll on the home PC</button>}
       {starting && (
         <div role="status" style={{ ...line, color: waited > 75000 ? T.warn : T.textDim, fontWeight: 600 }}>

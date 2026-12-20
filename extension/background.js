@@ -149,7 +149,13 @@ const poll = async () => {
   } catch (e) { /* offline: the next alarm tries again */ } finally { polling = false; }
 };
 chrome.alarms.get("ask").then((a) => a || chrome.alarms.create("ask", { periodInMinutes: 0.5 }));
-chrome.alarms.onAlarm.addListener(() => poll());
+// So the phone can show whether the PC is on. A row of its own, as the status row's time
+// says when a run last moved. Saying "off" is left to the silence.
+const beat = async () => {
+  const pair = await getPair();
+  if (pair) await sbRemote.put(pair.code, sbRemote.ALIVE, { at: Date.now() });
+};
+chrome.alarms.onAlarm.addListener(() => { beat().catch(() => {}); poll(); });
 
 const pairing = async (type) => {
   if (type === "pair-new") {
@@ -159,10 +165,11 @@ const pairing = async (type) => {
     catch (e) { return { code: (await getPair())?.code, error: "Couldn't reach the database. Check the internet, then try again." }; }
     await chrome.storage.session.remove("status");
     await chrome.storage.local.set({ pair: { code, lastAt: Date.now() } });
+    beat().catch(() => {});
   }
   if (type === "pair-off") {
     await chrome.storage.local.remove("pair");
-    await Promise.all([sbRemote.drop(sbRemote.ASK), sbRemote.drop(sbRemote.STATUS)]).catch(() => {});
+    await Promise.all([sbRemote.drop(sbRemote.ASK), sbRemote.drop(sbRemote.STATUS), sbRemote.drop(sbRemote.ALIVE)]).catch(() => {});
   }
   return { code: (await getPair())?.code };
 };
