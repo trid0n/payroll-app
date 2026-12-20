@@ -1041,8 +1041,9 @@ extension. Plain files, no build step, installed from this folder via
   on the cross-check card. The app posts the week, the bridge puts it in
   `chrome.storage.local`. Nothing goes to Supabase or the repo. It is dropped
   after 24 hours so last week can't be filled into this week's run.
-- `payroller.js` runs on Payroller and shows **Fill this page**. Payroller
-  lists five people per page, so it is pressed once per page.
+- `payroller.js` runs on Payroller and shows **Fill this page**. One press
+  does everyone: the staff list is one scrolling list, not pages. (Only about
+  five cards are in the DOM at a time, which first read as paging.)
 - **Never make it press Review.** That click is Liam's.
 - **A person who already has figures is left alone**, so pressing it twice can't
   double anyone. "Replace figures" clears that one person first: every Extra
@@ -1085,8 +1086,8 @@ fails in a way that looks like a bug.
 
 **Seen on the live page:** typing hours, and adding and deleting several Extra
 hours rows in a row at 650px high.
-**Only tested on a mock:** adding an Allowance row, setting its two dropdowns, and
-the whole run end to end.
+A full real run then filled 9 people in one press (week Dec 12 - 18, 2026).
+**Not yet confirmed live:** adding an Allowance row and setting its two dropdowns.
 
 ### Name matching (`matchNameToRoster`)
 
