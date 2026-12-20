@@ -1298,6 +1298,10 @@ does exactly what the toolbar button does.
   seconds of silence. It really means Chrome is running, so the wording says so. Nothing
   here can turn the PC on: a web page can't send a wake-up packet and a PC that is off
   can't run the extension. That needs something always on at home.
+- **Keeping Chrome running** is what the `background` permission is for: it starts Chrome
+  with Windows and keeps it going with no window open (Liam asked). It also needs Chrome's own
+  "Continue running background apps" setting on, which is his to switch. A run then opens its
+  own window (`openPayRuns`). Not yet confirmed on his PC.
 - The PC must be on, awake, online and have Chrome running. The screen is kept on during a
   run. If Payroller's page isn't being drawn (locked, or covered), the phone says so.
 
