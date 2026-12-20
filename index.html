@@ -3483,6 +3483,9 @@ function App() {
       week: {
         label: formatWeekRange(dates[0], dates[dates.length - 1]), sentAt: Date.now(),
         dateFrom: dates[0], dateTo: dates[dates.length - 1],
+        // Comes back once Payroller has saved, and is what gets committed then: the
+        // figures that were filled in, even if this tab was closed in between.
+        record: buildSheetRecord(),
         kmRates: { underTaxable: kmSettings.underTaxable, underExempt: kmSettings.underExempt, over: kmSettings.overExempt },
         people,
       },
@@ -3492,6 +3495,7 @@ function App() {
   useEffect(() => {
     const onMessage = (ev) => {
       if (ev.source !== window || !ev.data || ev.data.source !== "sb-filler") return;
+      if (ev.data.type === "saved") { commitSavedRef.current(ev.data); return; }
       setPayrollerSent(ev.data.ok ? "ok" : "failed");
     };
     window.addEventListener("message", onMessage);
@@ -3500,13 +3504,22 @@ function App() {
   // Sent figures go stale the moment one is edited, so the button resets.
   useEffect(() => { setPayrollerSent(""); }, [perEmployee, allowances]);
 
-  const commitSheet = async () => {
-    if (activeEmployees.length === 0) return;
+  const buildSheetRecord = () => {
     const dates = shifts.map((s) => s.dateISO).filter(Boolean).sort();
     const record = { id: uid(), fileName: fileName || "(pasted CSV)", format: csvFormat, importedAt: new Date().toISOString(), dateFrom: dates[0] || null, dateTo: dates[dates.length - 1] || null, perEmployee: {} };
     for (const e of activeEmployees) {
       record.perEmployee[e.id] = { name: e.name, buckets: e.buckets, totalHours: e.totalHours, weekKm: e.weekKm, breakCount1: e.breakInfo.count1, breakCount2: e.breakInfo.count2, breakAmount: e.breakInfo.amount, sleepovers: e.sleepovers, sleepoverPay: e.sleepoverPay, kmPay: e.kmPay, wagesPay: e.totalPay, grandTotal: e.grandTotal };
     }
+    return record;
+  };
+  const commitSheet = async () => {
+    if (activeEmployees.length === 0) return;
+    await commitRecord(buildSheetRecord(), true);
+    setCommitted(true);
+    openSection("sec-committed");
+    setTimeout(() => { setCommitted(false); }, 6000);
+  };
+  const commitRecord = async (record, isLoadedWeek) => {
     const nextCommittedSheets = [...committedSheets, record];
     const nextRoster = roster.map((r) => { const snap = record.perEmployee[r.id]; return snap && snap.weekKm > 0 ? { ...r, kmYTD: (r.kmYTD || 0) + snap.weekKm } : r; });
     /* resetImport() goes in the SAME batch as setCommittedSheets, not after the
@@ -3519,16 +3532,33 @@ function App() {
     setRoster(nextRoster);
     // Km's History only lists the chosen year, so show the one this week landed in.
     if (record.dateFrom) setExportFY(fyOfISO(record.dateFrom));
-    resetImport();
+    if (isLoadedWeek) resetImport();
     // Committing used to write a backup file, and the save to storage rode along
     // inside that. Now that every change goes straight to the database, the file
     // was just noise on every commit — but the save still has to happen, so it is
     // called directly here rather than as a side effect of the backup.
     await persist({ committedSheets: nextCommittedSheets, roster: nextRoster });
-    setCommitted(true);
-    openSection("sec-committed");
-    setTimeout(() => { setCommitted(false); }, 6000);
   };
+
+  /* The extension saved a pay run in Payroller, so the week it was filled from is
+     committed. A week overlapping one already committed is left alone: adding it
+     again would double its km in everyone's YTD. The answer tells the extension to
+     forget the week; until it gets one it offers it again on the next load. */
+  const [autoCommitted, setAutoCommitted] = useState("");
+  const commitSavedRef = useRef(null);
+  commitSavedRef.current = async ({ sentAt, record }) => {
+    const label = formatWeekRange(record.dateFrom, record.dateTo);
+    const already = committedSheets.some((s) => s.id === record.id || (s.dateFrom <= record.dateTo && s.dateTo >= record.dateFrom));
+    const loaded = shifts.map((s) => s.dateISO).filter(Boolean).sort();
+    setAutoCommitted(already ? `${label} was already committed, so it wasn't added again.` : `${label} committed, now that Payroller has saved it.`);
+    if (!already) await commitRecord(record, loaded[0] === record.dateFrom && loaded[loaded.length - 1] === record.dateTo);
+    window.postMessage({ source: "sb-timesheet", type: "committed", sentAt }, window.location.origin);
+  };
+  useEffect(() => {
+    if (storageReady && hasPayrollerFiller) window.postMessage({ source: "sb-timesheet", type: "ready" }, window.location.origin);
+  }, [storageReady]);
+  // The line has been read by the time another week is imported.
+  useEffect(() => { if (shifts.length) setAutoCommitted(""); }, [shifts]);
 
   /* kmYTD is reset at rollover, so it only ever holds the current year's km. A
      week from an earlier year must not move it when deleted or corrected —
@@ -4254,6 +4284,7 @@ function App() {
 
       <div className="sb-pagepad" style={{ maxWidth: 1440, margin: "0 auto", padding: "24px", display: "flex", flexDirection: "column", gap: 18 }}>
         {!storageReady && <div style={{ fontSize: 13, color: T.textDim }}>Loading saved settings…</div>}
+        {autoCommitted && <div className="sb-card" style={S.cardStyle}><span style={{ color: T.good, fontSize: 13, fontWeight: 600 }}>{autoCommitted}</span></div>}
         {saveErr && <div className="sb-card" style={S.cardStyle}><span style={{ color: T.warn, fontSize: 13 }}>{saveErr}</span></div>}
 
         {/* Shown on every tab and on every open until the list is refilled — see

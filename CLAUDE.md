@@ -1056,6 +1056,12 @@ extension. Plain files, no build step, installed from this folder via
   is read back once more (`recheck`), and the period must cover the week sent: on
   the edit screen before anything is touched, then again on the Review screen
   (`cy-review-payrun-modal`). The app sends `dateFrom`/`dateTo` for this.
+- **A week the extension saves is committed in the app by itself** (Liam asked). The
+  app sends the finished sheet record along with the week; after Save the extension
+  stores it as `saved`, and `bridge.js` hands it back when the app says `ready` or
+  straight away if it is open. The app ignores a week overlapping one already
+  committed, or km would double. A lock plus a 20s claim stops two open tabs both
+  committing it. A week he saves by hand is still committed by hand.
 - **A week Brytnie works is never auto-saved** (`taxByHand`): her 40% can only be
   worked out from the payslip. A crossing week, and a sleepover row it had to add
   (its tax Option is assumed to be the same as a break's), stop for a look too.

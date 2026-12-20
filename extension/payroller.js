@@ -689,7 +689,10 @@
     await pace();
     const left = await reviewAndSave();
     finished = true;
-    say(`Saved, no problems. Payslips not sent and STP not reported yet.${left} (${total - before} requests to Payroller)`, "ok");
+    // bridge.js hands this to the timesheet app, which commits the week.
+    if (week.record) await chrome.storage.local.set({ saved: { sentAt: week.sentAt, record: week.record } });
+    const commit = week.record ? "The timesheet app commits the week, next time it is open if it is closed now." : "Commit the week in the timesheet app yourself.";
+    say(`Saved, no problems. ${commit} Payslips not sent and STP not reported yet.${left} (${total - before} requests to Payroller)`, "ok");
   };
 
   const refresh = async () => {

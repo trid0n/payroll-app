@@ -41,7 +41,8 @@ cards to match the app, deletes allowances left at 0, excludes people with no
 shifts and includes anyone missing. It
 lists only problems and unusual changes. With no problems it presses Review and
 then Save by itself, chooses Save only, and closes the STP box. It never sends
-payslips or reports STP: those are still yours to do. If it lists a problem, nothing is
+payslips or reports STP: those are still yours to do. A week it saves is then
+committed in the timesheet app for you. If it lists a problem, nothing is
 saved: sort it out and press Fill again, or press Review yourself.
 
 **If Payroller won't let you sign in** (endless loading circle, or "undefined" is
