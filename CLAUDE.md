@@ -1320,7 +1320,13 @@ tab is the run's own, the address is exactly Payroller's `/login`, and the run c
 phone, and it lets go within 15 seconds. **Don't use it for anything else** without asking.
 If a step fails, the phone says to sign in on the PC, and a later code is still asked for.
 
-**Not yet seen on the real site:** that click releasing the saved sign-in. Nor has a run with the PC locked been tried.
+**The password is always his to enter.** Seen live, 20 Dec 2026: the click worked and the email
+went in, but Continue then leads to `auth.bookipi.com` (Payroller's parent), where pressing Log in
+runs reCAPTCHA. **Don't automate that page**: it would be getting round a bot check. So the
+phone is told to sign in on the PC, and the run carries on once Payroller is open again. The
+password and phone-code steps in `signIn` only matter if Payroller shows its own older form.
+
+**Not yet seen:** the run carrying on after that sign-in. Nor has a run with the PC locked been tried.
 
 ### Name matching (`matchNameToRoster`)
 

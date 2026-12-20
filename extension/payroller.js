@@ -980,6 +980,12 @@
         if (!(await ask({ type: "run-step", step: `login-${name}` }))) { leave("Payroller didn't take the sign-in."); await passed(step); continue; }
         note("Signing in to Payroller…");
         if (!(await realClick(step))) { leave("Chrome wouldn't hand over the saved sign-in."); await passed(step); continue; }
+        // The email usually leads to auth.bookipi.com, which runs a bot check on the password,
+        // so a person does that part. Sent now and not through note, as this page is about to go.
+        if (name === "emailAddress") {
+          clearTimeout(noteTimer); noteTimer = null;
+          await ask({ type: "run-note", text: "Payroller needs its password and code. Sign in on the PC, through remote desktop if you're away, and it carries on." });
+        }
         found(step)?.button.click();
         if (!(await until(() => !found(step), 15000))) { leave("Payroller didn't take the sign-in."); await passed(step); }
         continue;
