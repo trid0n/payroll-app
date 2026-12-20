@@ -853,6 +853,7 @@
     await setTemplateTax(person, target);
     await goToList();
     say(`Saving the pay run again with ${who}'s tax…`);
+    await pace();
     const rows = payRows().filter((r) => r.ending === run.to);
     if (rows.length !== 1 || rows[0].status !== "Saved") fail("the pay run isn't in the list as Saved any more");
     await openExisting(rows[0], run);
@@ -1030,12 +1031,13 @@
   };
   const openExisting = async (found, run) => {
     await openView(found, run);
-    await pace();
+    stopIfRefused();
     press(editButton());
     if (!(await until(() => cards().length, 45000))) fail("Edit was pressed, but the pay run didn't open");
   };
   const openNew = async (run) => {
-    const fresh = [...document.querySelectorAll("button")].filter((b) => b.textContent.trim() === "New pay run" && seen(b));
+    const buttons = () => [...document.querySelectorAll("button")].filter((b) => b.textContent.trim() === "New pay run" && seen(b));
+    const fresh = (await until(() => buttons().length && buttons(), 10000)) || [];
     if (fresh.length !== 1) fail("couldn't find the New pay run button");
     press(fresh[0]);
     const create = () => document.querySelector('[data-testid="createPayrun"]');
@@ -1084,7 +1086,9 @@
 
       await refresh();
       if (!week || week.payWeekEnd !== run.to) fail("the week from the timesheet app isn't the one this run is for");
-      await pace();
+      // No pace() here: loading the list fills the allowance by itself, so it always sat
+      // out the full ten seconds before one click. The filling is still paced.
+      stopIfRefused();
       if (there().length) await openExisting(there()[0], run); else await openNew(run);
       await staffSettled();
       await refresh();
