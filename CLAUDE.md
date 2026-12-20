@@ -1317,7 +1317,7 @@ does exactly what the toolbar button does.
   Options page, typed into the phone once, and kept only in `storage.local` and the
   phone's `localStorage`. **Never put it, or an unlocked message, in the database or the
   repo:** whoever has it can start a pay run.
-- The PC takes each message once, only if it is newer than the last and under 5 minutes
+- The PC takes each message once, only if it is newer than the last and under a minute
   old. So an old press can't be replayed, or start a run hours later when the PC wakes.
 - `remote.js` is one file used by both ends. The app loads it from `/extension/remote.js`,
   so **don't exclude `extension/` from the Vercel deploy**.

@@ -7141,10 +7141,10 @@ function ThemeToggle({ mode, onToggle }) {
    would cut off anything drawn outside it — see .sb-weektip. */
 /* Presses the extension's button on the home PC from a phone. Only shown where there is
    no extension. The pairing code stays in this browser; extension/remote.js locks every
-   message with it. A press the PC doesn't pick up within 5 minutes is dropped there, so
+   message with it. A press the PC doesn't pick up within a minute is dropped there, so
    it can't start a pay run hours later when someone turns the computer on. */
 const REMOTE_CODE_KEY = "sb_remote_code";
-const REMOTE_ASK_MS = 5 * 60 * 1000;
+const REMOTE_ASK_MS = 65 * 1000; // just past the PC's own limit, ASK_MS in background.js
 const loadRemote = () => window.sbRemote ? Promise.resolve() : new Promise((ok, no) => {
   const s = document.createElement("script");
   s.src = "/extension/remote.js"; s.onload = ok; s.onerror = no;
@@ -7474,9 +7474,9 @@ function RemoteRun({ T, S, onRunning, onCommitted }) {
       )}
       {!going && !(starting && waited < REMOTE_ASK_MS) && <button className="sb-btn-hover" style={S.btnPrimary} onClick={() => send({ type: "start" })}>Run payroll on the home PC</button>}
       {starting && (
-        <div role="status" style={{ ...line, color: waited > 75000 ? T.warn : T.textDim, fontWeight: 600 }}>
+        <div role="status" style={{ ...line, color: waited > 40000 ? T.warn : T.textDim, fontWeight: 600 }}>
           {waited > REMOTE_ASK_MS ? `The PC never answered, so ${sent.type === "start" ? "nothing was started" : "that didn't go through"}. It is off, asleep or offline, or Chrome is closed.`
-            : waited > 75000 ? "The PC hasn't answered yet. It may be off or asleep, or Chrome may be closed."
+            : waited > 40000 ? "The PC hasn't answered yet. It may be off or asleep, or Chrome may be closed."
             : sent.type === "cancel" ? "Cancelling…" : sent.type === "restart" ? "Starting again…" : waited > 4000 ? "Asking the PC. This can take half a minute." : "Asking the PC…"}
         </div>
       )}

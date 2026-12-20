@@ -208,7 +208,7 @@ const appAlarm = (name) => inTurn(async () => {
 });
 
 /* ---------- the paired phone ---------- */
-const ASK_MS = 5 * 60 * 1000; // a press older than this is forgotten, not acted on later
+const ASK_MS = 60 * 1000; // a press older than this is thrown away: a PC that was off must not start it once it's on
 const getPair = async () => (await chrome.storage.local.get("pair")).pair || null;
 const getStatus = async () => (await chrome.storage.session.get("status")).status || {};
 // One at a time, so an older line can never land on top of a newer one.
