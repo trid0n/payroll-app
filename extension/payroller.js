@@ -1051,6 +1051,16 @@
     press(create());
     if (!(await until(() => cards().length && !create(), 45000))) fail("Create was pressed, but the pay run didn't open. Check the list before making another");
   };
+  /* Told to fill while the list from the check is still up: carry on from it, rather than
+     load the page again. Left too long, somebody may have changed the list since. */
+  let parkedAt = 0;
+  chrome.runtime.onMessage.addListener((msg, sender, reply) => {
+    if (msg.type !== "run-fill") return;
+    const ok = parkedAt > 0 && performance.now() - parkedAt < 120000 && !running && !busy && location.pathname === LIST && payRows().length > 0;
+    parkedAt = 0;
+    reply(ok);
+    if (ok) createRun().catch(() => {});
+  });
   const createRun = async () => {
     const run = await ask({ type: "run-mine" });
     if (!run) return;
@@ -1082,7 +1092,7 @@
         approved = await okToGoOn(`There is already a pay run ending ${nice} (${there()[0].status}, ${there()[0].cells[2]}). If you carry on, it is changed to match Jibble. No second one is made.`);
         if (!approved) fail("nothing was changed");
       }
-      if (run.phase === "check") { running = false; await ask({ type: "run-checked", approved }); return; }
+      if (run.phase === "check") { running = false; parkedAt = performance.now(); await ask({ type: "run-checked", approved }); return; }
 
       await refresh();
       if (!week || week.payWeekEnd !== run.to) fail("the week from the timesheet app isn't the one this run is for");

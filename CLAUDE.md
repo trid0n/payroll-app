@@ -797,7 +797,7 @@ the figures would be a correct pay run for the wrong seven days. The import card
 therefore names the week it just read and says how it sits against the week that
 *ought* to be being done:
 
-- already committed → **re-importing would add its km to everyone's YTD again**
+- already committed → **committing again updates that week's entry**
 - a week or more behind → names the week you'd normally be doing instead
 - the current week → "that week isn't finished yet"
 - otherwise → "the week just gone"
@@ -1277,8 +1277,17 @@ auto-committed and it says so.
 
 **It also stops for:** a shift with no clock-out (the parser drops those, as they have no
 hours; `unfinished` names them), one shift over 24 hours, two pay runs for the week, or any
-other week offered. Everything the filler stops for still applies. Redoing a committed week does not change the committed sheet:
-the line shown says to delete it in Km's History and commit again.
+other week offered. Everything the filler stops for still applies.
+
+**Redoing a committed week updates its entry** (Liam asked), by hand or by the extension.
+`sheetsForWeek` matches on the payroll week, not exact dates, as the first day worked can change.
+The entry keeps its id and only the difference in km goes on the YTD, so a repeat moves nothing.
+`kmPayFor` takes the old entry's km off first, or the 5,000km split would be wrong. A week that
+only partly overlaps a committed one is still left alone.
+
+**Nothing is loaded twice** (Liam noticed long pauses). The app is loaded unseen as the run starts
+(`loadAppEarly`), and after the check `run-fill` tells the pay runs list already on screen to carry
+on. Either is loaded afresh if it is over 2 minutes old.
 
 The missing clock-out check only runs here. A week uploaded by hand still drops
 those shifts without saying so.
@@ -1297,7 +1306,7 @@ of cards to settle.
 
 Liam: "can I have automation to run the extension on behalf of my pc from my phone". The
 app shows **Run payroll on the home PC** wherever the extension isn't installed
-(`RemoteRun` in `index.html`). The PC picks the press up within 30 seconds (an alarm) and
+(`RemoteRun` in `index.html`). The PC picks the press up at once, or within 30 seconds by an alarm, and
 does exactly what the toolbar button does.
 
 - **Two rows in `payroll_config`**, `remote-ask` (phone to PC) and `remote-status` (PC to
@@ -1342,6 +1351,12 @@ does exactly what the toolbar button does.
   seconds of silence. It really means Chrome is running, so the wording says so. Nothing
   here can turn the PC on: a web page can't send a wake-up packet and a PC that is off
   can't run the extension. That needs something always on at home.
+- **That row is the fallback.** A line is held open through Supabase Realtime (`link` in
+  `remote.js`): the phone asks every 2 seconds while the app is on screen, and 6 seconds without an
+  answer means off. Only single words go over it (ping, pong, ask), and its name is a hash of the
+  pairing code. `ask` makes the PC look for a press at once. It also keeps the extension awake.
+- **The clock counts from the press** (Liam), so the PC takes `startedAt` from the phone's message.
+  `endedAt` is fixed when the run is first reported done.
 - **Keeping Chrome running** is what the `background` permission is for: it starts Chrome
   with Windows and keeps it going with no window open (Liam asked). It also needs Chrome's own
   "Continue running background apps" setting on, which is his to switch. A run then opens its

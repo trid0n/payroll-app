@@ -138,6 +138,7 @@ const showTab = async (id) => {
    open already, if somebody at the PC has to see it, or if this doesn't load. */
 let pageTurn = Promise.resolve();
 const inPage = (fn) => { const p = pageTurn.then(fn); pageTurn = p.catch(() => {}); return p; };
+const APP_FRESH_MS = 2 * 60 * 1000;
 const pageIsOpen = async () => (await chrome.runtime.getContexts({ contextTypes: ["OFFSCREEN_DOCUMENT"] })).length > 0;
 const appIsHidden = async () => !!(await chrome.storage.session.get(HIDDEN))[HIDDEN];
 const needPage = async () => {
@@ -149,10 +150,15 @@ const needPage = async () => {
 const dropPage = async () => { if (!live && !(await appIsHidden())) await chrome.offscreen.closeDocument().catch(() => {}); };
 const openHidden = () => inPage(async () => {
   await needPage();
-  await chrome.storage.session.set({ [HIDDEN]: true });
+  await chrome.storage.session.set({ [HIDDEN]: true, appReadyAt: 0 });
   if (!(await toLive({ type: "app-open" }))) throw new Error("the page didn't answer");
-  chrome.alarms.create("app-loads", { delayInMinutes: 0.5 });
 });
+/* Loaded as the run starts, while Payroller is being looked at, so it isn't waited for
+   later. It does nothing until openApp tells it to. */
+const loadAppEarly = async () => {
+  if ((await chrome.tabs.query({ url: `${APP}*` })).length) return;
+  await openHidden().catch(closeHidden);
+};
 const closeHidden = () => inPage(async () => {
   if (!(await appIsHidden())) return;
   await chrome.storage.session.remove(HIDDEN);
@@ -210,6 +216,7 @@ let reporting = Promise.resolve();
 const report = (patch) => (reporting = reporting.then(async () => {
   const old = await getStatus();
   const next = { ...old, ...patch, at: Date.now() };
+  next.endedAt = !next.done ? 0 : old.done && old.endedAt ? old.endedAt : next.at; // later reports don't move it
   if (patch.steps) next.steps = typeof patch.steps === "function" ? patch.steps(old.steps || {}) : { ...old.steps, ...patch.steps };
   // Marked unsent until it has gone, so poll can send it again after a dropped connection.
   await chrome.storage.session.set({ status: { ...next, unsent: true } });
@@ -249,7 +256,7 @@ const act = async (m) => {
   if (m.type === "start") {
     if (await liveTab()) return report({ seen: m.id });
     await report({ seen: m.id });
-    return startRun(true);
+    return startRun(true, m.at);
   }
   if (m.type === "cancel" || m.type === "restart") {
     const run = await getRun();
@@ -264,7 +271,7 @@ const act = async (m) => {
       return chrome.tabs.update(run.payTab, { url: PAY_RUNS }).catch(() => {});
     }
     await report({ seen: m.id });
-    await startRun(true);
+    await startRun(true, m.at);
     return run && chrome.tabs.remove(run.payTab).catch(() => {}); // after the new one, or Chrome could close with its last tab
   }
   const { question } = await getStatus();
@@ -275,10 +282,10 @@ const act = async (m) => {
 /* Every half minute, every 3 seconds during a run for a cancel, and every second while
    the phone has a question. Each message is
    used once and only if it is newer than the last, so an old one can't be replayed. */
-let polling = false;
+let polling = false, askedAgain = false;
 const poll = async () => {
-  if (polling) return;
-  polling = true;
+  if (polling) { askedAgain = true; return; }
+  polling = true; askedAgain = false;
   try {
     for (;;) {
       const pair = await getPair();
@@ -295,15 +302,31 @@ const poll = async () => {
       for (let n = 0; n < 2 && !(await getStatus()).question; n++) await new Promise((r) => setTimeout(r, 1000));
     }
   } catch (e) { /* offline: the next alarm tries again */ } finally { polling = false; }
+  if (askedAgain) poll(); // a press that came in as it was finishing
 };
+/* A line held open to the paired phone, so a press is seen at once and the phone can ask
+   whether the PC is there and hear back straight away. If it can't be held, the half-minute
+   alarm does the same jobs. */
+let line = null;
+const holdLine = async () => {
+  const code = (await getPair())?.code;
+  if (line && (line.code !== code || !line.check())) { line.close(); line = null; }
+  if (line || !code) return;
+  const mine = sbRemote.link(code, (word) => {
+    if (word === "ping") mine.say("pong");
+    if (word === "ask") poll();
+  });
+  line = mine;
+};
+holdLine();
 chrome.alarms.get("ask").then((a) => a || chrome.alarms.create("ask", { periodInMinutes: 0.5 }));
 // So the phone can show whether the PC is on. A row of its own, as the status row's time
 // says when a run last moved. Saying "off" is left to the silence.
 const beat = async () => {
   const pair = await getPair();
-  if (pair) await sbRemote.put(pair.code, sbRemote.ALIVE, { at: Date.now() });
+  if (pair) await sbRemote.put(pair.code, sbRemote.ALIVE, { at: Date.now(), line: !!line?.up() });
 };
-chrome.alarms.onAlarm.addListener(({ name }) => { if (name.startsWith("app-")) { appAlarm(name); return; } beat().catch(() => {}); poll(); });
+chrome.alarms.onAlarm.addListener(({ name }) => { if (name.startsWith("app-")) { appAlarm(name); return; } holdLine(); beat().catch(() => {}); poll(); });
 
 const pairing = async (type) => {
   if (type === "pair-new") {
@@ -313,10 +336,12 @@ const pairing = async (type) => {
     catch (e) { return { code: (await getPair())?.code, error: "Couldn't reach the database. Check the internet, then try again." }; }
     await chrome.storage.session.remove("status");
     await chrome.storage.local.set({ pair: { code, lastAt: Date.now() } });
+    await holdLine();
     beat().catch(() => {});
   }
   if (type === "pair-off") {
     await chrome.storage.local.remove("pair");
+    await holdLine();
     await endLive();
     await Promise.all([sbRemote.drop(sbRemote.ASK), sbRemote.drop(sbRemote.STATUS), sbRemote.drop(sbRemote.ALIVE), sbRemote.drop(sbRemote.WATCH), sbRemote.drop(sbRemote.VIDEO)]).catch(() => {});
   }
@@ -351,15 +376,15 @@ const liveTab = async () => {
   await closeHidden();
   return null;
 };
-const startRun = async (remote) => {
+const startRun = async (remote, pressedAt = Date.now()) => {
   await closeHidden(); // one may still be waiting to commit; the week is kept and offered again
   chrome.power.requestKeepAwake("display"); // Payroller only draws its page while the screen is on
-  await report({ run: true, text: "Looking at Payroller…", detail: "", question: null, done: false, ok: false, uncommitted: false, committed: 0, startedAt: Date.now(), live: true,
+  await report({ run: true, text: "Looking at Payroller…", detail: "", question: null, done: false, ok: false, uncommitted: false, committed: 0, startedAt: Math.min(pressedAt, Date.now()), live: true,
     steps: () => ({ pay: { s: "now", t: "Opening it on the PC…" }, jibble: { s: "now", t: "Opening it on the PC…" }, app: { s: "wait" }, fill: { s: "wait" }, save: { s: "wait" }, commit: { s: "wait" } }) });
   const run = { id: Date.now(), ...lastWeek(), phase: "check", steps: [], remote };
   await openPayRuns(run);
   poll();
-  await fetchEarly(run).catch(() => {});
+  await Promise.all([fetchEarly(run).catch(() => {}), loadAppEarly()]);
 };
 chrome.action.onClicked.addListener(() => inTurn(async () => {
   // Already going: show the tab it is up to, never a second one alongside.
@@ -373,7 +398,17 @@ const openApp = async (run) => {
   const [open] = await chrome.tabs.query({ url: `${APP}*` });
   const next = { ...run, phase: "app", appTab: open ? open.id : HIDDEN, steps: [] };
   await setRun(next);
-  if (!open) return openHidden().catch(() => moveToTab(next));
+  if (!open) {
+    chrome.alarms.create("app-loads", { delayInMinutes: 0.5 });
+    const { appReadyAt } = await chrome.storage.session.get("appReadyAt");
+    // Loaded long ago, its figures may have been changed somewhere else since.
+    if (await appIsHidden() && await pageIsOpen() && (!appReadyAt || Date.now() - appReadyAt < APP_FRESH_MS)) {
+      if (!appReadyAt) return undefined; // nearly there: it asks for the week once it has loaded
+      if (await toApp(HIDDEN, { type: "auto", week: weekOf(next) })) return setRun({ ...next, steps: ["app"] });
+    }
+    return openHidden().catch(() => moveToTab(next));
+  }
+  await closeHidden();
   const tab = open;
   // No answer at all is a tab from before the extension was last updated.
   const started = await chrome.tabs.sendMessage(tab.id, { type: "auto", week: weekOf(next) }).catch(() => null);
@@ -496,6 +531,7 @@ chrome.debugger.onDetach.addListener((source, reason) => {
 
 const handleRun = async (msg, tab) => {
   const run = await getRun();
+  if (msg.type === "run-ready" && tab.id === HIDDEN) await chrome.storage.session.set({ appReadyAt: Date.now() });
   if (msg.type === "run-ready" && !run) {
     const { note } = await chrome.storage.session.get("note");
     await chrome.storage.session.remove("note");
@@ -547,7 +583,8 @@ const handleRun = async (msg, tab) => {
       if (!(await chrome.tabs.get(run.payTab).catch(() => null))) { await openPayRuns(next); return true; }
       await setRun(next);
       await showTab(run.payTab);
-      await chrome.tabs.update(run.payTab, { url: PAY_RUNS }); // loads it afresh
+      // Usually the list it looked at a moment ago is still there to carry on from.
+      if (!(await chrome.tabs.sendMessage(run.payTab, { type: "run-fill" }).catch(() => false))) await chrome.tabs.update(run.payTab, { url: PAY_RUNS });
       return true;
     }
   }
@@ -596,7 +633,8 @@ const handle = async (msg, tab, own) => {
     if (s.uncommitted || !s.done && (s.ok || (await getRun())?.phase === "fill")) await report({ text: `Saved in Payroller. ${msg.text}`, done: true, ok: true, uncommitted: false, committed: Date.now(), steps: (old) => ({ ...reach("commit")(old), commit: { s: "done", t: "" } }) });
     // The week went in behind any app that is open, and an edit there would undo it.
     if (tab?.id === HIDDEN) for (const t of await chrome.tabs.query({ url: `${APP}*` })) await toApp(t.id, { type: "refresh" });
-    if (tab?.id === HIDDEN && (await getRun())?.phase !== "app") await closeHidden();
+    const now = await getRun();
+    if (tab?.id === HIDDEN && (!now || now.phase === "fill")) await closeHidden();
     return true;
   }
   if (msg.type === "run-commit-failed") {

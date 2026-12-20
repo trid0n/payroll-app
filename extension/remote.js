@@ -73,5 +73,40 @@ globalThis.sbRemote = (() => {
     setTimeout(done, 3000); // what it has by then is usually enough
     check();
   });
-  return { newCode, tidy, put, get, take, drop, gathered, ICE, ASK: "remote-ask", STATUS: "remote-status", ALIVE: "remote-alive", WATCH: "remote-watch", VIDEO: "remote-video" };
+  /* A line held open between the two ends, through the same Supabase project. Only single
+     words go over it, nothing is stored, and the channel's name comes from the pairing code,
+     so nobody else can find it. */
+  const link = (code, heard) => {
+    let ws = null, channel = "", joined = false, shut = false, n = 0, tries = 0, lastHeard = Date.now(), retry = null;
+    const out = (topic, event, payload) => { if (ws?.readyState === 1) ws.send(JSON.stringify({ topic, event, payload, ref: String(++n), join_ref: "1" })); };
+    const open = async () => {
+      channel = channel || `realtime:sb-${[...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes(`sb-line|${code}`)))].map((b) => b.toString(16).padStart(2, "0")).join("")}`;
+      if (shut) return;
+      const mine = ws = new WebSocket(`${BASE.replace("https", "wss").replace("/rest/v1/payroll_config", "")}/realtime/v1/websocket?apikey=${ANON}&vsn=1.0.0`);
+      mine.onopen = () => out(channel, "phx_join", { config: { broadcast: { ack: false, self: false }, presence: { enabled: false }, private: false } });
+      mine.onmessage = (ev) => {
+        if (ws !== mine) return;
+        lastHeard = Date.now();
+        const m = JSON.parse(ev.data);
+        if (m.topic !== channel) return;
+        if (m.event === "phx_reply" && m.payload.status === "ok" && !joined) { joined = true; tries = 0; heard("joined"); }
+        if (m.event === "broadcast") heard(m.payload.event);
+        if (m.event === "phx_error" || m.event === "phx_close") mine.close();
+      };
+      mine.onclose = () => { if (ws === mine) { ws = null; again(); } };
+    };
+    const again = () => { joined = false; clearTimeout(retry); if (!shut) retry = setTimeout(open, Math.min(500 * 2 ** tries++, 15000)); };
+    // Supabase hangs up on a silent line, and this is also what keeps the extension awake.
+    const beat = setInterval(() => {
+      if (Date.now() - lastHeard > 45000 && ws) { const old = ws; ws = null; old.close(); lastHeard = Date.now(); again(); return; }
+      out("phoenix", "heartbeat", {});
+    }, 20000);
+    open();
+    return {
+      code, up: () => joined, say: (word) => joined && out(channel, "broadcast", { type: "broadcast", event: word, payload: {} }),
+      check: () => joined ? Date.now() - lastHeard < 45000 : Date.now() - lastHeard < 90000, // false: it died while the PC slept, so start afresh
+      close: () => { shut = true; joined = false; clearInterval(beat); clearTimeout(retry); if (ws) ws.close(); },
+    };
+  };
+  return { link, newCode, tidy, put, get, take, drop, gathered, ICE, ASK: "remote-ask", STATUS: "remote-status", ALIVE: "remote-alive", WATCH: "remote-watch", VIDEO: "remote-video" };
 })();
