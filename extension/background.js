@@ -127,7 +127,8 @@ const act = async (m) => {
   await report({ seen: m.id, question: null, text: "Carrying on…" });
   return chrome.tabs.sendMessage(question.tab, { type: "answer", id: question.id, value: m.value }).catch(() => {});
 };
-/* Every half minute, and every 3 seconds during a run, for an answer or a cancel. Each message is
+/* Every half minute, every 3 seconds during a run for a cancel, and every second while
+   the phone has a question. Each message is
    used once and only if it is newer than the last, so an old one can't be replayed. */
 let polling = false;
 const poll = async () => {
@@ -144,7 +145,8 @@ const poll = async () => {
         await inTurn(() => act(m));
       }
       if (!(await getRun())) return;
-      await new Promise((r) => setTimeout(r, 3000));
+      await new Promise((r) => setTimeout(r, 1000));
+      for (let n = 0; n < 2 && !(await getStatus()).question; n++) await new Promise((r) => setTimeout(r, 1000));
     }
   } catch (e) { /* offline: the next alarm tries again */ } finally { polling = false; }
 };

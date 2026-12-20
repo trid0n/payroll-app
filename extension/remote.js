@@ -11,7 +11,7 @@ globalThis.sbRemote = (() => {
   const ANON = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imdyc3BtanV1cWZ2amt3bHN3aW9qIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODc2NjUyNTYsImV4cCI6MjEwMzI0MTI1Nn0.19IwDPKIUcvnM4yaEVYg2-l2d5pmTDqYfG7dGlhzx8s";
   const headers = { apikey: ANON, Authorization: `Bearer ${ANON}`, "Content-Type": "application/json" };
   const call = async (query, opts = {}) => {
-    const res = await fetch(BASE + query, { ...opts, cache: "no-store", headers: { ...headers, ...opts.headers } });
+    const res = await fetch(BASE + query, { signal: AbortSignal.timeout(10000), ...opts, cache: "no-store", headers: { ...headers, ...opts.headers } });
     if (!res.ok) throw new Error(`database said ${res.status}`);
     return res;
   };

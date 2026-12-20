@@ -1290,7 +1290,8 @@ does exactly what the toolbar button does.
   pressed (`run-saving`), then are refused, as nobody could say what was saved. Cancelling
   moves Payroller's tab off the page, which is what kills the filler. The next run fetches
   the week and asks its questions afresh. `inTurn` keeps a cancel from landing while the
-  run is moving between phases. The PC looks for messages every 3 seconds during a run.
+  run is moving between phases. The PC looks for messages every 3 seconds during a run, and
+  every second while a question is open.
 - **The phone reloads itself after a commit.** Its copy is older than the PC's by then, and
   an edit there would save the old figures back over the new ones.
 - **Whether the PC is on** is a third row, `remote-alive`: the extension writes the time
@@ -1332,7 +1333,13 @@ password and phone-code steps in `signIn` only matter if Payroller shows its own
 the phone, as that is where the code gets copied. Checking a code has no reCAPTCHA (sending one
 does, so it never presses Resend). It presses nothing: the page checks the code itself once six
 digits are in. Three tries, then it is left to him. `run-mine` from a freshly loaded page drops
-any question the page before it asked. Read from the site's public code, **not yet seen live**.
+any question the page before it asked. Seen live, 20 Dec 2026: the phone was asked for the code.
+A paste or keyboard suggestion sends itself (`codeChanged`: more than one character at once);
+typed digits wait for Send code. The suggestion is the iPhone's own, from `one-time-code`, and
+a page can't offer the clipboard there.
+
+**The phone looks again the moment the app is reopened** (`back` in `RemoteRun`). An iPhone can
+leave a request from before the switch hanging, and the next look used to wait for it.
 
 The phone shows an **Open remote desktop** link whenever the run waits for a sign-in or
 Payroller's page isn't showing (`needsPC`, matched on the message's wording, so keep "sign in"

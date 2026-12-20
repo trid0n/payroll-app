@@ -7067,13 +7067,18 @@ function RemoteRun({ T, S }) {
 
   useEffect(() => {
     if (!code) return undefined;
-    let off = false, timer;
+    let off = false, timer, latest = 0;
     const look = async () => {
+      // Only the newest look counts: one cut off by leaving the app can hang for a long time.
+      const mine = ++latest, old = () => off || mine !== latest;
+      let wait = 3000;
+      clearTimeout(timer);
       try {
         if (!document.hidden) {
           await loadRemote();
           const [s, beat] = await Promise.all([window.sbRemote.STATUS, window.sbRemote.ALIVE].map((r) => window.sbRemote.get(code, r)));
-          if (off) return;
+          if (old()) return;
+          if (s && !s.done) wait = 1500;
           setAlive(beat ? beat.at : 0);
           setErr(s ? "" : "The PC isn't paired with this phone any more. Forget this PC, then pair again.");
           if (s) {
@@ -7085,25 +7090,36 @@ function RemoteRun({ T, S }) {
             if (s.committed && s.committed !== firstCommit.current) { window.location.reload(); return; }
           }
         }
-      } catch (e) { if (!off) setErr("No connection."); }
-      if (off) return;
+      } catch (e) { if (!old()) setErr("No connection."); }
+      if (old()) return;
       tick((n) => n + 1);
-      timer = setTimeout(look, 3000);
+      timer = setTimeout(look, wait);
     };
+    const back = () => { if (!document.hidden) look(); };
+    document.addEventListener("visibilitychange", back);
     look();
-    return () => { off = true; clearTimeout(timer); };
+    return () => { off = true; clearTimeout(timer); document.removeEventListener("visibilitychange", back); };
   }, [code]);
 
   // One tap: an iPhone shows its own Paste bubble first, and nothing is read without it.
+  const sendCode = (q, text) => {
+    const whole = text.replace(/[\s-]/g, "");
+    const found = /^\d{6}$/.test(whole) ? [whole] : [...new Set((text.match(/\d+/g) || []).filter((d) => d.length === 6))];
+    if (found.length !== 1) { setPasteErr("There's no 6-digit code in what you copied. Copy just the code, then try again."); return; }
+    send({ type: "answer", for: q.id, value: found[0] });
+  };
+  // Several characters at once is a paste or the keyboard's own suggestion, so it goes
+  // straight off. Typed ones wait for Send code, in case of a slip.
+  const codeChanged = (q, text) => {
+    setPasteErr("");
+    if (text.length - typed.length > 1) sendCode(q, text); else setTyped(text);
+  };
   const pasteCode = async (q) => {
     setPasteErr("");
     let text = "";
     try { text = await navigator.clipboard.readText(); }
     catch (e) { setPasteErr("Your phone didn't allow the paste. Tap Paste code again, then Paste, or type the code in."); return; }
-    const whole = text.replace(/[\s-]/g, "");
-    const found = /^\d{6}$/.test(whole) ? [whole] : [...new Set((text.match(/\d+/g) || []).filter((d) => d.length === 6))];
-    if (found.length !== 1) { setPasteErr("There's no 6-digit code in what you copied. Copy just the code, then try again."); return; }
-    send({ type: "answer", for: q.id, value: found[0] });
+    sendCode(q, text);
   };
   const send = async (msg) => {
     setPasteErr("");
@@ -7210,7 +7226,7 @@ function RemoteRun({ T, S }) {
       {answering && <div role="status" style={{ ...line, color: T.textDim }}>Sending your answer…</div>}
       {q && !answering && q.kind === "code" && (
         <form style={col} onSubmit={(e) => { e.preventDefault(); if (typed.trim()) send({ type: "answer", for: q.id, value: typed.trim() }); }}>
-          <input style={box} value={typed} onChange={(e) => setTyped(e.target.value)} aria-label="Sign-in code" inputMode="numeric" autoComplete="one-time-code" />
+          <input style={box} type="text" id="one-time-code" name="one-time-code" value={typed} onChange={(e) => codeChanged(q, e.target.value)} aria-label="Sign-in code" inputMode="numeric" autoComplete="one-time-code" />
           <div style={{ display: "flex", gap: 10 }}>
             <button type="button" className="sb-btn-hover" style={S.btnPrimary} onClick={() => pasteCode(q)}>Paste code</button>
             <button type="submit" className="sb-btn-hover" style={S.btnSecondary}>Send code</button>
