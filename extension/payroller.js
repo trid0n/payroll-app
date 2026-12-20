@@ -472,7 +472,16 @@
   // The periods ("12 Dec 2026 - 18 Dec 2026") shown anywhere inside root.
   const periods = (root) => [...root.querySelectorAll("*")].filter((e) => !e.children.length)
     .map((e) => PERIOD.exec(e.textContent.trim())).filter(Boolean).map((m) => ({ text: m[0], from: iso(m[1]), to: iso(m[2]) }));
-  const coversWeek = (p) => p.from <= week.dateFrom && week.dateTo <= p.to;
+  const coversWeek = (p) => p.from <= week.dateFrom && week.dateTo <= p.to && (!week.payWeekEnd || p.to === week.payWeekEnd);
+  let reviewGross = null; // "$11,767.52", as the Review screen had it
+
+  /* The pay runs list. A row is "Ending 18 Dec 2026", the payment date, the money and a
+     status: "Saved" once it is finished with here, "STP Reported" once lodged. */
+  const payRows = () => [...document.querySelectorAll('[data-testid^="payroll-row-"]')].map((row) => {
+    const cells = [...row.querySelectorAll("td")].map((c) => c.textContent.trim());
+    const m = /Ending (\d{1,2} [A-Z][a-z]{2} \d{4})/.exec(cells[0]);
+    return { row, cells, ending: m && iso(m[1]), status: cells.filter(Boolean).pop() || "" };
+  });
 
   // Read once more, top to bottom, after everything has been typed: correcting a
   // later person must not have disturbed an earlier one.
@@ -524,6 +533,8 @@
     const shown = await until(() => modal() && periods(modal()).length && periods(modal()), 10000);
     if (!shown) fail("couldn't read the pay period on the Review screen");
     if (!shown.every(coversWeek)) fail(`this pay run is for ${shown[0].text}, not the week that was sent`);
+    const grossBox = leaf(modal(), "Gross earnings")?.parentElement;
+    reviewGross = /-?\$[\d,]+\.\d\d/.exec(grossBox?.textContent || "")?.[0] || null;
     const ready = await until(() => save() && !save().disabled && seen(save()), 10000);
     // "Save and send payslips" sits right beside it.
     if (!ready || save().textContent.trim() !== "Save") fail("couldn't find the Save button");
@@ -576,7 +587,7 @@
     <div class="p"><b>Fill from timesheet</b><div class="w"></div><button class="go">Fill and save this pay run</button><div class="msg" style="margin-top:8px"></div><div class="out"></div><button class="s close" style="display:none">Close</button></div>`;
   const $ = (q) => root.querySelector(q);
   const HINT = "Keep this tab open and don't scroll while it fills. It saves by itself if nothing needs a look. Payslips are not sent.";
-  let week = null, busy = false, maySubmit = false, finished = false;
+  let week = null, busy = false, maySubmit = false, finished = false, asking = false;
   const say = (text, cls = "n") => { $(".msg").textContent = text; $(".msg").className = `msg ${cls}`; };
   say(HINT);
 
@@ -703,6 +714,10 @@
     await pace();
     const left = await reviewAndSave();
     finished = true;
+    // Saved is only believed once the list says so, for this week and this total.
+    const end = week.payWeekEnd || week.dateTo;
+    const listed = await until(() => payRows().find((r) => r.ending === end && r.status === "Saved" && (!reviewGross || r.cells.includes(reviewGross))), 20000);
+    if (!listed) return say(`Save was pressed, but the pay runs list doesn't show ${week.label} as Saved${reviewGross ? ` at ${reviewGross}` : ""}. Check it there, then commit the week in the timesheet app yourself.${left}`, "warn");
     // bridge.js hands this to the timesheet app, which commits the week.
     if (week.record) await chrome.storage.local.set({ saved: { sentAt: week.sentAt, record: week.record } });
     const commit = week.record ? "The timesheet app commits the week, next time it is open if it is closed now." : "Commit the week in the timesheet app yourself.";
@@ -724,29 +739,81 @@
     // open pay run is on screen: never on the login page or while a page loads.
     // The one exception is the result of a save, which stays until it is closed.
     const canFill = !!week && cards().length > 0 && !reviewing();
-    const wanted = canFill || finished;
+    const wanted = canFill || finished || asking;
     $(".go").style.display = canFill && !finished ? "" : "none";
     $(".close").style.display = finished ? "" : "none";
     host.style.display = wanted ? "block" : "none";
     if (wanted && !host.isConnected) document.documentElement.append(host);
     else if (!wanted && host.isConnected) host.remove();
-    if (week) $(".w").textContent = `Week ${week.label}, ${week.people.filter(works).length} people worked`;
+    if (asking) $(".w").textContent = "";
+    else if (week) $(".w").textContent = `Week ${week.label}, ${week.people.filter(works).length} people worked`;
   };
   const timer = setInterval(refresh, 1000);
   refresh();
 
   /* ---------- the whole run, from the toolbar button ---------- */
-  /* Only in the tab background.js opened for it. Finds the pay runs list, makes the
-     week's pay run and fills it. A week that already has one is left alone, whatever
-     its status: it may be finished, or reported. */
+  /* Only in the tab background.js opened for it, and twice: first just to see whether
+     the week is already there, later to fill it. The edit screen shows no dates at all,
+     so they are checked on the screen before it, and again on Review after it. */
   const LIST = "/business/run/overview";
   const ask = (msg) => chrome.runtime.sendMessage(msg);
-  const payRows = () => [...document.querySelectorAll('[data-testid^="payroll-row-"]')];
+  const okToGoOn = async (text) => {
+    asking = true;
+    $(".out").replaceChildren();
+    say(text, "warn");
+    const answer = new Promise((done) => {
+      for (const [label, value] of [["OK, carry on", true], ["Stop", false]]) {
+        const b = document.createElement("button");
+        b.textContent = label; b.style.marginRight = "8px"; b.className = value ? "" : "s";
+        b.onclick = () => done(value);
+        $(".out").append(b);
+      }
+    });
+    await refresh();
+    const ok = await answer;
+    asking = false;
+    $(".out").replaceChildren(); say(HINT);
+    await refresh();
+    return ok;
+  };
+  const sameWeek = (p, run) => p.from === run.from && p.to === run.to;
+  // The box around a button that also shows the period it is for.
+  const periodBy = (button) => {
+    let box = button();
+    while (box && !periods(box).length) box = box.parentElement;
+    return box && periods(box)[0];
+  };
+  const openExisting = async (found, run) => {
+    press(found.row.querySelector("td span") || found.row);
+    // "Send all payslips" and "Report STP" sit beside this one.
+    const edit = () => [document.querySelector('[data-testid="edit-payrun-button"]')].find((b) => b && seen(b) && b.textContent.trim() === "Edit");
+    const p = await until(() => periodBy(edit), 15000);
+    if (!p) fail("couldn't read the dates on the pay run that's already there");
+    if (!sameWeek(p, run)) fail(`the pay run that opened is for ${p.text}, not ${week.label}. Nothing was changed`);
+    await pace();
+    press(edit());
+    if (!(await until(() => cards().length, 45000))) fail("Edit was pressed, but the pay run didn't open");
+  };
+  const openNew = async (run) => {
+    const fresh = [...document.querySelectorAll("button")].filter((b) => b.textContent.trim() === "New pay run" && seen(b));
+    if (fresh.length !== 1) fail("couldn't find the New pay run button");
+    press(fresh[0]);
+    const create = () => document.querySelector('[data-testid="createPayrun"]');
+    const p = await until(() => periodBy(create), 10000);
+    if (!p) fail("couldn't read the dates on the new pay run");
+    // Payroller offers the week after the last one. Any other week means one is
+    // missing or extra, which is for a person to sort out.
+    if (!sameWeek(p, run)) fail(`Payroller offered a pay run for ${p.text}, not ${week.label}. Nothing was created`);
+    if (create().textContent.trim() !== "Create" || create().disabled) fail("couldn't find the Create button");
+    if (!(await ask({ type: "run-step", step: "create" }))) fail("it had already pressed Create once");
+    press(create());
+    if (!(await until(() => cards().length && !create(), 45000))) fail("Create was pressed, but the pay run didn't open. Check the list before making another");
+  };
   const createRun = async () => {
-    const mine = await ask({ type: "run-mine" });
-    if (!mine) return;
+    const run = await ask({ type: "run-mine" });
+    if (!run) return;
     try {
-      if (mine.steps.includes("create")) fail("the page was reloaded part-way. Open that pay run and press Fill there");
+      if (run.steps.includes("create")) fail("the page was reloaded part-way. Open that pay run and press Fill there");
       // Signing in is theirs to do, and can land somewhere other than the list.
       const at = await until(() => {
         if (!location.pathname.startsWith("/business/")) return null;
@@ -758,34 +825,22 @@
         location.assign(LIST);
         return;
       }
-      await refresh();
-      if (!week?.payWeekEnd) fail("the week from the timesheet app isn't here");
-      const rowEnds = () => payRows().map((r) => /Ending (\d{1,2} \w{3} \d{4})/.exec(r.textContent)).map((m) => m && iso(m[1]));
-      if (!(await until(() => rowEnds().length && rowEnds().every(Boolean), 10000))) fail("couldn't read the pay runs list");
-      const row = payRows()[rowEnds().indexOf(week.payWeekEnd)];
-      if (row) {
-        const status = ["STP Reported", "Saved", "Draft"].find((s) => row.textContent.includes(s));
-        fail(`there is already a pay run for this week${status ? ` (${status})` : ""}, so it was left alone. To refill it, open it, press Edit, then Fill`);
+      if (!(await until(() => payRows().every((r) => r.ending), 10000))) fail("couldn't read the pay runs list");
+      const there = () => payRows().filter((r) => r.ending === run.to);
+      const nice = there()[0]?.cells[0].replace(/^.*Ending /, "");
+      if (there().length > 1) fail(`there are two pay runs ending ${nice}. Nothing was changed`);
+      if (there().length && /STP|report|lodg/i.test(there()[0].status)) fail(`the pay run ending ${nice} is already reported to the ATO (${there()[0].status}), so it was left alone`);
+      let approved = run.approved;
+      if (there().length && !approved) {
+        approved = await okToGoOn(`There is already a pay run ending ${nice} (${there()[0].status}, ${there()[0].cells[2]}). If you carry on, it is changed to match Jibble. No second one is made.`);
+        if (!approved) fail("nothing was changed");
       }
+      if (run.phase === "check") { await ask({ type: "run-checked", approved }); return; }
+
+      await refresh();
+      if (!week || week.payWeekEnd !== run.to) fail("the week from the timesheet app isn't the one this run is for");
       await pace();
-      const fresh = [...document.querySelectorAll("button")].filter((b) => b.textContent.trim() === "New pay run" && seen(b));
-      if (fresh.length !== 1) fail("couldn't find the New pay run button");
-      press(fresh[0]);
-      const create = () => document.querySelector('[data-testid="createPayrun"]');
-      const offered = () => {
-        let box = create();
-        while (box && !periods(box).length) box = box.parentElement;
-        return box && periods(box)[0];
-      };
-      const p = await until(offered, 10000);
-      if (!p) fail("couldn't read the dates on the new pay run");
-      // Payroller offers the week after the last one. Any other week means one is
-      // missing or extra, which is for a person to sort out.
-      if (p.to !== week.payWeekEnd || !coversWeek(p)) fail(`Payroller offered a pay run for ${p.text}, not ${week.label}. Nothing was created`);
-      if (create().textContent.trim() !== "Create" || create().disabled) fail("couldn't find the Create button");
-      if (!(await ask({ type: "run-step", step: "create" }))) fail("it had already pressed Create once");
-      press(create());
-      if (!(await until(() => cards().length && !create(), 45000))) fail("Create was pressed, but the pay run didn't open. Check the list before making another");
+      if (there().length) await openExisting(there()[0], run); else await openNew(run);
       // The staff arrive in pieces, so wait for them to stop changing.
       let last = "", since = performance.now();
       await until(() => {

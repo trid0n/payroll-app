@@ -25,7 +25,7 @@ chrome.storage.onChanged.addListener((changes) => {
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   if (msg.type === "jibble") toPage(msg);
   // The toolbar button. An app still loading asks for itself once it is ready.
-  if (msg.type === "auto") { if (pageReady) toPage({ type: "auto" }); reply(pageReady); }
+  if (msg.type === "auto") { if (pageReady) toPage({ type: "auto", week: msg.week }); reply(pageReady); }
 });
 
 window.addEventListener("message", async (ev) => {
@@ -34,8 +34,10 @@ window.addEventListener("message", async (ev) => {
   if (!d || d.source !== "sb-timesheet") return;
   if (d.type === "ready") {
     pageReady = true; deliver();
-    if (await chrome.runtime.sendMessage({ type: "run-ready" }).catch(() => false)) toPage({ type: "auto" });
+    const week = await chrome.runtime.sendMessage({ type: "run-ready" }).catch(() => null);
+    if (week) toPage({ type: "auto", week });
   }
+  if (d.type === "autoLook") chrome.runtime.sendMessage({ type: "run-look" }).catch(() => {});
   if (d.type === "autoEnd") chrome.runtime.sendMessage({ type: "run-end" }).catch(() => {});
   if (d.type === "committed") {
     const { saved } = await chrome.storage.local.get("saved");

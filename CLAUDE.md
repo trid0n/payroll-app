@@ -1197,32 +1197,44 @@ and that closing the tab beats Jibble's own download.
 
 Liam: "press one button … have it open up everything it needs and do it all". The
 extension's toolbar icon (`icon.png`, the bird cropped from `logo.png`) does it.
-`background.js` holds the run in `storage.session` as `run`: the app tab, the
-Payroller tab and the steps already taken. Pressing it mid-run shows the tab it is up
-to instead of starting a second run.
+`background.js` fixes the week at the press (`lastWeek`) and holds the run in
+`storage.session` as `run`. Pressing it mid-run shows the tab it is up to instead of
+starting a second run. Three phases:
 
-1. It uses the app tab that is already open, or opens one. The app (`startAutoRef`)
-   fetches from Jibble, or uses the week already on screen, which may have been
-   corrected by hand.
-2. The effect below `sendToPayroller` moves it on. Km and overnight questions and
-   unmatched names make it **wait**, and it carries on once they are answered.
-3. `createRun` in `payroller.js` opens `/business/run/overview`, presses **New pay
-   run**, checks the dates Payroller offers, presses **Create** once, then fills and
-   saves as usual. The app commits the week.
+1. **check** - Payroller's pay runs list is read first, at Liam's request, before
+   anything is fetched. If the week is there it shows the status and total and waits for
+   **OK, carry on**. Once OK'd, that pay run is edited; a second is never made. One that
+   is STP Reported is a stop, not a question, as it has gone to the ATO.
+2. **app** - the app's tab works **in the background** (Liam: "maybe there's no need to
+   open the payroller app"). It only comes forward (`autoLook`) for a km, overnight or
+   name question, if the week is already committed here, or if it stopped. The pay maths
+   lives in the app, so its tab has to exist: don't copy the engine into the extension.
+   A week already on screen is used as it is, since it may have been corrected by hand.
+3. **fill** - the list is loaded afresh, then either Edit on the existing pay run
+   (`openExisting`) or New pay run and Create, once (`openNew`).
 
-**It stops, saying why, when:** the week is already committed; a shift has no
-clock-out (the parser drops those, as they have no hours; `unfinished` names them); one
-shift is over 24 hours; Payroller already has a pay run ending that Friday, whatever its
-status; or it offers any other week. Everything the filler stops for still applies, so
-a week Brytnie works is always finished by hand.
+**Dates are checked at every step:** the export request, every shift in the file, the list
+row, the period on the View or New pay run screen, and Review before Save. **The edit
+screen shows no dates at all**, which is why the screens either side of it are used.
+
+**Saved is only believed from the list** (Liam's screenshot of a finished row): this week,
+status "Saved", and the gross total Review showed. Otherwise the week is not
+auto-committed and it says so.
+
+**It also stops for:** a shift with no clock-out (the parser drops those, as they have no
+hours; `unfinished` names them), one shift over 24 hours, two pay runs for the week, or any
+other week offered. Everything the filler stops for still applies, so a week Brytnie works
+is always finished by hand. Redoing a committed week does not change the committed sheet:
+the line shown says to delete it in Km's History and commit again.
 
 The missing clock-out check only runs here. A week uploaded by hand still drops
 those shifts without saying so.
 
-**Seen on real Payroller:** the list (`payroll-row-N`, "Ending 18 Dec 2026", a status)
-and the New pay run box (`createPayrun`, with the period as one line of text). **Not
-yet seen:** what happens after Create, which is assumed to open the edit screen, and
-where signing in lands.
+**Seen on real Payroller:** the list, the View screen of a saved pay run, Edit opening from
+it, and the New pay run box. "Report STP" and "Send all payslips" sit beside Edit, so it
+is found by `edit-payrun-button`. **Not yet seen:** what happens after Create, which is
+assumed to open the edit screen; where signing in lands; and whether the list refreshes
+by itself after a save.
 
 `sweep` used to wait a fixed 120ms after each scroll and skipped people when the page
 drew slowly. `drawn` waits for a card across the middle of the list and for the set

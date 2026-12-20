@@ -52,7 +52,8 @@ for about 10 minutes, then sign in again. Don't use the router's pinhole Reset
 button. In a hurry, use your phone's hotspot.
 
 **Doing the whole week with one button:** pin the extension (puzzle icon in Chrome, then
-the pin) and press the bird. It gets the week from Jibble, loads it here, makes the pay
+the pin) and press the bird. It first checks whether
+Payroller already has that week, and asks before changing it. Then it gets the week from Jibble, loads it here, makes the pay
 run in Payroller, fills it, saves it and commits the week. Sign in if it asks, and answer
 any questions; it carries on by itself. If something looks wrong it stops and says why.
 It never sends payslips or reports STP.

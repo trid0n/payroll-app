@@ -1080,6 +1080,10 @@ function localTodayISO() {
 
 // The last day of the most recently FINISHED payroll week. On the week-end day
 // itself that week isn't done yet, so it returns the one before.
+function payWeekEndOf(iso) {
+  const [y, m, d] = iso.split("-").map(Number);
+  return addDaysISO(iso, (PAYROLL_WEEK_END_DOW - new Date(y, m - 1, d).getDay() + 7) % 7);
+}
 function lastCompletedWeekEnd(todayISO) {
   const [y, m, d] = todayISO.split("-").map(Number);
   const dow = new Date(y, m - 1, d).getDay();
@@ -3244,33 +3248,36 @@ function App() {
   const [jibble, setJibble] = useState(null); // { state: "busy" | "failed", text }
   const jibbleWeekTo = lastCompletedWeekEnd(localTodayISO());
   const jibbleWeekFrom = addDaysISO(jibbleWeekTo, -6);
-  const fetchJibble = () => {
+  // The dates are worked out at the press: a tab left open since last week still has
+  // last week's on its button.
+  const fetchJibble = (to = lastCompletedWeekEnd(localTodayISO())) => {
     setJibble({ state: "busy", text: "Opening Jibble…" });
-    window.postMessage({ source: "sb-timesheet", type: "jibbleFetch", from: jibbleWeekFrom, to: jibbleWeekTo }, window.location.origin);
+    window.postMessage({ source: "sb-timesheet", type: "jibbleFetch", from: addDaysISO(to, -6), to }, window.location.origin);
   };
   /* The whole week from one press of the extension's toolbar button: fetch it, import
      it, wait for any question only a person can answer, send it to Payroller. It
      stops, saying why, on anything that would put wrong figures in a pay run nobody
      is looking at. The effect that moves it along is below sendToPayroller. */
-  const [auto, setAuto] = useState(null); // { state: "running" | "stopped" | "sent", text, landed }
+  const [auto, setAuto] = useState(null); // { state: "running" | "asking" | "stopped" | "sent", text, week, landed }
   const refetchAuto = useRef(false);
   const stopAuto = (text) => {
     setAuto({ state: "stopped", text });
     window.postMessage({ source: "sb-timesheet", type: "autoEnd" }, window.location.origin);
   };
   const startAutoRef = useRef(null);
-  startAutoRef.current = () => {
+  startAutoRef.current = (week) => {
     if (auto && auto.state === "running") return;
     setActiveTab("sec-import");
-    if (committedSheets.some((s) => s.dateFrom <= jibbleWeekTo && s.dateTo >= jibbleWeekFrom)) {
-      stopAuto(`${formatWeekRange(jibbleWeekFrom, jibbleWeekTo)} is already committed, so there was nothing to do.`);
+    // Asked only once: an OK given in Payroller for the same week covers this too.
+    if (!week.approved && committedSheets.some((s) => s.dateFrom <= week.to && s.dateTo >= week.from)) {
+      setAuto({ state: "asking", week, text: `${formatWeekRange(week.from, week.to)} is already committed here. Carry on and do it again?` });
       return;
     }
     // A week already on screen may have been corrected by hand, so it is used as it
     // is, unless the last run stopped on something that had to be fixed in Jibble.
-    if (shifts.length === 0 || refetchAuto.current) { resetImport(); fetchJibble(); }
+    if (shifts.length === 0 || refetchAuto.current) { resetImport(); fetchJibble(week.to); }
     refetchAuto.current = false;
-    setAuto({ state: "running" });
+    setAuto({ state: "running", week });
   };
 
   const onJibbleRef = useRef(null);
@@ -3279,7 +3286,7 @@ function App() {
     if (msg.state === "failed" && running) { setJibble(null); stopAuto(msg.text); return; }
     if (msg.state !== "done") { setJibble({ state: msg.state, text: msg.text }); return; }
     setJibble(null);
-    if (running) setAuto({ state: "running", landed: true });
+    if (running) setAuto({ ...auto, landed: true });
     // A file uploaded by hand while this was on its way wins.
     if (shifts.length === 0) applyImport(msg.name, msg.csv);
   };
@@ -3543,7 +3550,7 @@ function App() {
     window.postMessage({
       source: "sb-timesheet", type: "week", go: go === true,
       week: {
-        payWeekEnd: jibbleWeekTo,
+        payWeekEnd: payWeekEndOf(dates[dates.length - 1]),
         label: formatWeekRange(dates[0], dates[dates.length - 1]), sentAt: Date.now(),
         dateFrom: dates[0], dateTo: dates[dates.length - 1],
         // Comes back once Payroller has saved, and is what gets committed then: the
@@ -3559,7 +3566,7 @@ function App() {
     const onMessage = (ev) => {
       if (ev.source !== window || !ev.data || ev.data.source !== "sb-filler") return;
       if (ev.data.type === "saved") { commitSavedRef.current(ev.data); return; }
-      if (ev.data.type === "auto") { startAutoRef.current(); return; }
+      if (ev.data.type === "auto") { startAutoRef.current(ev.data.week); return; }
       if (ev.data.type) return;
       setPayrollerSent(ev.data.ok ? "ok" : "failed");
       if (!ev.data.ok) setAuto((a) => (a && a.state === "sent" ? { state: "stopped", text: "Couldn't pass the week to Payroller. Reload this page and press the button again." } : a));
@@ -3576,7 +3583,13 @@ function App() {
       if (auto.landed) stopAuto(parseOk ? "Jibble has no shifts for that week." : parseMsg);
       return;
     }
-    if (!importWeekCheck || !importWeekCheck.correct) { stopAuto("The week loaded here isn't the week just gone. Reload the page, then press the button again."); return; }
+    // Every shift, not just the first and last: one stray date is enough to stop.
+    const stray = shifts.find((s) => s.dateISO < auto.week.from || s.dateISO > auto.week.to);
+    if (stray) {
+      refetchAuto.current = true;
+      stopAuto(`The shifts here aren't all from ${formatWeekRange(auto.week.from, auto.week.to)} (${stray.name} has one on ${formatWeekRange(stray.dateISO, stray.dateISO).split(" - ")[0]}). Press the button again to fetch the right week.`);
+      return;
+    }
     const who = (list) => list.map((s) => `${s.name} (${formatWeekRange(s.dateISO, s.dateISO).split(" - ")[0]})`).join(", ");
     if (unfinishedShifts.length) {
       refetchAuto.current = true;
@@ -3593,12 +3606,19 @@ function App() {
     if (unmatchedCsvPeople.length || reviewOpen) return; // theirs to answer; this runs again after
     sendToPayroller(true);
     setAuto({ state: "sent" });
-  }, [auto, shifts, unfinishedShifts, unmatchedCsvPeople, reviewOpen, importWeekCheck, parseOk]);
+  }, [auto, shifts, unfinishedShifts, unmatchedCsvPeople, reviewOpen, parseOk]);
   const autoText = !auto ? "" : auto.state === "stopped" ? `Stopped: ${auto.text}`
+    : auto.state === "asking" ? auto.text
     : auto.state === "sent" ? "Sent to Payroller. It carries on in that tab."
     : unmatchedCsvPeople.length ? "Waiting for you: a name in Jibble isn't on the roster. Press the people icon to see everyone, pick who it is, and it carries on."
     : reviewOpen ? "Waiting for you: answer the questions below and it carries on."
     : (jibble && jibble.text) || "Doing the week…";
+
+  // The extension runs this tab in the background, so it has to ask to be seen.
+  const autoNeedsYou = !!auto && (auto.state === "asking" || (auto.state === "running" && shifts.length > 0 && (unmatchedCsvPeople.length > 0 || reviewOpen)));
+  useEffect(() => {
+    if (autoNeedsYou) window.postMessage({ source: "sb-timesheet", type: "autoLook" }, window.location.origin);
+  }, [autoNeedsYou]);
 
   const buildSheetRecord = () => {
     const dates = shifts.map((s) => s.dateISO).filter(Boolean).sort();
@@ -3647,7 +3667,7 @@ function App() {
     const already = committedSheets.some((s) => s.id === record.id || (s.dateFrom <= record.dateTo && s.dateTo >= record.dateFrom));
     const loaded = shifts.map((s) => s.dateISO).filter(Boolean).sort();
     setAuto(null);
-    setAutoCommitted(already ? `${label} was already committed, so it wasn't added again.` : `${label} committed, now that Payroller has saved it.`);
+    setAutoCommitted(already ? `${label} was already committed, so it wasn't added again. If its hours or km changed, delete it in Km's History, then commit it again here.` : `${label} committed, now that Payroller has saved it.`);
     if (!already) await commitRecord(record, loaded[0] === record.dateFrom && loaded[loaded.length - 1] === record.dateTo);
     window.postMessage({ source: "sb-timesheet", type: "committed", sentAt }, window.location.origin);
   };
@@ -4382,7 +4402,14 @@ function App() {
       <div className="sb-pagepad" style={{ maxWidth: 1440, margin: "0 auto", padding: "24px", display: "flex", flexDirection: "column", gap: 18 }}>
         {!storageReady && <div style={{ fontSize: 13, color: T.textDim }}>Loading saved settings…</div>}
         {autoCommitted && <div className="sb-card" style={S.cardStyle}><span style={{ color: T.good, fontSize: 13, fontWeight: 600 }}>{autoCommitted}</span></div>}
-        {autoText && <div className="sb-card" style={S.cardStyle} role="status"><span style={{ color: auto.state === "stopped" ? T.warn : T.textDim, fontSize: 13, fontWeight: 600 }}>{autoText}</span></div>}
+        {autoText && <div className="sb-card" style={S.cardStyle} role="status"><span style={{ color: auto.state === "stopped" || auto.state === "asking" ? T.warn : T.textDim, fontSize: 13, fontWeight: 600 }}>{autoText}</span>
+          {auto.state === "asking" && (
+            <div style={{ display: "flex", gap: 10, justifyContent: "center", marginTop: 12 }}>
+              <button className="sb-btn-hover" style={S.btnPrimary} onClick={() => startAutoRef.current({ ...auto.week, approved: true })}>OK, carry on</button>
+              <button className="sb-btn-hover" style={S.btnSecondary} onClick={() => stopAuto("nothing was changed.")}>Stop</button>
+            </div>
+          )}
+        </div>}
         {saveErr && <div className="sb-card" style={S.cardStyle}><span style={{ color: T.warn, fontSize: 13 }}>{saveErr}</span></div>}
 
         {/* Shown on every tab and on every open until the list is refilled — see
@@ -4518,7 +4545,7 @@ function App() {
               </button>
               <input ref={fileInputRef} type="file" accept=".csv,text/csv" onChange={onFileChange} style={{ display: "none" }} />
               {canFetchJibble && (
-                <button className="sb-btn-hover" style={S.btnSecondary} onClick={fetchJibble}>
+                <button className="sb-btn-hover" style={S.btnSecondary} onClick={() => fetchJibble()}>
                   Get {formatWeekRange(jibbleWeekFrom, jibbleWeekTo)} from Jibble
                 </button>
               )}
