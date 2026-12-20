@@ -1314,8 +1314,10 @@ does exactly what the toolbar button does.
   the week and asks its questions afresh. `inTurn` keeps a cancel from landing while the
   run is moving between phases. The PC looks for messages every 3 seconds during a run, and
   every second while a question is open.
-- **The phone reloads itself after a commit.** Its copy is older than the PC's by then, and
-  an edit there would save the old figures back over the new ones.
+- **After a commit the phone takes in the new figures without reloading** (`storage.refresh`,
+  `takeInCommit`). Its copy is older than the PC's by then, and an edit there would save the old
+  figures back over the new ones, so saving is refused until the refresh succeeds and Undo is
+  cleared. It used to reload the page; Liam wanted the finished steps left on screen.
 - **Whether the PC is on** is a third row, `remote-alive`: the extension writes the time
   there every half minute, locked like the others, and the phone calls it off after 100
   seconds of silence. It really means Chrome is running, so the wording says so. Nothing

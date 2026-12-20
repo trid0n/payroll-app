@@ -342,6 +342,7 @@ const store = {
   lastRequested: null,     // most recent value passed to set()
   lastConfirmed: null,     // most recent value a set() confirmed had landed
   loadFailed: false,
+  outdated: false,         // another device has saved since, and refresh() hasn't caught up
   writeChain: Promise.resolve(),
 };
 
@@ -383,6 +384,7 @@ window.storage = {
   },
   async set(key, value) {
     if (store.loadFailed) throw new Error('refusing to save: the initial load failed');
+    if (store.outdated) throw new Error('refusing to save: newer figures are still loading');
     store.cachedValue = value;
     store.lastRequested = value;
     slog('set:queued', { bytes: value.length });
@@ -399,6 +401,22 @@ window.storage = {
     store.writeChain = run.catch(function () {});
     await run;
     return { key: key, value: value };
+  },
+  // Takes in what another device has just saved, without reloading the page. Saving is
+  // refused from the call until it succeeds, retries included, as anything on screen until
+  // then is the old figures and would go back over the new ones.
+  async refresh() {
+    if (store.loadFailed) throw new Error('the initial load failed');
+    store.outdated = true;
+    const run = store.writeChain.then(async function () {
+      const blob = await loadEverything();
+      store.lastRequested = null;          // nothing from before this is worth stashing
+      clearStash();
+      store.outdated = false;
+      return blob;
+    });
+    store.writeChain = run.catch(function () {});
+    return run;
   },
   async delete(key) {
     let res = await sb.from('committed_sheets').delete().neq('id', '');
@@ -2361,23 +2379,33 @@ function App() {
   const [bumpSummary, setBumpSummary] = useState(null);
   const [brokenShiftSummary, setBrokenShiftSummary] = useState(null);
 
+  const applyConfig = (cfg) => {
+    if (cfg.levels) setLevels(cfg.levels);
+    if (cfg.levelOrder) setLevelOrder(cfg.levelOrder);
+    if (cfg.roster) setRoster(cfg.roster);
+    if (cfg.aliases) setAliases({ ...DEFAULT_ALIASES, ...cfg.aliases });
+    if (cfg.holidays) setHolidays(cfg.holidays);
+    if (cfg.kmSettings) setKmSettings(cfg.kmSettings);
+    if (cfg.allowances) setAllowances(cfg.allowances);
+    if (cfg.committedSheets) setCommittedSheets(cfg.committedSheets);
+    if (cfg.themeMode) setThemeMode(cfg.themeMode);
+    if (cfg.lastBackupAt) setLastBackupAt(cfg.lastBackupAt);
+  };
+  // After the PC commits a week. Undo goes too: each step is a whole copy of the old figures.
+  const takeInCommit = async () => {
+    const cfg = JSON.parse(await window.storage.refresh());
+    applyConfig(cfg);
+    setUndoStack([]);
+    setSaveErr("");
+  };
+
   /* ---- load persisted config ---- */
   useEffect(() => {
     (async () => {
       try {
         const res = await window.storage.get(STORAGE_KEY, false);
         if (res && res.value) {
-          const cfg = JSON.parse(res.value);
-          if (cfg.levels) setLevels(cfg.levels);
-          if (cfg.levelOrder) setLevelOrder(cfg.levelOrder);
-          if (cfg.roster) setRoster(cfg.roster);
-          if (cfg.aliases) setAliases({ ...DEFAULT_ALIASES, ...cfg.aliases });
-          if (cfg.holidays) setHolidays(cfg.holidays);
-          if (cfg.kmSettings) setKmSettings(cfg.kmSettings);
-          if (cfg.allowances) setAllowances(cfg.allowances);
-          if (cfg.committedSheets) setCommittedSheets(cfg.committedSheets);
-          if (cfg.themeMode) setThemeMode(cfg.themeMode);
-          if (cfg.lastBackupAt) setLastBackupAt(cfg.lastBackupAt);
+          applyConfig(JSON.parse(res.value));
         }
       } catch (e) { /* first run */ } finally { setStorageReady(true); }
     })();
@@ -4633,7 +4661,7 @@ function App() {
               )}
             </div>
             </div></div>
-            {!canFetchJibble && nothingImported && <RemoteRun T={T} S={S} onRunning={setRemoteRunning} />}
+            {!canFetchJibble && nothingImported && <RemoteRun T={T} S={S} onRunning={setRemoteRunning} onCommitted={takeInCommit} />}
             {jibble && !auto && <div role="status" style={{ marginTop: nothingImported ? 0 : 12, fontSize: 13, color: jibble.state === "failed" ? T.warn : T.textDim }}>{jibble.text}</div>}
             {/* Only a failed import says anything here: no filename and no "CSV
                 loaded." on success (Liam) — the week check and the popup cover that. */}
@@ -7212,7 +7240,8 @@ function LiveView({ code, T, S }) {
 const remoteDesktopLink = (ua) => /iPhone|iPad|iPod/.test(ua) && !/CriOS/.test(ua)
   ? { href: "googlechromes://remotedesktop.google.com/access" }
   : { href: "https://remotedesktop.google.com/access", target: "_blank", rel: "noopener noreferrer" };
-function RemoteRun({ T, S, onRunning }) {
+let knownCommit = null; // the last commit this page's figures include. Out here to outlive a change of tab.
+function RemoteRun({ T, S, onRunning, onCommitted }) {
   const [code, setCode] = useState(() => { try { return localStorage.getItem(REMOTE_CODE_KEY) || ""; } catch (e) { return ""; } });
   const [pairingOpen, setPairingOpen] = useState(false);
   const [typed, setTyped] = useState("");
@@ -7224,7 +7253,6 @@ function RemoteRun({ T, S, onRunning }) {
   const [pasteErr, setPasteErr] = useState(""); // its own, as every look at the PC clears err
   const [alive, setAlive] = useState(0); // when the PC last checked in
   const [, tick] = useState(0);
-  const firstCommit = useRef(null); // the commit this page already had when it opened
   const pasteOpen = useRef(0); // when the phone's own paste prompt went up, 0 if it isn't
   // Folds the page's top bar away during a run. A ref, as it is worked out after the early return below.
   const busy = useRef(false);
@@ -7254,9 +7282,9 @@ function RemoteRun({ T, S, onRunning }) {
             setStatus(s);
             setSent((p) => (p && p.id === s.seen ? null : p));
             // A commit since this page opened means its figures are old, and an edit here
-            // would save them back over the new ones.
-            if (firstCommit.current === null) firstCommit.current = s.committed || 0;
-            if (s.committed && s.committed !== firstCommit.current) { window.location.reload(); return; }
+            // would save them back over the new ones. If it fails, the next look tries again.
+            if (knownCommit === null) knownCommit = s.committed || 0;
+            if (s.committed && s.committed !== knownCommit) { await onCommitted(); knownCommit = s.committed; }
           }
         }
       } catch (e) { if (!old()) setErr("No connection."); }
@@ -7315,7 +7343,7 @@ function RemoteRun({ T, S, onRunning }) {
   };
   const forget = () => {
     try { localStorage.removeItem(REMOTE_CODE_KEY); } catch (e) { /* nothing was kept */ }
-    setCode(""); setStatus(null); setAlive(0); setSent(null); setErr(""); firstCommit.current = null;
+    setCode(""); setStatus(null); setAlive(0); setSent(null); setErr(""); knownCommit = null;
   };
 
   const line = { fontSize: 13, lineHeight: 1.5, textAlign: "center", maxWidth: 420 };
