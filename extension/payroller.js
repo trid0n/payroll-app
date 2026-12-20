@@ -35,7 +35,7 @@
   // browser's own setter is used and the events React listens for are fired.
   const nativeSet = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
   const type = (input, value) => {
-    input.focus();
+    input.focus({ preventScroll: true });
     nativeSet.call(input, String(value));
     input.dispatchEvent(new Event("input", { bubbles: true }));
     input.dispatchEvent(new Event("change", { bubbles: true }));
@@ -47,7 +47,7 @@
   /* ---------- reading a card ---------- */
   const cards = () => [...document.querySelectorAll('[data-testid^="employee-payrun-card-"]')];
   const cardName = (c) => (c.querySelector('[data-testid^="employee-name-"]')?.textContent || "").trim();
-  const fields = (c) => [...c.querySelectorAll('input[name^="selectedPayRun.psl."]')];
+  const fields = (c) => [...c().querySelectorAll('input[name^="selectedPayRun.psl."]')];
   const field = (c, re) => fields(c).find((i) => re.test(i.name)) || null;
   const hourInput = (c) => field(c, /\.psl\.\d+\.h$/);
   const rateInput = (c) => field(c, /\.psl\.\d+\.r$/);
@@ -69,20 +69,63 @@
     num(hourInput(c).value) !== 0 || extraRows(c).length > 0 || allowanceRows(c).some((r) => num(r.units.value) !== 0);
 
   /* ---------- acting on a card ---------- */
+  /* Payroller takes cards out of the page when they are scrolled away, and closes
+     any open menu the moment the page scrolls. So a card is always looked up
+     afresh (c is a function, never an element), typing never scrolls, and a menu
+     is only opened once its button is in view and has stopped moving. */
   const fail = (msg) => { throw new Error(msg); };
+  const liveCard = (name) => () => cards().find((x) => cardName(x) === name) || fail("their card left the page while filling");
+
+  const scroller = () => {
+    let el = cards()[0];
+    while (el && !(el.scrollHeight > el.clientHeight + 5 && /auto|scroll/.test(getComputedStyle(el).overflowY))) el = el.parentElement;
+    return el || document.scrollingElement;
+  };
+  // Steps down the list, calling visit at each stop until it returns something.
+  // Chrome stops drawing a page that is not on screen, so cards would never
+  // appear: switching tabs pauses the fill instead of breaking it.
+  const onScreen = () => until(() => !document.hidden, Infinity);
+  const sweep = async (visit) => {
+    const box = scroller();
+    if (!box) return null;
+    box.scrollTop = 0;
+    for (let guard = 0; guard < 80; guard++) {
+      await onScreen();
+      await new Promise((r) => setTimeout(r, 120)); // Payroller draws the cards that came into view
+      const v = visit();
+      if (v) return v;
+      const before = box.scrollTop;
+      box.scrollTop = before + box.clientHeight * 0.6;
+      if (box.scrollTop <= before + 1) return null;
+    }
+    return null;
+  };
+  const intoView = async (get) => {
+    await onScreen();
+    get().scrollIntoView({ block: "center", behavior: "instant" });
+    let last = null, still = 0;
+    await until(() => {
+      const top = get().getBoundingClientRect().top;
+      still = top === last ? still + 1 : 0;
+      last = top;
+      return still >= 3;
+    }, 2000);
+  };
 
   const addItem = async (c, item, count) => {
     const before = count();
-    const opener = leaf(c, "Pay item") || fail("couldn't find the Pay item button");
-    // The menu can be drawn outside the card, and "Allowance" is also a row
-    // heading, so only text that wasn't there before the click counts.
-    const seen = new Set([...document.querySelectorAll("*")].filter((e) => !e.children.length && e.textContent.trim() === item));
-    opener.click();
-    const choice = await until(() =>
-      [...document.querySelectorAll("*")].find((e) => !e.children.length && e.textContent.trim() === item && !seen.has(e)));
-    if (!choice) fail(`the Pay item menu didn't offer "${item}"`);
-    choice.click();
-    if (!(await until(() => count() === before + 1))) fail(`adding "${item}" didn't work`);
+    const opener = () => c().querySelector('[data-testid^="pay-item-button-"]') || fail("couldn't find the Pay item button");
+    const menu = () => document.querySelector('[data-testid^="pay-item-dropdown-"]');
+    for (let tries = 0; tries < 5; tries++) {
+      if (count() > before) break; // the last try landed late
+      if (!menu()) { await intoView(opener); opener().click(); }
+      const choice = await until(() => menu() && [...document.querySelectorAll('[data-testid^="pay-item-dropdown-"][data-testid*="-item-"]')]
+        .map((e) => leaf(e, item)).find(Boolean), 1000);
+      if (!choice) continue;
+      choice.click();
+      if (await until(() => count() > before, 2000)) break;
+    }
+    if (count() !== before + 1) fail(`adding "${item}" didn't work`);
   };
 
   // The bin sits beside the row's heading. Finding it through the heading matters:
@@ -96,27 +139,26 @@
     if (!(await until(() => count() === before - 1))) fail(`removing a "${heading}" row didn't work`);
   };
 
+  // trigger is a function for the same reason c is.
   const pick = async (trigger, wanted) => {
-    if (!trigger) fail(`couldn't find the dropdown for "${wanted}"`);
-    const testid = trigger.dataset.testid;
-    const row = trigger.closest('[data-testid="allowance-form"]');
-    const now = () => ((row && row.querySelector(`[data-testid="${testid}"]`)) || trigger).textContent.trim();
-    if (now() === wanted) return;
-    trigger.click();
-    const option = await until(() => {
-      const list = document.getElementById(trigger.getAttribute("aria-controls"));
-      return list && leaf(list, wanted);
-    });
-    if (!option) fail(`the dropdown didn't offer "${wanted}"`);
-    option.click();
-    if (!(await until(() => now() === wanted))) fail(`couldn't set the dropdown to "${wanted}"`);
+    const get = () => trigger() || fail(`couldn't find the dropdown for "${wanted}"`);
+    const now = () => get().textContent.trim();
+    for (let tries = 0; tries < 4 && now() !== wanted; tries++) {
+      const list = () => document.getElementById(get().getAttribute("aria-controls"));
+      if (!list()) { await intoView(get); get().click(); }
+      const option = await until(() => list() && leaf(list(), wanted), 1000);
+      if (!option) continue;
+      option.click();
+      await until(() => now() === wanted, 1500);
+    }
+    if (now() !== wanted) fail(`couldn't set a dropdown to "${wanted}"`);
   };
 
   const clearCard = async (c) => {
     while (extraRows(c).length) {
       let box = extraRows(c)[0].name;
-      while (box !== c && !leaf(box, "Extra hours")) box = box.parentElement;
-      if (box === c) fail("couldn't find the Extra hours row to clear");
+      while (box !== c() && !leaf(box, "Extra hours")) box = box.parentElement;
+      if (box === c()) fail("couldn't find the Extra hours row to clear");
       await removeRow(box, "Extra hours", () => extraRows(c).length);
     }
     type(hourInput(c), 0);
@@ -170,8 +212,8 @@
         const had = new Set(allowanceRows(c).map((r) => r.key));
         await addItem(c, "Allowance", count);
         const fresh = () => allowanceRows(c).find((r) => !had.has(r.key)) || fail("couldn't find the new break row");
-        await pick(fresh().typeBox, BREAK_TYPE);
-        await pick(fresh().optionBox, BREAK_TAX);
+        await pick(() => fresh().typeBox, BREAK_TYPE);
+        await pick(() => fresh().optionBox, BREAK_TAX);
         type(fresh().rate, b.rate);
         notes.push(`added a $${b.rate} break row`);
       }
@@ -198,7 +240,7 @@
     for (const x of person.extra) {
       await addItem(c, "Extra hours", () => extraRows(c).length);
       const row = extraRows(c).pop();
-      const opt = [...c.querySelectorAll('[data-testid^="extra-hours-option-"][role="combobox"]')].pop();
+      const opt = [...c().querySelectorAll('[data-testid^="extra-hours-option-"][role="combobox"]')].pop();
       if (!opt || opt.textContent.trim() !== "Ordinary hours") fail("the new row isn't set to Ordinary hours");
       type(row.name, x.name);
       type(row.hours, x.hours);
@@ -261,7 +303,7 @@
       .r { border-top: 1px solid #e5e7eb; padding: 7px 0 } .r:first-child { margin-top: 12px }
       .n { color: #4b5563; font-size: 12px } .ok { color: #1e7a4a } .warn { color: #b5502e }
     </style>
-    <div class="p"><b>Fill from timesheet</b><div class="w"></div><button class="go">Fill this page</button><div class="out"></div></div>`;
+    <div class="p"><b>Fill from timesheet</b><div class="w"></div><button class="go">Fill this page</button><div class="n" style="margin-top:6px">Keep this tab open and don't scroll while it fills.</div><div class="out"></div></div>`;
   const $ = (q) => root.querySelector(q);
   let week = null, busy = false;
 
@@ -287,10 +329,12 @@
   };
 
   const runOne = async (name, line, replace) => {
-    const c = cards().find((x) => cardName(x) === name);
+    const c = liveCard(name);
+    const here = (await until(() => cards().some((x) => cardName(x) === name), 300)) ||
+      (await sweep(() => cards().some((x) => cardName(x) === name)));
     const person = matchPerson(name, week.people);
     let res;
-    if (!c) res = { state: "skipped", notes: ["no longer on this page"] };
+    if (!here) res = { state: "skipped", notes: ["no longer on this page"] };
     else if (!person) res = { state: "skipped", notes: ["no hours for this name in the week you sent"] };
     else if (!hourInput(c) || !rateInput(c)) res = { state: "skipped", notes: ["open their card first, it is collapsed"] };
     else {
@@ -310,7 +354,12 @@
   };
   $(".go").onclick = () => guarded(async () => {
     const out = $(".out"); out.replaceChildren();
-    const names = cards().map(cardName);
+    const names = [];
+    // By test id, so a card seen at two stops is counted once and two people
+    // who share a name are still two.
+    const found = new Map();
+    await sweep(() => { cards().forEach((c) => found.set(c.dataset.testid, cardName(c))); });
+    names.push(...found.values());
     for (const name of names) {
       const line = document.createElement("div"); out.append(line);
       if (names.filter((n) => n === name).length > 1) { show(line, name, { state: "skipped", notes: ["two people here have this name"] }); continue; }

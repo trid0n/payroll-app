@@ -1072,7 +1072,19 @@ fires `input`/`change`. Fields are found by `name` (`selectedPayRun.psl.N.h`,
 row's heading: the dropdown arrow in the same row is also a button, and was
 clicked by mistake the first time.
 
-**Seen on the live page:** typing hours, adding and deleting an Extra hours row.
+**Payroller closes any open menu when the page scrolls, and takes cards out of
+the DOM when they are scrolled away** (the staff list is virtualised). Both broke
+the first real run: focusing an off-screen box scrolled the page, which shut the
+Pay item menu ("the menu didn't offer Extra hours"), and a held card element went
+stale. It never showed in a tall window, so **test at about 650px high**. Hence:
+`focus({ preventScroll: true })`; `intoView` before opening any menu, with a
+retry; cards passed around as a function that looks the person up again; and
+`sweep` scrolling the list to find everyone. No scroll events fire in a tab that
+isn't on screen, so a fill pauses there, and a mock in a background pane tab
+fails in a way that looks like a bug.
+
+**Seen on the live page:** typing hours, and adding and deleting several Extra
+hours rows in a row at 650px high.
 **Only tested on a mock:** adding an Allowance row, setting its two dropdowns, and
 the whole run end to end.
 
