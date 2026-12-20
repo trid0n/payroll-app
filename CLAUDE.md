@@ -1193,6 +1193,41 @@ start request. **Not yet confirmed:** fetching the finished file from the storag
 address (worked out from Jibble's code), the login wait, switching organisation,
 and that closing the tab beats Jibble's own download.
 
+### The whole week from one button
+
+Liam: "press one button … have it open up everything it needs and do it all". The
+extension's toolbar icon (`icon.png`, the bird cropped from `logo.png`) does it.
+`background.js` holds the run in `storage.session` as `run`: the app tab, the
+Payroller tab and the steps already taken. Pressing it mid-run shows the tab it is up
+to instead of starting a second run.
+
+1. It uses the app tab that is already open, or opens one. The app (`startAutoRef`)
+   fetches from Jibble, or uses the week already on screen, which may have been
+   corrected by hand.
+2. The effect below `sendToPayroller` moves it on. Km and overnight questions and
+   unmatched names make it **wait**, and it carries on once they are answered.
+3. `createRun` in `payroller.js` opens `/business/run/overview`, presses **New pay
+   run**, checks the dates Payroller offers, presses **Create** once, then fills and
+   saves as usual. The app commits the week.
+
+**It stops, saying why, when:** the week is already committed; a shift has no
+clock-out (the parser drops those, as they have no hours; `unfinished` names them); one
+shift is over 24 hours; Payroller already has a pay run ending that Friday, whatever its
+status; or it offers any other week. Everything the filler stops for still applies, so
+a week Brytnie works is always finished by hand.
+
+The missing clock-out check only runs here. A week uploaded by hand still drops
+those shifts without saying so.
+
+**Seen on real Payroller:** the list (`payroll-row-N`, "Ending 18 Dec 2026", a status)
+and the New pay run box (`createPayrun`, with the period as one line of text). **Not
+yet seen:** what happens after Create, which is assumed to open the edit screen, and
+where signing in lands.
+
+`sweep` used to wait a fixed 120ms after each scroll and skipped people when the page
+drew slowly. `drawn` waits for a card across the middle of the list and for the set
+of cards to settle.
+
 ### Name matching (`matchNameToRoster`)
 
 In order: known alias lookup → exact name → slugified match → **first word only**

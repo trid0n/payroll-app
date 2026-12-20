@@ -123,13 +123,27 @@
   // Chrome stops drawing a page that is not on screen, so cards would never
   // appear: switching tabs pauses the fill instead of breaking it.
   const onScreen = () => until(() => !document.hidden, Infinity);
+  // Payroller draws the cards that came into view in its own time, and on a slow
+  // moment a fixed wait skipped people. So: until a card is across the middle of the
+  // list and the set of cards has stopped changing.
+  const drawn = async (box) => {
+    const r = box === document.scrollingElement ? { top: 0, bottom: innerHeight } : box.getBoundingClientRect();
+    const mid = (Math.max(r.top, 0) + Math.min(r.bottom, innerHeight)) / 2;
+    let last = null, since = 0;
+    await until(() => {
+      const now = cards().map((c) => c.dataset.testid + cardName(c)).join();
+      if (now !== last) { last = now; since = performance.now(); }
+      const there = cards().some((c) => { const b = c.getBoundingClientRect(); return b.top <= mid && b.bottom >= mid; });
+      return there && performance.now() - since > 120;
+    }, 2000);
+  };
   const sweep = async (visit) => {
     const box = scroller();
     if (!box) return null;
     box.scrollTop = 0;
     for (let guard = 0; guard < 80; guard++) {
       await onScreen();
-      await new Promise((r) => setTimeout(r, 120)); // Payroller draws the cards that came into view
+      await drawn(box);
       const v = visit();
       if (v) return v;
       const before = box.scrollTop;
@@ -720,4 +734,73 @@
   };
   const timer = setInterval(refresh, 1000);
   refresh();
+
+  /* ---------- the whole run, from the toolbar button ---------- */
+  /* Only in the tab background.js opened for it. Finds the pay runs list, makes the
+     week's pay run and fills it. A week that already has one is left alone, whatever
+     its status: it may be finished, or reported. */
+  const LIST = "/business/run/overview";
+  const ask = (msg) => chrome.runtime.sendMessage(msg);
+  const payRows = () => [...document.querySelectorAll('[data-testid^="payroll-row-"]')];
+  const createRun = async () => {
+    const mine = await ask({ type: "run-mine" });
+    if (!mine) return;
+    try {
+      if (mine.steps.includes("create")) fail("the page was reloaded part-way. Open that pay run and press Fill there");
+      // Signing in is theirs to do, and can land somewhere other than the list.
+      const at = await until(() => {
+        if (!location.pathname.startsWith("/business/")) return null;
+        return location.pathname !== LIST ? "elsewhere" : payRows().length ? "list" : null;
+      }, 10 * 60 * 1000);
+      if (!at) fail("nobody signed in, or the pay runs list never appeared");
+      if (at === "elsewhere") {
+        if (!(await ask({ type: "run-step", step: "list" }))) fail("Payroller wouldn't open the pay runs list");
+        location.assign(LIST);
+        return;
+      }
+      await refresh();
+      if (!week?.payWeekEnd) fail("the week from the timesheet app isn't here");
+      const rowEnds = () => payRows().map((r) => /Ending (\d{1,2} \w{3} \d{4})/.exec(r.textContent)).map((m) => m && iso(m[1]));
+      if (!(await until(() => rowEnds().length && rowEnds().every(Boolean), 10000))) fail("couldn't read the pay runs list");
+      const row = payRows()[rowEnds().indexOf(week.payWeekEnd)];
+      if (row) {
+        const status = ["STP Reported", "Saved", "Draft"].find((s) => row.textContent.includes(s));
+        fail(`there is already a pay run for this week${status ? ` (${status})` : ""}, so it was left alone. To refill it, open it, press Edit, then Fill`);
+      }
+      await pace();
+      const fresh = [...document.querySelectorAll("button")].filter((b) => b.textContent.trim() === "New pay run" && seen(b));
+      if (fresh.length !== 1) fail("couldn't find the New pay run button");
+      press(fresh[0]);
+      const create = () => document.querySelector('[data-testid="createPayrun"]');
+      const offered = () => {
+        let box = create();
+        while (box && !periods(box).length) box = box.parentElement;
+        return box && periods(box)[0];
+      };
+      const p = await until(offered, 10000);
+      if (!p) fail("couldn't read the dates on the new pay run");
+      // Payroller offers the week after the last one. Any other week means one is
+      // missing or extra, which is for a person to sort out.
+      if (p.to !== week.payWeekEnd || !coversWeek(p)) fail(`Payroller offered a pay run for ${p.text}, not ${week.label}. Nothing was created`);
+      if (create().textContent.trim() !== "Create" || create().disabled) fail("couldn't find the Create button");
+      if (!(await ask({ type: "run-step", step: "create" }))) fail("it had already pressed Create once");
+      press(create());
+      if (!(await until(() => cards().length && !create(), 45000))) fail("Create was pressed, but the pay run didn't open. Check the list before making another");
+      // The staff arrive in pieces, so wait for them to stop changing.
+      let last = "", since = performance.now();
+      await until(() => {
+        const now = cards().map(cardName).join();
+        if (now !== last) { last = now; since = performance.now(); }
+        return now && performance.now() - since > 1500;
+      }, 20000);
+      await refresh();
+      await guarded(fillAndSave);
+    } catch (e) {
+      finished = true;
+      say(`Not finished: ${e.message}.`, "warn");
+    }
+    await ask({ type: "run-end" });
+    refresh();
+  };
+  createRun().catch(() => {}); // the extension was reloaded under this page
 })();

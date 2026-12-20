@@ -51,6 +51,12 @@ has probably been blocked. Turn the extension off, turn the router off at the wa
 for about 10 minutes, then sign in again. Don't use the router's pinhole Reset
 button. In a hurry, use your phone's hotspot.
 
+**Doing the whole week with one button:** pin the extension (puzzle icon in Chrome, then
+the pin) and press the bird. It gets the week from Jibble, loads it here, makes the pay
+run in Payroller, fills it, saves it and commits the week. Sign in if it asks, and answer
+any questions; it carries on by itself. If something looks wrong it stops and says why.
+It never sends payslips or reports STP.
+
 The same extension adds a **Get … from Jibble** button beside the upload button. It
 opens Jibble, exports last week's Time entries list and loads it here. If Jibble
 asks you to sign in, do that and it carries on.

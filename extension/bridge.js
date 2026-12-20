@@ -22,13 +22,21 @@ chrome.storage.onChanged.addListener((changes) => {
 });
 
 // The week on its way back from Jibble, and how it is going.
-chrome.runtime.onMessage.addListener((msg) => { if (msg.type === "jibble") toPage(msg); });
+chrome.runtime.onMessage.addListener((msg, sender, reply) => {
+  if (msg.type === "jibble") toPage(msg);
+  // The toolbar button. An app still loading asks for itself once it is ready.
+  if (msg.type === "auto") { if (pageReady) toPage({ type: "auto" }); reply(pageReady); }
+});
 
 window.addEventListener("message", async (ev) => {
   if (ev.source !== window || ev.origin !== location.origin) return;
   const d = ev.data;
   if (!d || d.source !== "sb-timesheet") return;
-  if (d.type === "ready") { pageReady = true; deliver(); }
+  if (d.type === "ready") {
+    pageReady = true; deliver();
+    if (await chrome.runtime.sendMessage({ type: "run-ready" }).catch(() => false)) toPage({ type: "auto" });
+  }
+  if (d.type === "autoEnd") chrome.runtime.sendMessage({ type: "run-end" }).catch(() => {});
   if (d.type === "committed") {
     const { saved } = await chrome.storage.local.get("saved");
     if (saved?.sentAt === d.sentAt) await chrome.storage.local.remove("saved");
@@ -41,7 +49,7 @@ window.addEventListener("message", async (ev) => {
   let ok = false;
   try {
     await chrome.storage.local.set({ week: d.week });
-    ok = true;
+    ok = d.go ? await chrome.runtime.sendMessage({ type: "run-pay" }) : true;
   } catch (e) { /* the extension was reloaded under this page; the app says so */ }
-  toPage({ ok });
+  toPage({ ok: !!ok });
 });

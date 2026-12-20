@@ -1213,7 +1213,10 @@ function parseTimeEntriesRows(rows) {
   }
   for (const k of Object.keys(open)) segments.push(open[k]);
   const shifts = segments.filter((s) => s.hours > 0);
-  return { shifts, skipped, format: "timeEntries" };
+  // No clock-out means no hours, so the filter above drops these without a word.
+  // A run nobody is watching has to stop for them.
+  const unfinished = segments.filter((s) => s.firstInMin !== null && s.lastOutMin === null).map((s) => ({ name: s.name, dateISO: s.dateISO }));
+  return { shifts, skipped, unfinished, format: "timeEntries" };
 }
 
 function parseDailyRawRows(rows) {
@@ -2423,9 +2426,11 @@ function App() {
 
   /* ---- CSV import ---- */
 
+  const [unfinishedShifts, setUnfinishedShifts] = useState([]);
   const handleParse = useCallback(
     (text) => {
-      const { shifts: parsed, error, skipped, format } = parseJibbleCSV(text);
+      const { shifts: parsed, error, skipped, format, unfinished } = parseJibbleCSV(text);
+      setUnfinishedShifts(unfinished || []);
       if (error) { setParseMsg(error); setParseOk(false); setShifts([]); setCsvFormat(null); return; }
       setShifts(parsed);
       setCsvFormat(format);
@@ -3243,10 +3248,38 @@ function App() {
     setJibble({ state: "busy", text: "Opening Jibble…" });
     window.postMessage({ source: "sb-timesheet", type: "jibbleFetch", from: jibbleWeekFrom, to: jibbleWeekTo }, window.location.origin);
   };
+  /* The whole week from one press of the extension's toolbar button: fetch it, import
+     it, wait for any question only a person can answer, send it to Payroller. It
+     stops, saying why, on anything that would put wrong figures in a pay run nobody
+     is looking at. The effect that moves it along is below sendToPayroller. */
+  const [auto, setAuto] = useState(null); // { state: "running" | "stopped" | "sent", text, landed }
+  const refetchAuto = useRef(false);
+  const stopAuto = (text) => {
+    setAuto({ state: "stopped", text });
+    window.postMessage({ source: "sb-timesheet", type: "autoEnd" }, window.location.origin);
+  };
+  const startAutoRef = useRef(null);
+  startAutoRef.current = () => {
+    if (auto && auto.state === "running") return;
+    setActiveTab("sec-import");
+    if (committedSheets.some((s) => s.dateFrom <= jibbleWeekTo && s.dateTo >= jibbleWeekFrom)) {
+      stopAuto(`${formatWeekRange(jibbleWeekFrom, jibbleWeekTo)} is already committed, so there was nothing to do.`);
+      return;
+    }
+    // A week already on screen may have been corrected by hand, so it is used as it
+    // is, unless the last run stopped on something that had to be fixed in Jibble.
+    if (shifts.length === 0 || refetchAuto.current) { resetImport(); fetchJibble(); }
+    refetchAuto.current = false;
+    setAuto({ state: "running" });
+  };
+
   const onJibbleRef = useRef(null);
   onJibbleRef.current = (msg) => {
+    const running = auto && auto.state === "running";
+    if (msg.state === "failed" && running) { setJibble(null); stopAuto(msg.text); return; }
     if (msg.state !== "done") { setJibble({ state: msg.state, text: msg.text }); return; }
     setJibble(null);
+    if (running) setAuto({ state: "running", landed: true });
     // A file uploaded by hand while this was on its way wins.
     if (shifts.length === 0) applyImport(msg.name, msg.csv);
   };
@@ -3482,7 +3515,7 @@ function App() {
      what gets filled in is what was read across. */
   const hasPayrollerFiller = document.documentElement.dataset.sbFiller === "1";
   const [payrollerSent, setPayrollerSent] = useState("");
-  const sendToPayroller = () => {
+  const sendToPayroller = (go) => {
     const dates = shifts.map((s) => s.dateISO).filter(Boolean).sort();
     // Everyone, not only who worked: the filler excludes the rest from the pay run,
     // and has to tell "no shifts" from a name it has never heard of.
@@ -3508,8 +3541,9 @@ function App() {
         };
       });
     window.postMessage({
-      source: "sb-timesheet", type: "week",
+      source: "sb-timesheet", type: "week", go: go === true,
       week: {
+        payWeekEnd: jibbleWeekTo,
         label: formatWeekRange(dates[0], dates[dates.length - 1]), sentAt: Date.now(),
         dateFrom: dates[0], dateTo: dates[dates.length - 1],
         // Comes back once Payroller has saved, and is what gets committed then: the
@@ -3525,14 +3559,46 @@ function App() {
     const onMessage = (ev) => {
       if (ev.source !== window || !ev.data || ev.data.source !== "sb-filler") return;
       if (ev.data.type === "saved") { commitSavedRef.current(ev.data); return; }
+      if (ev.data.type === "auto") { startAutoRef.current(); return; }
       if (ev.data.type) return;
       setPayrollerSent(ev.data.ok ? "ok" : "failed");
+      if (!ev.data.ok) setAuto((a) => (a && a.state === "sent" ? { state: "stopped", text: "Couldn't pass the week to Payroller. Reload this page and press the button again." } : a));
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
   }, []);
   // Sent figures go stale the moment one is edited, so the button resets.
   useEffect(() => { setPayrollerSent(""); }, [perEmployee, allowances]);
+
+  useEffect(() => {
+    if (!auto || auto.state !== "running") return;
+    if (!shifts.length) {
+      if (auto.landed) stopAuto(parseOk ? "Jibble has no shifts for that week." : parseMsg);
+      return;
+    }
+    if (!importWeekCheck || !importWeekCheck.correct) { stopAuto("The week loaded here isn't the week just gone. Reload the page, then press the button again."); return; }
+    const who = (list) => list.map((s) => `${s.name} (${formatWeekRange(s.dateISO, s.dateISO).split(" - ")[0]})`).join(", ");
+    if (unfinishedShifts.length) {
+      refetchAuto.current = true;
+      stopAuto(`No clock-out in Jibble for ${who(unfinishedShifts)}, so those hours are missing. Fix it in Jibble, then press the button again.`);
+      return;
+    }
+    // Usually a clock-out that came days late.
+    const long = shifts.filter((s) => s.hours > 24);
+    if (long.length) {
+      refetchAuto.current = true;
+      stopAuto(`Over 24 hours in one shift for ${who(long)}. Fix it in Jibble and press the button again, or if it's right, send the week yourself from the last card.`);
+      return;
+    }
+    if (unmatchedCsvPeople.length || reviewOpen) return; // theirs to answer; this runs again after
+    sendToPayroller(true);
+    setAuto({ state: "sent" });
+  }, [auto, shifts, unfinishedShifts, unmatchedCsvPeople, reviewOpen, importWeekCheck, parseOk]);
+  const autoText = !auto ? "" : auto.state === "stopped" ? `Stopped: ${auto.text}`
+    : auto.state === "sent" ? "Sent to Payroller. It carries on in that tab."
+    : unmatchedCsvPeople.length ? "Waiting for you: a name in Jibble isn't on the roster. Press the people icon to see everyone, pick who it is, and it carries on."
+    : reviewOpen ? "Waiting for you: answer the questions below and it carries on."
+    : (jibble && jibble.text) || "Doing the week…";
 
   const buildSheetRecord = () => {
     const dates = shifts.map((s) => s.dateISO).filter(Boolean).sort();
@@ -3580,6 +3646,7 @@ function App() {
     const label = formatWeekRange(record.dateFrom, record.dateTo);
     const already = committedSheets.some((s) => s.id === record.id || (s.dateFrom <= record.dateTo && s.dateTo >= record.dateFrom));
     const loaded = shifts.map((s) => s.dateISO).filter(Boolean).sort();
+    setAuto(null);
     setAutoCommitted(already ? `${label} was already committed, so it wasn't added again.` : `${label} committed, now that Payroller has saved it.`);
     if (!already) await commitRecord(record, loaded[0] === record.dateFrom && loaded[loaded.length - 1] === record.dateTo);
     window.postMessage({ source: "sb-timesheet", type: "committed", sentAt }, window.location.origin);
@@ -4315,6 +4382,7 @@ function App() {
       <div className="sb-pagepad" style={{ maxWidth: 1440, margin: "0 auto", padding: "24px", display: "flex", flexDirection: "column", gap: 18 }}>
         {!storageReady && <div style={{ fontSize: 13, color: T.textDim }}>Loading saved settings…</div>}
         {autoCommitted && <div className="sb-card" style={S.cardStyle}><span style={{ color: T.good, fontSize: 13, fontWeight: 600 }}>{autoCommitted}</span></div>}
+        {autoText && <div className="sb-card" style={S.cardStyle} role="status"><span style={{ color: auto.state === "stopped" ? T.warn : T.textDim, fontSize: 13, fontWeight: 600 }}>{autoText}</span></div>}
         {saveErr && <div className="sb-card" style={S.cardStyle}><span style={{ color: T.warn, fontSize: 13 }}>{saveErr}</span></div>}
 
         {/* Shown on every tab and on every open until the list is refilled — see
@@ -4455,7 +4523,7 @@ function App() {
                 </button>
               )}
             </div>
-            {jibble && <div role="status" style={{ marginTop: nothingImported ? 0 : 12, fontSize: 13, color: jibble.state === "failed" ? T.warn : T.textDim }}>{jibble.text}</div>}
+            {jibble && !auto && <div role="status" style={{ marginTop: nothingImported ? 0 : 12, fontSize: 13, color: jibble.state === "failed" ? T.warn : T.textDim }}>{jibble.text}</div>}
             {/* Only a failed import says anything here: no filename and no "CSV
                 loaded." on success (Liam) — the week check and the popup cover that. */}
             {parseMsg && !parseOk && <div style={{ marginTop: nothingImported ? 0 : 12, fontSize: 13.5, color: T.warn, fontWeight: 600 }}>{parseMsg}</div>}
