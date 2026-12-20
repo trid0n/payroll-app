@@ -55,7 +55,8 @@ button. In a hurry, use your phone's hotspot.
 the pin) and press the bird. It first checks whether
 Payroller already has that week, and asks before changing it. Then it gets the week from Jibble, loads it here, makes the pay
 run in Payroller, fills it, saves it and commits the week. Sign in if it asks, and answer
-any questions; it carries on by itself. In a week Brytnie works it also sets her 40% tax
+any questions; it carries on by itself. The timesheet app works out of sight, and only opens in
+a tab if it has a question or something stopped it. In a week Brytnie works it also sets her 40% tax
 and saves the pay run a second time. If something looks wrong it stops and says why.
 It never sends payslips or reports STP.
 

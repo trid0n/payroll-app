@@ -119,7 +119,7 @@ index.html                     the whole app. Edit this. Served as-is.
   └─ script #app-source        the React app, ~3,100 lines of JSX
 extension/                     Chrome extension that fills Payroller. See "The Payroller filler"
   ├─ remote.js                 also loaded by the app on a phone
-  └─ live.html / live.js       sends Watch live, only while a phone is watching
+  └─ live.html / live.js       unseen page: the app during a run, and Watch live
 logo.png                       the supplied Support Beyond artwork, untouched
 supabase/schema.sql            run this in the SQL Editor. Re-runnable.
 supabase/repair-columns.sql    run if saves start failing
@@ -1087,7 +1087,7 @@ extension. Plain files, no build step, installed from this folder via
   app sends the finished sheet record along with the week; after Save the extension
   stores it as `saved`, and `bridge.js` hands it back when the app says `ready` or
   straight away if it is open. The app ignores a week overlapping one already
-  committed, or km would double. A lock plus a 20s claim stops two open tabs both
+  committed, or km would double. `claim` in `background.js` stops two open tabs both
   committing it. A week he saves by hand is still committed by hand.
 - **A week Brytnie works is saved twice**, with her tax set in between. See "Setting her
   tax automatically". A crossing week, and a sleepover row it had to add
@@ -1234,13 +1234,32 @@ starting a second run. Three phases:
    anything is changed. If the week is there it shows the status and total and waits for
    **OK, carry on**. Once OK'd, that pay run is edited; a second is never made. One that
    is STP Reported is a stop, not a question, as it has gone to the ATO.
-2. **app** - the app's tab works **in the background** (Liam: "maybe there's no need to
-   open the payroller app"). It only comes forward (`autoLook`) for a km, overnight or
-   name question, if the week is already committed here, or if it stopped. The pay maths
-   lives in the app, so its tab has to exist: don't copy the engine into the extension.
+2. **app** - the app works **in an unseen page**, see below. The pay maths lives in the
+   app, so it has to be loaded somewhere: don't copy the engine into the extension.
    A week already on screen is used as it is, since it may have been corrected by hand.
 3. **fill** - the list is loaded afresh, then either Edit on the existing pay run
    (`openExisting`) or New pay run and Create, once (`openNew`).
+
+**The app runs unseen** (4.2; Liam: "is there a way to pull from the app like its open without
+opening it"). `live.html`, an offscreen page, loads the live app in a frame, with `bridge.js` in
+it, so there is still one copy of the pay rules.
+
+- `HIDDEN` stands in for a tab id. Chrome can't message a frame in there directly, so `toApp`
+  goes through `live.js`. Never pass `HIDDEN` to a `chrome.tabs` call.
+- Chrome allows one offscreen page, so Watch live shares it. It closes only once neither needs
+  it (`dropPage`); open and close only inside `inPage`.
+- **A real tab is used instead** (`moveToTab`) when one is already open, when the page hasn't
+  loaded within half a minute, when a run started at the PC has a question, when the toolbar
+  button is pressed part-way, and when the app stops a run, so the shifts can be seen. It
+  carries on with the Jibble file it already has. A run from the phone asks only on the phone.
+- It stays until the week is committed, then goes. A failed save is tried four more times; after
+  that the phone is told and a tab takes over (`commitInTab`).
+- `background.js` hands a saved week to one app only (`claim`). Other open copies then refresh,
+  or an edit in one would save old figures over it.
+- Tested by running the real extension in Edge with a throwaway profile (`--load-extension`,
+  `--headless=new`, driven over `--remote-debugging-port`), with stand-ins for Jibble and
+  Payroller. Worth doing again: a page can't stand in for how Chrome treats an offscreen frame.
+  **Not yet seen:** a run like this in his Chrome on the real sites.
 
 **Jibble is fetched from the moment the run starts** (`fetchEarly`), in a tab behind Payroller,
 whether or not the week is already there (Liam asked, as signing in takes a while). The file is

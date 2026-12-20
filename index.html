@@ -2431,7 +2431,8 @@ function App() {
           themeMode: next.themeMode ?? themeMode, lastBackupAt: next.lastBackupAt ?? lastBackupAt,
         }), false);
         setSaveErr("");
-      } catch (e) { setSaveErr("Couldn't save your settings — they'll still work for this session."); }
+        return true;
+      } catch (e) { setSaveErr("Couldn't save your settings — they'll still work for this session."); return false; }
     },
     [levels, levelOrder, roster, aliases, holidays, kmSettings, allowances, committedSheets, themeMode, lastBackupAt]
   );
@@ -3307,14 +3308,16 @@ function App() {
      is looking at. The effect that moves it along is below sendToPayroller. */
   const [auto, setAuto] = useState(null); // { state: "running" | "asking" | "stopped" | "sent", text, week, landed }
   const refetchAuto = useRef(false);
-  const stopAuto = (text) => {
+  const stopAuto = (text, chosen) => { // chosen: they said stop, so there's nothing to look into
     setAuto({ state: "stopped", text });
-    window.postMessage({ source: "sb-timesheet", type: "autoEnd", text: `Stopped: ${text}` }, window.location.origin);
+    window.postMessage({ source: "sb-timesheet", type: "autoEnd", chosen, text: `Stopped: ${text}` }, window.location.origin);
   };
   const startAutoRef = useRef(null);
   startAutoRef.current = (week) => {
     if (auto && auto.state === "running") return;
     setActiveTab("sec-import");
+    // Opened to show why a run the extension did out of sight stopped.
+    if (week.stopped) { setAuto({ state: "stopped", text: week.stopped.replace(/^Stopped: /, "") }); return; }
     // Asked only once: an OK given in Payroller for the same week covers this too.
     if (!week.approved && committedSheets.some((s) => s.dateFrom <= week.to && s.dateTo >= week.from)) {
       setAuto({ state: "asking", week, text: `${formatWeekRange(week.from, week.to)} is already committed here. Carry on and do it again?` });
@@ -3617,6 +3620,8 @@ function App() {
       // Cancelled from the phone. The next run gets the week afresh and asks again, as a
       // wrong answer may be why it was cancelled.
       if (ev.data.type === "autoStop") { setJibble(null); refetchAuto.current = true; setAuto((a) => a && { state: "stopped", text: "cancelled from the phone." }); return; }
+      // Committed out of sight, so this page's figures are old now. Until they are in, saving is refused.
+      if (ev.data.type === "refresh") { takeInCommit().catch(() => setSaveErr("A week was just committed, and this page couldn't load it. Reload the page.")); return; }
       if (ev.data.type === "answer") { answerRef.current(ev.data.id, ev.data.value); return; }
       if (ev.data.type === "auto") { startAutoRef.current(ev.data.week); return; }
       if (ev.data.type) return;
@@ -3704,7 +3709,7 @@ function App() {
     }
     if (!allowed(value)) return;
     if (id === "again") {
-      if (value === "yes") startAutoRef.current({ ...auto.week, approved: true }); else stopAuto("nothing was changed.");
+      if (value === "yes") startAutoRef.current({ ...auto.week, approved: true }); else stopAuto("nothing was changed.", true);
       return;
     }
     if (value === IGNORED_NAME) ignorePerson(unmatchedCsvPeople[0]); else setPersonMapping(id.slice("name::".length), value);
@@ -3746,7 +3751,7 @@ function App() {
     // inside that. Now that every change goes straight to the database, the file
     // was just noise on every commit — but the save still has to happen, so it is
     // called directly here rather than as a side effect of the backup.
-    await persist({ committedSheets: nextCommittedSheets, roster: nextRoster });
+    return persist({ committedSheets: nextCommittedSheets, roster: nextRoster });
   };
 
   /* The extension saved a pay run in Payroller, so the week it was filled from is
@@ -3762,7 +3767,19 @@ function App() {
     setAuto(null);
     const line = already ? `${label} was already committed, so it wasn't added again. If its hours or km changed, delete it in Km's History, then commit it again here.` : `${label} committed, now that Payroller has saved it.`;
     setAutoCommitted(line);
-    if (!already) await commitRecord(record, loaded[0] === record.dateFrom && loaded[loaded.length - 1] === record.dateTo);
+    let stored = already || await commitRecord(record, loaded[0] === record.dateFrom && loaded[loaded.length - 1] === record.dateTo);
+    // Nobody may be looking, so a dropped connection is tried again: the same copy, so no km twice.
+    for (let n = 1; !stored && n <= 4; n++) {
+      await new Promise((r) => setTimeout(r, 2000 * n));
+      const { value } = await window.storage.get(STORAGE_KEY);
+      stored = await window.storage.set(STORAGE_KEY, value).then(() => true, () => false);
+    }
+    if (!stored) {
+      setAutoCommitted("");
+      window.postMessage({ source: "sb-timesheet", type: "commitFailed", text: `Saved in Payroller, but ${label} couldn't be committed in the timesheet app. Open the app on the PC to try again.` }, window.location.origin);
+      return;
+    }
+    setSaveErr("");
     window.postMessage({ source: "sb-timesheet", type: "committed", sentAt, text: line }, window.location.origin);
   };
   useEffect(() => {
@@ -4515,7 +4532,7 @@ function App() {
           {auto.state === "asking" && (
             <div style={{ display: "flex", gap: 10, justifyContent: "center", marginTop: 12 }}>
               <button className="sb-btn-hover" style={S.btnPrimary} onClick={() => startAutoRef.current({ ...auto.week, approved: true })}>OK, carry on</button>
-              <button className="sb-btn-hover" style={S.btnSecondary} onClick={() => stopAuto("nothing was changed.")}>Stop</button>
+              <button className="sb-btn-hover" style={S.btnSecondary} onClick={() => stopAuto("nothing was changed.", true)}>Stop</button>
             </div>
           )}
         </div>}

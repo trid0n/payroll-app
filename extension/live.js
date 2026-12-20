@@ -1,6 +1,24 @@
-/* The sending end of Watch live: an unseen page background.js opens only while a phone is
-   watching, as the extension's background can't hold a video call itself. It is handed
-   pictures of Payroller's tab and sends them to the phone as video. Nothing is kept. */
+/* An unseen page with two jobs, as Chrome allows an extension only one. background.js opens
+   it when either is needed.
+
+   First, it holds the timesheet app during a run, so no tab has to be open for it. It is
+   the same live page a tab would load. Chrome can't send messages into it directly, so
+   they are passed on from here to bridge.js inside it. */
+(() => {
+  const APP = "https://payroll-app-trid0n1.vercel.app/";
+  let app = null;
+  const close = () => { if (app) app.remove(); app = null; };
+  chrome.runtime.onMessage.addListener((msg, sender, reply) => {
+    if (sender.tab || sender.url?.startsWith(APP)) return;
+    if (msg.type === "app-open") { close(); app = document.createElement("iframe"); app.src = APP; document.body.append(app); reply(true); }
+    if (msg.type === "app-close") { close(); reply(true); }
+    if (msg.type === "app-msg") { app?.contentWindow.postMessage({ source: "sb-hidden", msg: msg.msg }, new URL(APP).origin); reply(!!app); }
+  });
+})();
+
+/* Second, the sending end of Watch live, only while a phone is watching, as the
+   extension's background can't hold a video call itself. It is handed pictures of
+   Payroller's tab and sends them to the phone as video. Nothing is kept. */
 (() => {
   const W = 1280, H = 800, AGAIN_MS = 500, CONNECT_MS = 30000;
   const canvas = new OffscreenCanvas(W, H), ctx = canvas.getContext("2d");
