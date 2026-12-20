@@ -120,6 +120,7 @@ const PAY_RUNS = "https://app.payroller.com.au/business/run/overview";
 const getRun = async () => (await chrome.storage.session.get("run")).run || null;
 const setRun = (run) => chrome.storage.session.set({ run });
 const endRun = async () => {
+  endMail();
   await chrome.storage.session.remove(["run", "csv"]);
   await endLive();
   await dropEarly();
@@ -276,6 +277,7 @@ const act = async (m) => {
   }
   const { question } = await getStatus();
   if (m.type !== "answer" || !question || question.id !== m.for) return report({ seen: m.id });
+  endMail();
   await report({ seen: m.id, question: null, text: "Carrying on…" });
   return toApp(question.tab, { type: "answer", id: question.id, value: m.value });
 };
@@ -328,7 +330,59 @@ const beat = async () => {
 };
 chrome.alarms.onAlarm.addListener(({ name }) => { if (name.startsWith("app-")) { appAlarm(name); return; } holdLine(); beat().catch(() => {}); poll(); });
 
+/* ---------- the sign-in code, from the email ----------
+   The codes go to a Gmail in another Chrome profile, which nothing here can see. So
+   mail-extension runs in that one and is asked over a line of its own. It is asked first,
+   and the phone only if it isn't there, can't help or takes too long. */
+const MAIL_FIRST_MS = 20 * 1000, MAIL_MS = 90 * 1000;
+const getMailPair = async () => (await chrome.storage.local.get("mailPair")).mailPair || null;
+let mail = null;
+const endMail = () => {
+  if (!mail) return;
+  const { link, timers } = mail;
+  mail = null;
+  timers.forEach(clearTimeout);
+  link.say("stop"); link.close();
+  sbRemote.drop(sbRemote.MAIL_ASK).catch(() => {});
+};
+const askCode = async (q, run) => {
+  endMail();
+  const askPhone = async () => { if (run.remote) { await report({ question: q }); poll(); } };
+  const code = q.mail && await getMailPair();
+  if (!code) return askPhone();
+  const mine = mail = { q, timers: [], answered: false, shown: false };
+  const show = () => { if (mail === mine && !mine.shown) { mine.shown = true; askPhone(); } };
+  const collect = async () => {
+    const m = await sbRemote.take(code, sbRemote.MAIL);
+    if (mail !== mine || m?.for !== q.id || !/^\d{6}$/.test(m.code)) return;
+    endMail();
+    await report({ question: null, steps: reach(run.phase === "check" ? "pay" : "fill", { t: "Entering the code from the email…" }) });
+    await toApp(q.tab, { type: "answer", id: q.id, value: m.code });
+  };
+  const sent = sbRemote.put(code, sbRemote.MAIL_ASK, { id: q.id, at: Date.now(), since: Date.now() - 90 * 1000 });
+  mine.link = sbRemote.link(code, (word) => {
+    if (mail !== mine) return;
+    if (word === "joined") sent.then(() => mine.link.say("ask"), show);
+    if (word === "ok" && !mine.answered) { mine.answered = true; if (!mine.shown) report({ steps: reach(run.phase === "check" ? "pay" : "fill", { t: "Getting the code from the email…" }) }); }
+    if (word === "mail") collect().catch(show);
+    if (word === "none") show();
+  });
+  mine.timers.push(setTimeout(() => { if (!mine.answered) show(); }, 5000), setTimeout(show, MAIL_FIRST_MS), setTimeout(() => { if (mail === mine) endMail(); }, MAIL_MS));
+};
+// Whether the other profile answers, for the Options page.
+const mailThere = async (code) => new Promise((done) => {
+  const link = sbRemote.link(code, (word) => { if (word === "joined") link.say("ping"); if (word === "pong") end(true); });
+  const timer = setTimeout(() => end(false), 5000);
+  const end = (yes) => { clearTimeout(timer); link.close(); done(yes); };
+});
+
 const pairing = async (type) => {
+  if (type.startsWith("pair-mail")) {
+    if (type === "pair-mail-new") await chrome.storage.local.set({ mailPair: sbRemote.newCode() });
+    if (type === "pair-mail-off") { endMail(); await chrome.storage.local.remove("mailPair"); }
+    const code = await getMailPair();
+    return type === "pair-mail-check" ? { there: !!code && await mailThere(code) } : { code };
+  }
   if (type === "pair-new") {
     const code = sbRemote.newCode();
     // Written first, so the phone can tell a right code from a wrong one.
@@ -592,6 +646,7 @@ const handleRun = async (msg, tab) => {
     if (msg.type.startsWith("run-click")) return run.remote ? realClick(msg, tab.id) : false;
     // Asked by a page that has just loaded, so a question from the one before it is dead.
     if (msg.type === "run-mine" && (await getStatus()).question?.tab === tab.id) await report({ question: null });
+    if (msg.type === "run-mine" && mail?.q.tab === tab.id) endMail();
     if (msg.type === "run-mine") return { phase: run.phase, steps: run.steps, remote: run.remote, ...weekOf(run) };
     if (msg.type === "run-saving") { await setRun({ ...run, saving: true }); return true; } // past this, no cancelling
     if (msg.type === "run-note") {
@@ -599,8 +654,9 @@ const handleRun = async (msg, tab) => {
       await report({ text: msg.text, steps: reach(k, { t: msg.text, n, of, who }) });
       return true;
     }
+    if (msg.type === "run-ask" && msg.question.kind === "code") { await askCode({ ...msg.question, tab: tab.id }, run); return true; }
     if (msg.type === "run-ask") { await report({ question: { ...msg.question, tab: tab.id } }); poll(); return true; }
-    if (msg.type === "run-answered") { await report({ question: null }); return true; }
+    if (msg.type === "run-answered") { endMail(); await report({ question: null }); return true; }
     if (msg.type === "run-step") {
       if (run.steps.includes(msg.step)) return false;
       await setRun({ ...run, steps: [...run.steps, msg.step] });

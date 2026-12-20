@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "Support Beyond - Payroller sign-in codes",
+  "version": "1.0",
+  "description": "Reads Payroller's 6-digit sign-in code from this profile's Gmail, only while a pay run is waiting for one.",
+  "permissions": ["storage", "alarms", "background"],
+  "host_permissions": ["https://mail.google.com/*", "https://grspmjuuqfvjkwlswioj.supabase.co/*"],
+  "icons": { "128": "icon.png" },
+  "action": { "default_title": "Payroller sign-in codes", "default_icon": "icon.png" },
+  "options_ui": { "page": "options.html", "open_in_tab": true },
+  "background": { "service_worker": "background.js" }
+}

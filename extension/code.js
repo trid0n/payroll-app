@@ -1,6 +1,6 @@
 /* Runs on Payroller's sign-in site, auth.bookipi.com, and only does something in the tab of
-   a run started from the phone. When the page wants the 6-digit code, it asks the phone and
-   puts in what was sent back; the page checks it by itself once all six are there.
+   a run. When the page wants the 6-digit code, it asks background.js, which gets it from the
+   email or the phone, and puts in what came back; the page checks it by itself once all six are there.
 
    The password page here has a bot check, so a person does that one. Nothing in this file
    looks at that page, or presses any button. */
@@ -18,7 +18,7 @@
   const ready = () => boxes().length === 6 && boxes().every((b) => !b.disabled);
 
   const run = await ask({ type: "run-mine" });
-  if (!run?.remote) return;
+  if (!run) return;
   let answer = null;
   chrome.runtime.onMessage.addListener((m) => { if (m.type === "answer" && m.id === answer?.id) answer.done(String(m.value)); });
 
@@ -28,7 +28,7 @@
     const id = `code-${Date.now()}`;
     const code = await new Promise((done) => {
       answer = { id, done };
-      ask({ type: "run-ask", question: { id, kind: "code", text: tries === 1 ? `Payroller wants ${wanted()}.` : `That code didn't work. Payroller wants ${wanted()}.` } });
+      ask({ type: "run-ask", question: { id, kind: "code", mail: location.pathname.startsWith("/mfa/email"), text: tries === 1 ? `Payroller wants ${wanted()}.` : `That code didn't work. Payroller wants ${wanted()}.` } });
       until(() => !boxes().length, 30 * 60 * 1000).then(() => done(null)); // typed in at the PC instead
     });
     answer = null;

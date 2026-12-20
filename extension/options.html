@@ -21,5 +21,16 @@
   <button class="s" id="again">New code</button><button class="s" id="stop">Turn off</button>
 </div>
 <p id="msg" role="status"></p>
+<h1 style="margin-top:32px">Sign-in codes</h1>
+<div id="mailoff" hidden>
+  <p>Payroller emails a 6-digit code at sign-in. A small second extension, in the Chrome profile that gets those emails, can fetch it for a run.</p>
+  <button id="mailmake">Connect the email profile</button>
+</div>
+<div id="mailon" hidden>
+  <p>In the other profile, open the <b>Payroller sign-in codes</b> extension and type this code:</p>
+  <div class="code" id="mailcode"></div>
+  <p id="mailthere" role="status"></p>
+  <button class="s" id="mailcheck">Check again</button><button class="s" id="mailstop">Turn off</button>
+</div>
 <script src="options.js"></script>
 </html>

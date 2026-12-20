@@ -76,6 +76,17 @@ debugging" bar); the password page has a bot check, so that part is yours. If it
 it on the phone and press **Paste from clipboard** in the app, or paste it into the box. Either sends it. If you lose the
 phone, press **New code** on the Options page.
 
+**Having the sign-in code fetched from the email:** this is a second, smaller extension for the
+Chrome profile that gets Payroller's code emails.
+
+1. In the main profile, right-click the bird, choose **Options**, then **Connect the email profile**.
+2. In the other profile, open `chrome://extensions`, turn on **Developer mode**, press **Load
+   unpacked** and pick the `mail-extension` folder. Its page opens by itself: type in the code.
+3. It should say **Gmail can be read**. If not, sign in to Gmail in that profile and reload the page.
+
+If the code can't be fetched, the phone asks for it as before. The password is still yours to enter.
+**Turn off** on either Options page stops it.
+
 After the files in `extension` change, press the reload arrow on its card in
 `chrome://extensions`.
 

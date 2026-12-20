@@ -1,5 +1,6 @@
 /* The line between a paired phone and the home PC. Loaded by the extension, and by the
-   app on a phone, so both ends are always the same code.
+   app on a phone, so both ends are always the same code. mail-extension has a copy, as an
+   extension can't load a file from outside its folder: change both together.
 
    Each side writes one row in payroll_config, which anyone can read and write, as this
    app has no login. So everything in them is locked with a key made from the pairing
@@ -108,5 +109,5 @@ globalThis.sbRemote = (() => {
       close: () => { shut = true; joined = false; clearInterval(beat); clearTimeout(retry); if (ws) ws.close(); },
     };
   };
-  return { link, newCode, tidy, put, get, take, drop, gathered, ICE, ASK: "remote-ask", STATUS: "remote-status", ALIVE: "remote-alive", WATCH: "remote-watch", VIDEO: "remote-video" };
+  return { link, newCode, tidy, put, get, take, drop, gathered, ICE, ASK: "remote-ask", STATUS: "remote-status", ALIVE: "remote-alive", WATCH: "remote-watch", VIDEO: "remote-video", MAIL_ASK: "remote-mail-ask", MAIL: "remote-mail" };
 })();

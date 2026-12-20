@@ -1002,7 +1002,7 @@
       }
       if (++codes > 3) return leave("Three codes didn't work.");
       const code = await new Promise((done) => {
-        askPhone({ kind: "code", text: codes === 1 ? "Payroller wants the sign-in code it sent you." : "That code didn't work. Payroller wants the newest one." }, done);
+        askPhone({ kind: "code", mail: true, text: codes === 1 ? "Payroller wants the sign-in code it sent you." : "That code didn't work. Payroller wants the newest one." }, done);
         until(() => over() || location.pathname !== path, 30 * 60 * 1000).then(() => done(null)); // signed in at the PC instead
       });
       if (!code || !found(step)) { ask({ type: "run-answered" }); continue; }

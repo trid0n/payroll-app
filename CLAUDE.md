@@ -120,6 +120,7 @@ index.html                     the whole app. Edit this. Served as-is.
 extension/                     Chrome extension that fills Payroller. See "The Payroller filler"
   ├─ remote.js                 also loaded by the app on a phone
   └─ live.html / live.js       unseen page: the app during a run, and Watch live
+mail-extension/                reads Payroller's sign-in code from Gmail, in another Chrome profile
 logo.png                       the supplied Support Beyond artwork, untouched
 supabase/schema.sql            run this in the SQL Editor. Re-runnable.
 supabase/repair-columns.sql    run if saves start failing
@@ -1403,6 +1404,21 @@ a 6-digit code, as a wrong one uses up a try. Liam's iPhone refuses the button e
 allows it; the cause isn't known. So nothing redraws while the prompt is up, the message names
 the error, and it points to holding the box and tapping Paste, which needs no permission. The suggestion is the iPhone's own, from `one-time-code`, and
 a page can't offer the clipboard there.
+
+**The code is fetched from the email first** (`mail-extension/`, 20 Dec 2026). The codes go to a
+Gmail in another Chrome profile on the same PC, which the main extension can't see. Liam asked for
+it, and said the owner of that inbox agreed.
+
+- `askCode` in `background.js` asks over a line of its own, with its own pairing code, so that
+  profile can't start a pay run or read the phone's messages. The phone is asked instead if nothing
+  answers in 5 seconds, Gmail is signed out, or nothing has come in 20 seconds. Either can still win.
+- It reads Gmail's feed of unread mail (`/feed/atom`), only while a run is waiting, and takes only
+  the 6 digits from an exact Payroller subject line. Don't widen that, and don't have it open,
+  send or change an email. The code crosses in `remote-mail`, locked, and is deleted as it is read.
+- `mail-extension/remote.js` is a copy of `extension/remote.js`. **Change both together.**
+- It still does nothing on the password page.
+- **Not yet seen live:** the feed answering in a real Gmail (its Options page says whether it can be
+  read), how quickly a new email shows up in it, and the real sender name, taken to be "Payroller".
 
 **Watch live** (Liam asked for video rather than pictures, 20 Dec 2026) shows the run's Payroller
 tab on the phone, only while somebody is watching.
