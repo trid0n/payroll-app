@@ -1046,8 +1046,12 @@ extension. Plain files, no build step, installed from this folder via
   five cards are in the DOM at a time, which first read as paging.)
 - **With no problems it presses Review, then Save** (Liam asked, 20 Dec 2026; before
   that it was never to submit). **Never "Save and send payslips" or Report STP.**
-  Save is found by `savePayrun` and its text must be exactly "Save". Review and Save
-  are each clicked once, never retried: a second Save could make a second pay run.
+  Save is found by `savePayrun` and its text must be exactly "Save". Save is
+  followed by a "Send payslips" box, where it presses "Save only" and leaves the "Do
+  not show again" tick alone, then by the STP declaration, which it closes with the
+  X: "Report" there signs it and lodges with the ATO. Each button is clicked once,
+  never retried, as a second Save could make a second pay run. The X is found by
+  where it sits; its real markup has not been seen.
 - **Anything in the warning colour stops the save** (`.bad`). Before Review everyone
   is read back once more (`recheck`), and the period must cover the week sent: on
   the edit screen before anything is touched, then again on the Review screen

@@ -481,7 +481,21 @@
     return all.filter((r) => r.wrong);
   };
 
-  // The only two clicks allowed to submit anything, and each is made once: a
+  /* The STP declaration: its "Report" button signs it and lodges with the ATO, so
+     the only thing ever pressed here is the X, known by having no words and sitting
+     on the title's own line, to its right. */
+  const stpTitle = () => [...document.querySelectorAll("*")].find((e) => !e.children.length && e.textContent.trim() === "STP Lodgement declaration" && seen(e));
+  const stpClose = () => {
+    const t = stpTitle().getBoundingClientRect(), mid = (t.top + t.bottom) / 2;
+    let box = stpTitle().parentElement;
+    while (box && ![...box.querySelectorAll("button")].some((b) => b.textContent.trim() === "Report")) box = box.parentElement;
+    return box && [...box.querySelectorAll("svg")].find((s) => {
+      const r = s.getBoundingClientRect();
+      return r.width && r.left > t.right && r.top < mid && r.bottom > mid && !(s.closest("button, a")?.textContent.trim());
+    });
+  };
+
+  // The only clicks allowed to submit or save anything, and each is made once: a
   // second Save could make a second pay run.
   const reviewAndSave = async () => {
     const form = cards()[0]?.closest("form");
@@ -501,7 +515,33 @@
     if (!ready || save().textContent.trim() !== "Save") fail("couldn't find the Save button");
     stopIfRefused();
     save().click();
-    if (!(await until(() => !save(), 30000))) fail("Save was pressed, but Payroller is still on this screen: see what it's asking before pressing Save again");
+    /* Save is followed by a "Send payslips" box (Save only / Send payslips), then the
+       STP declaration. The first can be switched off for 30 days, so neither is
+       relied on: it is over once Review has closed and no box has come for a while. */
+    const saveOnly = () => [...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "Save only" && !b.disabled && seen(b));
+    let saidSaveOnly = false, closedStp = false, clearSince = 0;
+    const over = await until(() => {
+      if (stpTitle()) {
+        clearSince = 0;
+        if (closedStp) return null;
+        closedStp = true;
+        const x = stpClose();
+        if (!x) return "stp left open";
+        press(x);
+        return null;
+      }
+      if (saveOnly()) {
+        clearSince = 0;
+        if (!saidSaveOnly) { saidSaveOnly = true; saveOnly().click(); }
+        return null;
+      }
+      if (save()) { clearSince = 0; return null; }
+      clearSince = clearSince || performance.now();
+      return performance.now() - clearSince > 5000 && "closed";
+    }, 60000);
+    if (over === "closed") return "";
+    if (stpTitle()) return " Close the STP box yourself.";
+    fail("Save was pressed, but Payroller is still on this screen: see what it's asking before pressing Save again");
   };
 
   /* ---------- the panel ---------- */
@@ -647,9 +687,9 @@
     if (root.querySelector(".bad")) return say("Not saved. Sort these out, then press Fill again, or press Review yourself if they're fine.", "warn");
     say("No problems. Saving…");
     await pace();
-    await reviewAndSave();
+    const left = await reviewAndSave();
     finished = true;
-    say(`Saved, no problems. Payslips were not sent. (${total - before} requests to Payroller)`, "ok");
+    say(`Saved, no problems. Payslips not sent and STP not reported yet.${left} (${total - before} requests to Payroller)`, "ok");
   };
 
   const refresh = async () => {
