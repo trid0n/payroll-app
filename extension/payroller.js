@@ -351,8 +351,24 @@
     return [...found.values()];
   };
 
+  /* The box that asks "Exclude this employee?". It doesn't say who, so one left
+     open from before is cancelled, never confirmed: it could be about anyone. */
+  const seen = (e) => e.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+  const excludeBox = () => {
+    const title = [...document.querySelectorAll("*")].find((e) => !e.children.length && e.textContent.trim() === "Exclude this employee" && seen(e));
+    let box = title;
+    const button = (text) => [...box.querySelectorAll("button")].find((b) => b.textContent.trim() === text);
+    while (box && !(button("Proceed") && button("Cancel"))) box = box.parentElement;
+    return box ? { proceed: button("Proceed"), cancel: button("Cancel") } : null;
+  };
+
   const exclude = async (name) => {
     const c = liveCard(name);
+    const stale = excludeBox();
+    if (stale) {
+      press(stale.cancel);
+      if (!(await until(() => !excludeBox(), 2000))) fail("an Exclude question was already open: press Cancel on it and try again");
+    }
     const button = () => c().querySelector('[data-testid^="employee-dropdown-menu-button-"]') || fail("couldn't find their ⋮ menu");
     // Payroller listens on the icon itself, so a click on the box around it does
     // nothing. An svg has no .click().
@@ -364,7 +380,7 @@
       const n = button().dataset.testid.split("-").pop();
       return [...document.querySelectorAll(`[data-testid="employee-dropdown-menu-${n}"]`)]
         .map((m) => leaf(m, "Exclude from this pay run"))
-        .find((e) => e && e.checkVisibility({ opacityProperty: true, visibilityProperty: true })) || null;
+        .find((e) => e && seen(e)) || null;
     };
     for (let tries = 0; tries < 4 && !choice(); tries++) {
       await intoView(dots);
@@ -373,7 +389,10 @@
       await until(choice, 1000);
     }
     press(choice() || fail("their menu didn't offer Exclude from this pay run"));
-    if (!(await until(() => !onPage(name), 4000))) fail("excluding them didn't work: Payroller may be asking you to confirm");
+    const box = await until(excludeBox, 3000);
+    if (!box) fail("Payroller didn't ask to confirm excluding them");
+    press(box.proceed);
+    if (!(await until(() => !excludeBox() && !onPage(name), 6000))) fail("excluding them didn't work");
     // Everyone below moves up and is redrawn; the next person is looked for after that.
     const layout = () => cards().map((x) => cardName(x) + Math.round(x.getBoundingClientRect().top)).join();
     let last = null, still = 0;

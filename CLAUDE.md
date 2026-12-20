@@ -1128,7 +1128,9 @@ A full real run then filled 9 people in one press (week Dec 12 - 18, 2026).
 **Not yet confirmed live:** adding an Allowance row and setting its two dropdowns,
 and including. Binning zero rows ran live without complaint. Exclude opens from the
 ⋮ *svg* only (a click on the box around it does nothing) and its menu is drawn
-twice, one copy hidden, under `employee-dropdown-menu-N`; choosing it is unproven.
+twice, one copy hidden, under `employee-dropdown-menu-N`; choosing it opens an
+"Exclude this employee" box with Cancel and Proceed, which names nobody, so a box
+already open is cancelled rather than confirmed. Pressing Proceed is unproven live.
 The Include list's container and
 button were read off the real page, but with nobody in it; what an entry looks like,
 and whether Exclude asks for confirmation, are guesses that fail with a message.
