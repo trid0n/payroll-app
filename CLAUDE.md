@@ -1260,9 +1260,15 @@ does exactly what the toolbar button does.
   old. So an old press can't be replayed, or start a run hours later when the PC wakes.
 - `remote.js` is one file used by both ends. The app loads it from `/extension/remote.js`,
   so **don't exclude `extension/` from the Vercel deploy**.
-- Questions go over as `{ id, text, options }` and are answered one at a time, through the
-  same setters as the buttons on the PC (`autoQuestion`, `answerRef`, `okToGoOn`). Either
-  end can answer.
+- Questions go over as `{ id, text, options }`. Every km and overnight one goes in a single
+  list (`items`) and is sent back together, at Liam's request: one at a time meant waiting
+  on the PC between each. Answers go through the same setters
+  as the buttons on the PC (`autoQuestion`, `answerRef`, `okToGoOn`). Either end can answer.
+- **Cancel and Start again** (Liam asked) work until Payroller's Save is about to be
+  pressed (`run-saving`), then are refused, as nobody could say what was saved. Cancelling
+  moves Payroller's tab off the page, which is what kills the filler. The next run fetches
+  the week and asks its questions afresh. `inTurn` keeps a cancel from landing while the
+  run is moving between phases. The PC looks for messages every 3 seconds during a run.
 - **The phone reloads itself after a commit.** Its copy is older than the PC's by then, and
   an edit there would save the old figures back over the new ones.
 - The PC must be on, awake, online and have Chrome running. The screen is kept on during a

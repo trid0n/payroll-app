@@ -544,6 +544,7 @@
     // "Save and send payslips" sits right beside it.
     if (!ready || save().textContent.trim() !== "Save") fail("couldn't find the Save button");
     stopIfRefused();
+    if (running && !(await ask({ type: "run-saving" }))) fail("it was cancelled");
     save().click();
     /* Save is followed by a "Send payslips" box (Save only / Send payslips), then the
        STP declaration. The first can be switched off for 30 days, so neither is

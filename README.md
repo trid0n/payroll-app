@@ -65,7 +65,7 @@ asks you to sign in, do that and it carries on.
 **Starting it from your phone:** on the PC, right-click the bird, choose **Options**, then
 **Pair a phone**. On the phone, open the timesheet app, press **Run payroll on the home
 PC** and type the code. That is once only; the button then starts the run and shows its
-progress and questions. The PC has to be on and awake with Chrome open. If Payroller has
+progress and questions, with **Cancel** and **Start again**. The PC has to be on and awake with Chrome open. If Payroller has
 signed out, the password saved in Chrome is used and the phone asks for the code Payroller
 sends you. If that doesn't work, sign in on the PC and the run carries on. If you lose the
 phone, press **New code** on the Options page.

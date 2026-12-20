@@ -24,7 +24,7 @@ chrome.storage.onChanged.addListener((changes) => {
 // The week on its way back from Jibble, and how it is going.
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   if (msg.type === "jibble") toPage(msg);
-  if (msg.type === "answer") toPage(msg);
+  if (msg.type === "answer" || msg.type === "autoStop") toPage(msg);
   // The toolbar button. An app still loading asks for itself once it is ready.
   if (msg.type === "auto") { if (pageReady) toPage({ type: "auto", week: msg.week }); reply(pageReady); }
 });

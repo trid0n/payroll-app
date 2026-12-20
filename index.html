@@ -3566,6 +3566,9 @@ function App() {
     const onMessage = (ev) => {
       if (ev.source !== window || !ev.data || ev.data.source !== "sb-filler") return;
       if (ev.data.type === "saved") { commitSavedRef.current(ev.data); return; }
+      // Cancelled from the phone. The next run gets the week afresh and asks again, as a
+      // wrong answer may be why it was cancelled.
+      if (ev.data.type === "autoStop") { setJibble(null); refetchAuto.current = true; setAuto((a) => a && { state: "stopped", text: "cancelled from the phone." }); return; }
       if (ev.data.type === "answer") { answerRef.current(ev.data.id, ev.data.value); return; }
       if (ev.data.type === "auto") { startAutoRef.current(ev.data.week); return; }
       if (ev.data.type) return;
@@ -3621,7 +3624,8 @@ function App() {
     if (autoNeedsYou) window.postMessage({ source: "sb-timesheet", type: "autoLook" }, window.location.origin);
   }, [autoNeedsYou]);
 
-  /* The same questions, one at a time, for a paired phone. The answers go through the
+  /* The same questions for a paired phone, every yes/no in one go: each trip there and
+     back takes seconds, and Liam didn't want to wait between them. The answers go through the
      setters the buttons here use, so it makes no difference which end gives them. */
   const yesNo = [{ label: "Yes", value: "approved" }, { label: "No", value: "rejected" }];
   const autoQuestion = (() => {
@@ -3629,28 +3633,33 @@ function App() {
     if (auto.state === "asking") return { id: "again", text: auto.text, options: [{ label: "OK, carry on", value: "yes" }, { label: "Stop", value: "no" }] };
     const who = unmatchedCsvPeople[0];
     if (who) return { id: `name::${who.key}`, text: `"${who.name}" in Jibble isn't on the roster. Who is it?`, options: [...roster.map((r) => ({ label: r.name, value: r.id })), { label: "Leave out, every week", value: IGNORED_NAME }] };
-    const night = pendingOvernightQuestions[0];
-    if (night) {
+    const items = pendingOvernightQuestions.map((night) => {
       const s = night.shift, nights = midnightsCrossed(s);
       const said = (s.notes || []).find((n) => n && n.trim());
       const end = nights > 1 && s.endDateISO ? `${formatDateSmart(s.endDateISO, dayNameFromISO(s.endDateISO))} ` : "";
-      return { id: `night::${night.id}`, options: yesNo,
+      return { id: `night::${night.id}`,
         text: `${night.personName}, ${formatDateSmart(s.dateISO, s.day)}, ${minutesToTimeStr(s.firstInMin)} to ${end}${minutesToTimeStr(s.lastOutMin)}${said ? `, "${said.trim()}"` : ""}. ${nights > 1 ? `${nights} overnight stays` : "Overnight stay"}? Yes pays the allowance, No pays the night by the hour.` };
-    }
-    const km = pendingKmQuestions[0];
-    return km ? { id: `km::${km.id}`, text: `${km.personName}: "${contextSnippet(km.note, km.start)}". Is that ${km.value} km?`, options: yesNo } : null;
+    }).concat(pendingKmQuestions.map((km) => ({ id: `km::${km.id}`, text: `${km.personName}: "${contextSnippet(km.note, km.start)}". Is that ${km.value} km?` })));
+    // Named after what is in it, so answering one on the PC sends the phone the shorter list.
+    return items.length ? { id: `all::${items.map((i) => i.id).join("|")}`, items, options: yesNo } : null;
   })();
   const answerRef = useRef(null);
   answerRef.current = (id, value) => {
-    if (!autoQuestion || autoQuestion.id !== id || !autoQuestion.options.some((o) => o.value === value)) return;
+    if (!autoQuestion || autoQuestion.id !== id) return;
+    const allowed = (v) => autoQuestion.options.some((o) => o.value === v);
+    if (autoQuestion.items) {
+      if (!value || !autoQuestion.items.every((i) => allowed(value[i.id]))) return;
+      const picked = (kind) => Object.fromEntries(autoQuestion.items.filter((i) => i.id.startsWith(`${kind}::`)).map((i) => [i.id.slice(kind.length + 2), value[i.id]]));
+      setApprovedOvernights((p) => ({ ...p, ...picked("night") }));
+      setApprovedKmCandidates((p) => ({ ...p, ...picked("km") }));
+      return;
+    }
+    if (!allowed(value)) return;
     if (id === "again") {
       if (value === "yes") startAutoRef.current({ ...auto.week, approved: true }); else stopAuto("nothing was changed.");
       return;
     }
-    const kind = id.split("::")[0], key = id.slice(kind.length + 2);
-    if (kind === "name") { if (value === IGNORED_NAME) ignorePerson(unmatchedCsvPeople[0]); else setPersonMapping(key, value); }
-    if (kind === "night") setApprovedOvernights((p) => ({ ...p, [key]: value }));
-    if (kind === "km") setApprovedKmCandidates((p) => ({ ...p, [key]: value }));
+    if (value === IGNORED_NAME) ignorePerson(unmatchedCsvPeople[0]); else setPersonMapping(id.slice("name::".length), value);
   };
   useEffect(() => {
     if (auto && (auto.state === "running" || auto.state === "asking")) window.postMessage({ source: "sb-timesheet", type: "autoState", text: autoText, question: autoQuestion }, window.location.origin);
@@ -7041,8 +7050,9 @@ function RemoteRun({ T, S }) {
   const [pairingOpen, setPairingOpen] = useState(false);
   const [typed, setTyped] = useState("");
   const [choice, setChoice] = useState("");
+  const [picks, setPicks] = useState({}); // question id -> answer, until the whole list is sent
   const [status, setStatus] = useState(null);
-  const [sent, setSent] = useState(null); // { id, at, for } until the PC says it has seen it
+  const [sent, setSent] = useState(null); // { id, at, type, for } until the PC says it has seen it
   const [err, setErr] = useState("");
   const [, tick] = useState(0);
   const firstCommit = useRef(null); // the commit this page already had when it opened
@@ -7076,8 +7086,9 @@ function RemoteRun({ T, S }) {
   }, [code]);
 
   const send = async (msg) => {
+    if (msg.type !== "answer") setPicks({});
     const ask = { ...msg, id: `${Date.now()}-${Math.random().toString(36).slice(2)}`, at: Date.now() };
-    setErr(""); setSent({ id: ask.id, at: ask.at, for: msg.for }); setTyped(""); setChoice("");
+    setErr(""); setSent({ id: ask.id, at: ask.at, type: msg.type, for: msg.for }); setTyped(""); setChoice("");
     try { await loadRemote(); await window.sbRemote.put(code, window.sbRemote.ASK, ask); }
     catch (e) { setSent(null); setErr("That didn't send. Check the internet, then try again."); }
   };
@@ -7119,9 +7130,9 @@ function RemoteRun({ T, S }) {
   );
 
   const waited = sent ? Date.now() - sent.at : 0;
-  const q = status && !status.done ? status.question : null;
-  const answering = !!(sent && q && sent.for === q.id && waited < 60000);
   const starting = !!(sent && !sent.for);
+  const q = status && !status.done && !(starting && waited < REMOTE_ASK_MS) ? status.question : null;
+  const answering = !!(sent && q && sent.for === q.id && waited < 60000);
   // Quiet for this long means the PC went off part-way, so the button comes back.
   const lost = !!(status && !status.done && !q && Date.now() - status.at > 10 * 60 * 1000);
   const going = !!(status && !status.done && !lost);
@@ -7131,9 +7142,9 @@ function RemoteRun({ T, S }) {
       {!going && !(starting && waited < REMOTE_ASK_MS) && <button className="sb-btn-hover" style={S.btnPrimary} onClick={() => send({ type: "start" })}>Run payroll on the home PC</button>}
       {starting && (
         <div role="status" style={{ ...line, color: waited > 75000 ? T.warn : T.textDim, fontWeight: 600 }}>
-          {waited > REMOTE_ASK_MS ? "The PC never answered, so nothing was started. It is off, asleep or offline, or Chrome is closed."
+          {waited > REMOTE_ASK_MS ? `The PC never answered, so ${sent.type === "start" ? "nothing was started" : "that didn't go through"}. It is off, asleep or offline, or Chrome is closed.`
             : waited > 75000 ? "The PC hasn't answered yet. It may be off or asleep, or Chrome may be closed."
-            : "Asking the PC. This can take half a minute."}
+            : sent.type === "cancel" ? "Cancelling…" : sent.type === "restart" ? "Starting again…" : "Asking the PC. This can take half a minute."}
         </div>
       )}
       {status && !starting && !q && (
@@ -7142,7 +7153,27 @@ function RemoteRun({ T, S }) {
         </div>
       )}
       {status && !starting && !q && status.detail && <div style={{ ...line, color: T.textDim, whiteSpace: "pre-line" }}>{status.detail}</div>}
-      {q && <div style={{ ...line, color: T.text, fontWeight: 600 }}>{q.text}</div>}
+      {q && q.text && <div style={{ ...line, color: T.text, fontWeight: 600 }}>{q.text}</div>}
+      {q && q.items && !answering && (
+        <>
+          {q.items.map((i) => (
+            <div key={i.id} role="group" aria-label={i.text} style={{ ...col, gap: 8, marginBottom: 8 }}>
+              <div style={{ ...line, color: T.text, fontWeight: 600 }}>{i.text}</div>
+              <div style={{ display: "flex", gap: 10 }}>
+                {q.options.map((o) => (
+                  <button key={o.value} className="sb-btn-hover" aria-pressed={picks[i.id] === o.value} style={picks[i.id] === o.value ? S.btnPrimary : S.btnSecondary}
+                    onClick={() => setPicks((p) => ({ ...p, [i.id]: o.value }))}>{o.label}</button>
+                ))}
+              </div>
+            </div>
+          ))}
+          {(() => {
+            const left = q.items.filter((i) => !picks[i.id]).length;
+            return <button className="sb-btn-hover" style={{ ...S.btnPrimary, opacity: left ? 0.5 : 1 }} disabled={!!left}
+              onClick={() => send({ type: "answer", for: q.id, value: Object.fromEntries(q.items.map((i) => [i.id, picks[i.id]])) })}>{left ? `${left} still to answer` : "Send answers"}</button>;
+          })()}
+        </>
+      )}
       {answering && <div role="status" style={{ ...line, color: T.textDim }}>Sending your answer…</div>}
       {q && !answering && q.kind === "code" && (
         <form style={col} onSubmit={(e) => { e.preventDefault(); if (typed.trim()) send({ type: "answer", for: q.id, value: typed.trim() }); }}>
@@ -7150,7 +7181,7 @@ function RemoteRun({ T, S }) {
           <button type="submit" className="sb-btn-hover" style={S.btnPrimary}>Send code</button>
         </form>
       )}
-      {q && !answering && q.options && q.options.length <= 3 && (
+      {q && !answering && !q.items && q.options && q.options.length <= 3 && (
         <div style={{ display: "flex", gap: 10 }}>
           {q.options.map((o, i) => (
             <button key={o.value} className="sb-btn-hover" style={i ? S.btnSecondary : S.btnPrimary} onClick={() => send({ type: "answer", for: q.id, value: o.value })}>{o.label}</button>
@@ -7164,6 +7195,12 @@ function RemoteRun({ T, S }) {
         </div>
       )}
       {problem}
+      {going && !(starting && waited < REMOTE_ASK_MS) && (
+        <div style={{ display: "flex", gap: 10, marginTop: 6 }}>
+          <button className="sb-btn-hover" style={S.btnGhost} onClick={() => send({ type: "cancel" })}>Cancel</button>
+          <button className="sb-btn-hover" style={S.btnGhost} onClick={() => send({ type: "restart" })}>Start again</button>
+        </div>
+      )}
       {!going && <button className="sb-linkbtn" onClick={forget} style={{ all: "unset", cursor: "pointer", color: T.textFaint, fontSize: 12 }}>Forget this PC</button>}
     </div>
   );

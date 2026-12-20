@@ -46,6 +46,7 @@ const finish = async (job, id) => {
   const run = await getRun();
   await front(run?.phase === "app" ? run.payTab : job.appTab);
   const text = await fetchFile(id);
+  if (run && (await getRun())?.id !== run.id) return null; // cancelled while the file was on its way
   if (text === null) return tell(job, { state: "failed", text: "Jibble made the export, but the file never arrived. Try again." });
   if (!/EntryType/.test(text.split("\n")[0])) return tell(job, { state: "failed", text: "Jibble sent something that isn't a time entries list." });
   return tell(job, { state: "done", name: `Jibble ${job.from} to ${job.to}.csv`, csv: text });
@@ -84,18 +85,49 @@ const report = (patch) => (reporting = reporting.then(async () => {
 }).catch(() => {}));
 const stopped = async (text, detail = "") => { await endRun(); await report({ text, detail, question: null, done: true, ok: false }); };
 
+// One step at a time, so a cancel can't land half-way through the run moving on.
+let turn = Promise.resolve();
+const inTurn = (fn) => (turn = turn.catch(() => {}).then(fn));
+
+/* Stops a run wherever it is up to. Leaving the page is what stops the filler, and
+   nothing it typed is kept, as only Save does that. */
+const cancelRun = async () => {
+  const run = await getRun(), job = await getJob();
+  await endRun();
+  if (!run) return;
+  await chrome.tabs.update(run.payTab, { url: "about:blank" }).catch(() => {});
+  if (run.phase !== "app") return;
+  if (job?.appTab === run.appTab) { await endJob(); await chrome.tabs.remove(job.tab).catch(() => {}); }
+  await chrome.tabs.sendMessage(run.appTab, { type: "autoStop" }).catch(() => {});
+};
 const act = async (m) => {
   if (m.type === "start") {
     if (await liveTab()) return report({ seen: m.id });
     await report({ seen: m.id });
     return startRun(true);
   }
+  if (m.type === "cancel" || m.type === "restart") {
+    const run = await getRun();
+    if (run?.saving) return report({ seen: m.id, text: "Too late to stop it: it was already saving." });
+    if (!run && m.type === "cancel") {
+      const { done, ok } = await getStatus(); // it may have saved just before this arrived
+      return report({ seen: m.id, ...(done || ok ? {} : { text: "Nothing was running.", question: null, done: true }) });
+    }
+    await cancelRun();
+    if (m.type === "cancel") {
+      await report({ seen: m.id, text: "Cancelled. Nothing was saved.", detail: "", question: null, done: true, ok: false });
+      return chrome.tabs.update(run.payTab, { url: PAY_RUNS }).catch(() => {});
+    }
+    await report({ seen: m.id });
+    await startRun(true);
+    return run && chrome.tabs.remove(run.payTab).catch(() => {}); // after the new one, or Chrome could close with its last tab
+  }
   const { question } = await getStatus();
   if (m.type !== "answer" || !question || question.id !== m.for) return report({ seen: m.id });
   await report({ seen: m.id, question: null, text: "Carrying on…" });
   return chrome.tabs.sendMessage(question.tab, { type: "answer", id: question.id, value: m.value }).catch(() => {});
 };
-/* Every half minute, and every 3 seconds while a question is waiting. Each message is
+/* Every half minute, and every 3 seconds during a run, for an answer or a cancel. Each message is
    used once and only if it is newer than the last, so an old one can't be replayed. */
 let polling = false;
 const poll = async () => {
@@ -109,9 +141,9 @@ const poll = async () => {
       const m = await sbRemote.take(pair.code, sbRemote.ASK);
       if (m && m.at > (pair.lastAt || 0) && Math.abs(Date.now() - m.at) < ASK_MS) {
         await chrome.storage.local.set({ pair: { ...pair, lastAt: m.at } });
-        await act(m);
+        await inTurn(() => act(m));
       }
-      if (!(await getStatus()).question) return;
+      if (!(await getRun())) return;
       await new Promise((r) => setTimeout(r, 3000));
     }
   } catch (e) { /* offline: the next alarm tries again */ } finally { polling = false; }
@@ -165,14 +197,15 @@ const liveTab = async () => {
 const startRun = async (remote) => {
   chrome.power.requestKeepAwake("display"); // Payroller only draws its page while the screen is on
   await report({ run: true, text: "Looking at Payroller…", detail: "", question: null, done: false, ok: false, committed: 0 });
-  await openPayRuns({ ...lastWeek(), phase: "check", steps: [], remote });
+  await openPayRuns({ id: Date.now(), ...lastWeek(), phase: "check", steps: [], remote });
+  poll();
 };
-chrome.action.onClicked.addListener(async () => {
+chrome.action.onClicked.addListener(() => inTurn(async () => {
   // Already going: show the tab it is up to, never a second one alongside.
   const tab = await liveTab();
   if (tab) return showTab(tab);
   await startRun(false);
-});
+}));
 
 const openApp = async (run) => {
   // An app tab that is already open is used, so two copies never save over each other.
@@ -220,6 +253,7 @@ const handleRun = async (msg, tab) => {
   }
   if (tab.id === run.payTab && run.phase !== "app") {
     if (msg.type === "run-mine") return { phase: run.phase, steps: run.steps, remote: run.remote, ...weekOf(run) };
+    if (msg.type === "run-saving") { await setRun({ ...run, saving: true }); return true; } // past this, no cancelling
     if (msg.type === "run-note") { await report({ text: msg.text }); return true; }
     if (msg.type === "run-ask") { await report({ question: { ...msg.question, tab: tab.id } }); poll(); return true; }
     if (msg.type === "run-answered") { await report({ question: null }); return true; }
@@ -249,7 +283,7 @@ const handle = async (msg, tab, own) => {
     if (!s.done && (s.ok || (await getRun())?.phase === "fill")) await report({ text: `Saved in Payroller. ${msg.text}`, done: true, ok: true, committed: Date.now() });
     return true;
   }
-  if (msg.type.startsWith("run-")) return handleRun(msg, tab);
+  if (msg.type.startsWith("run-")) return inTurn(() => handleRun(msg, tab));
   if (msg.type === "jibble-start") return start(msg.from, msg.to, tab.id);
   const job = await getJob();
   if (!job || job.tab !== tab.id) return null;
