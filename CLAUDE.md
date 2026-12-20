@@ -1098,9 +1098,13 @@ extension. Plain files, no build step, installed from this folder via
   don't stop the save.
 - **It watches Payroller's own requests** (`pace`, a `PerformanceObserver`), because
   of the block described below: it waits while 15 or more went out in the last 10
-  seconds, leaves 600ms between people, and stops without saving on a 429 or 430.
-  Not before New pay run or Edit: loading the list uses up the 15 by itself, so each sat
-  there for ten seconds before one click (Liam noticed).
+  seconds, leaves 600ms between people, and stops without saving on a 430.
+  **Keep the wait before New pay run and Edit.** It was taken out in 4.1 because Liam noticed
+  the pause, and Payroller answered 429 that evening (20 Dec 2026, very likely the cause, not
+  proven). It mostly passes while the hours are worked out.
+- **A 429 gets one retry**: a minute's rest, then a fresh list and the filling over again. Never
+  after Create or Save, and `background.js` holds that line too. The phone is shown which request
+  was refused and how many came before it, which is how to find the real limit.
   The total is printed after a save, so the first real figure will come from there.
 - **Cards are made to match the app**, at Liam's request: a card that is already
   right is left untouched, so pressing it twice changes nothing; anything else is

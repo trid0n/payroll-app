@@ -658,7 +658,8 @@ const handleRun = async (msg, tab) => {
     if (msg.type === "run-ask") { await report({ question: { ...msg.question, tab: tab.id } }); poll(); return true; }
     if (msg.type === "run-answered") { endMail(); await report({ question: null }); return true; }
     if (msg.type === "run-step") {
-      if (run.steps.includes(msg.step)) return false;
+      // Starting the filling over is only for a run that hasn't made or saved anything.
+      if (run.steps.includes(msg.step) || (msg.step === "again" && (run.saving || run.phase !== "fill" || run.steps.includes("create")))) return false;
       await setRun({ ...run, steps: [...run.steps, msg.step] });
       return true;
     }

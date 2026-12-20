@@ -60,13 +60,21 @@
      the first refusal it stops for good rather than pushing on. */
   const CALM = { requests: 15, per: 10000 };
   const PERSON_GAP_MS = 600;
-  let sent = [], refused = 0, total = 0;
+  const EASE_MS = 60000;
+  let sent = [], refused = 0, total = 0, where = "", lastMinute = [];
   new PerformanceObserver((list) => {
     for (const e of list.getEntries()) {
       const u = new URL(e.name);
       if (!/(^|\.)payroller\.com\.au$/.test(u.hostname) || /^\/(_next\/)?static\//.test(u.pathname)) continue;
-      total++; sent.push(performance.now());
-      if (e.responseStatus === 429 || e.responseStatus === 430) refused = e.responseStatus;
+      const now = performance.now();
+      total++; sent.push(now);
+      lastMinute = [...lastMinute.filter((t) => now - t < 60000), now];
+      if (!refused && (e.responseStatus === 429 || e.responseStatus === 430)) {
+        refused = e.responseStatus;
+        // To learn what the limit really is. Anything that could identify somebody is left out.
+        const page = u.pathname.split("/").map((p) => (/\d|.{25}/.test(p) && !/^v\d$/.test(p) ? "…" : p)).join("/");
+        where = `Refused: ${u.hostname.split(".")[0]}${page}, after ${lastMinute.filter((t) => now - t < 10000).length} requests in 10 seconds and ${lastMinute.length} in a minute.`;
+      }
     }
   }).observe({ type: "resource" });
   const stopIfRefused = () => {
@@ -1031,7 +1039,8 @@
   };
   const openExisting = async (found, run) => {
     await openView(found, run);
-    stopIfRefused();
+    await pace(); // opening it can be a burst of its own
+    if (!editButton()) fail("the Edit button went away before it could be pressed");
     press(editButton());
     if (!(await until(() => cards().length, 45000))) fail("Edit was pressed, but the pay run didn't open");
   };
@@ -1096,20 +1105,33 @@
 
       await refresh();
       if (!week || week.payWeekEnd !== run.to) fail("the week from the timesheet app isn't the one this run is for");
-      // No pace() here: loading the list fills the allowance by itself, so it always sat
-      // out the full ten seconds before one click. The filling is still paced.
-      stopIfRefused();
+      // Loading the list uses up the allowance, and Edit on top of that got it refused
+      // (20 Dec 2026). Most of the wait has gone by while the hours were worked out.
+      if (sent.filter((t) => performance.now() - t < CALM.per).length >= CALM.requests) note("Giving Payroller a few seconds…");
+      await pace();
       if (there().length) await openExisting(there()[0], run); else await openNew(run);
       await staffSettled();
+      stopIfRefused(); // part of the pay run may not have loaded
       await refresh();
       await guarded(fillAndSave);
     } catch (e) {
+      // 429 only means slow down, so it does, then starts the filling over from a fresh list.
+      // Once, and never after Create or Save. 430 was a block, so that always stops it.
+      if (refused === 429 && e.halt && !run.steps.includes("create") && await ask({ type: "run-step", step: "again" })) {
+        note("Payroller asked for a break. Trying again in a minute…");
+        await chrome.storage.local.set({ eased: where }); // the page is about to go
+        await new Promise((r) => setTimeout(r, EASE_MS));
+        if (await ask({ type: "run-mine" })) location.assign(LIST);
+        return;
+      }
       finished = true;
       say(`Not finished: ${e.message}.`, "warn");
     }
     landed = true; running = false;
+    const { eased } = await chrome.storage.local.get("eased");
+    if (eased) await chrome.storage.local.remove("eased");
     const detail = [...root.querySelectorAll(".out .r")]
-      .map((r) => [...r.children].filter((x) => x.tagName !== "BUTTON").map((x) => x.textContent.trim()).join(". ")).filter(Boolean).join("\n");
+      .map((r) => [...r.children].filter((x) => x.tagName !== "BUTTON").map((x) => x.textContent.trim()).join(". ")).filter(Boolean).concat(eased || [], refused ? where : []).join("\n");
     await ask({ type: "run-end", ok: savedWeek, text: $(".msg").textContent, detail });
     refresh();
   };
