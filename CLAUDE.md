@@ -1417,6 +1417,10 @@ it, and said the owner of that inbox agreed.
   send or change an email. The code crosses in `remote-mail`, locked, and is deleted as it is read.
 - `mail-extension/remote.js` is a copy of `extension/remote.js`. **Change both together.**
 - It still does nothing on the password page.
+- **Both profiles run with no window.** A restart only brings back the profile used last, so two
+  entries under HKCU's `Run` key on his PC (`PayrollChromeMain`, `PayrollChromeCodes`) start each with
+  `--no-startup-window --profile-directory`. Tested in Edge: no window opens, both keep running, and
+  the profile used last doesn't change, which matters as he doesn't want the other one as default.
 - **Not yet seen live:** the feed answering in a real Gmail (its Options page says whether it can be
   read), how quickly a new email shows up in it, and the real sender name, taken to be "Payroller".
 
