@@ -934,8 +934,8 @@
   };
   /* Signing in, when the phone started it and nobody is at the PC. Chrome fills in the
      email and password it has saved; this only sees that it did, never what they are,
-     and presses each button once. Chrome may hold a saved password back until a person
-     touches the page, and then this fails and says so. The code is asked for on the
+     and presses each button once. Chrome keeps what it filled in from the page until
+     there is a real click in it, so background.js makes one first. The code is asked for on the
      phone. Anything unexpected is left for a person. */
   const CODE_PAGE = "/verify-two-factor-authentication";
   const STEPS = [["/login", "emailAddress", "Continue"], ["/login", "password", "Log in"], [CODE_PAGE, "code", "Verify"]];
@@ -947,17 +947,41 @@
       return button ? { input, button } : null;
     };
     const leave = (why) => note(`${why} Sign in to Payroller on the PC, through remote desktop if you're away, and it carries on.`);
+    // A person has it from here, but a later step, like the code, can still be asked for.
+    const passed = (step) => until(() => over() || !found(step), 30 * 60 * 1000);
+    // Only whether something is there, never what it is.
+    const filled = (step) => found(step)?.input.value !== "";
+    const realClick = async (step) => {
+      if (filled(step)) return true;
+      if (!(await ask({ type: "run-click-start" }))) return false;
+      try {
+        // Chrome's "started debugging" bar pushes the page down, so wait for the box to stop.
+        let last = "", since = performance.now();
+        await until(() => {
+          const r = found(step)?.input.getBoundingClientRect(), now = r && `${innerHeight} ${r.left} ${r.top}`;
+          if (now !== last) { last = now; since = performance.now(); }
+          return performance.now() - since > 600;
+        }, 5000);
+        const input = found(step)?.input;
+        if (!input) return false;
+        const r = input.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+        if (document.elementFromPoint(x, y) !== input) return false;
+        await ask({ type: "run-click", x, y });
+        return !!(await until(() => found(step) && filled(step), 3000));
+      } finally { await ask({ type: "run-click-end" }); }
+    };
     for (let codes = 0; !over();) {
       const step = await until(() => over() ? "over" : STEPS.find(found), 30 * 60 * 1000);
       if (!step || step === "over") return;
       if (!run.remote) return note("Payroller is asking for a sign-in on the PC.");
       const [path, name] = step;
       if (name !== "code") {
-        if (!(await until(() => found(step)?.input.matches(":autofill"), 8000))) return leave("Chrome didn't fill in the Payroller sign-in.");
-        if (!(await ask({ type: "run-step", step: `login-${name}` }))) return leave("Payroller didn't take the sign-in.");
+        if (!(await until(() => found(step)?.input.matches(":autofill"), 8000))) { leave("Chrome didn't fill in the Payroller sign-in."); await passed(step); continue; }
+        if (!(await ask({ type: "run-step", step: `login-${name}` }))) { leave("Payroller didn't take the sign-in."); await passed(step); continue; }
         note("Signing in to Payroller…");
+        if (!(await realClick(step))) { leave("Chrome wouldn't hand over the saved sign-in."); await passed(step); continue; }
         found(step)?.button.click();
-        if (!(await until(() => !found(step), 15000))) return leave("Payroller didn't take the sign-in.");
+        if (!(await until(() => !found(step), 15000))) { leave("Payroller didn't take the sign-in."); await passed(step); }
         continue;
       }
       if (++codes > 3) return leave("Three codes didn't work.");

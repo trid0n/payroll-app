@@ -1308,9 +1308,15 @@ the phone and deleted from the database as the PC reads it; three tries, then it
 The pages are `/login` (`emailAddress`, then `password`) and
 `/verify-two-factor-authentication` (`code`), read from Payroller's public page code.
 
-**Not yet seen on the real site:** the sign-in. Chrome may hold a saved password back until
-a person clicks the page; then the form refuses, nothing is sent, and the phone says to
-sign in on the PC. Nor has a run with the PC locked been tried.
+**Chrome holds a saved sign-in back from the page until there is a real click**, and a
+script's click doesn't count: the box looked full and Payroller said "Required" (seen live,
+20 Dec 2026). So the extension has the `debugger` permission, which Liam agreed to for this
+alone, and `realClick` in `background.js` makes one click in the box. It refuses unless the
+tab is the run's own, the address is exactly Payroller's `/login`, and the run came from the
+phone, and it lets go within 15 seconds. **Don't use it for anything else** without asking.
+If a step fails, the phone says to sign in on the PC, and a later code is still asked for.
+
+**Not yet seen on the real site:** that click releasing the saved sign-in. Nor has a run with the PC locked been tried.
 
 ### Name matching (`matchNameToRoster`)
 

@@ -229,6 +229,41 @@ const openApp = async (run) => {
 };
 const weekOf = (run) => ({ from: run.from, to: run.to, approved: !!run.approved });
 
+/* One real click for the sign-in, as Chrome keeps a saved password from the page until
+   somebody clicks it. Only on Payroller's sign-in page, only in a run from the phone, and
+   never attached for longer than it takes. */
+const LOGIN = "https://app.payroller.com.au/login";
+let clicking = null;
+const endClick = async () => {
+  if (!clicking) return;
+  const { target, timer } = clicking;
+  clicking = null;
+  clearTimeout(timer);
+  await chrome.debugger.detach(target).catch(() => {});
+};
+const onLogin = async (tabId) => {
+  const { origin, pathname } = new URL((await chrome.debugger.getTargets()).find((t) => t.tabId === tabId)?.url || "about:blank");
+  return origin + pathname === LOGIN;
+};
+const realClick = async (msg, tabId) => {
+  if (msg.type === "run-click-end") { await endClick(); return true; }
+  try {
+    if (!(await onLogin(tabId))) throw new Error("not the sign-in page");
+    if (msg.type === "run-click-start") {
+      await endClick();
+      const target = { tabId };
+      await chrome.debugger.attach(target, "1.3");
+      clicking = { target, timer: setTimeout(endClick, 15000) };
+      return true;
+    }
+    if (clicking?.target.tabId !== tabId || !(msg.x > 0) || !(msg.y > 0)) return false;
+    for (const type of ["mousePressed", "mouseReleased"]) {
+      await chrome.debugger.sendCommand(clicking.target, "Input.dispatchMouseEvent", { type, x: msg.x, y: msg.y, button: "left", clickCount: 1 });
+    }
+    return true;
+  } catch (e) { await endClick(); return false; }
+};
+
 const handleRun = async (msg, tab) => {
   const run = await getRun();
   if (!run) return false;
@@ -259,6 +294,7 @@ const handleRun = async (msg, tab) => {
     }
   }
   if (tab.id === run.payTab && run.phase !== "app") {
+    if (msg.type.startsWith("run-click")) return run.remote ? realClick(msg, tab.id) : false;
     if (msg.type === "run-mine") return { phase: run.phase, steps: run.steps, remote: run.remote, ...weekOf(run) };
     if (msg.type === "run-saving") { await setRun({ ...run, saving: true }); return true; } // past this, no cancelling
     if (msg.type === "run-note") { await report({ text: msg.text }); return true; }

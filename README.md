@@ -68,7 +68,8 @@ asks you to sign in, do that and it carries on.
 PC** and type the code. That is once only; the button then starts the run and shows its
 progress and questions, with **Cancel** and **Start again**. The PC has to be on and awake with Chrome open; a dot on the phone shows whether it is. If Payroller has
 signed out, the password saved in Chrome is used and the phone asks for the code Payroller
-sends you. If that doesn't work, sign in on the PC and the run carries on. If you lose the
+sends you (Chrome briefly shows a "started debugging" bar; that is the extension clicking the
+sign-in box). If that doesn't work, sign in on the PC and the run carries on. If you lose the
 phone, press **New code** on the Options page.
 
 After the files in `extension` change, press the reload arrow on its card in
