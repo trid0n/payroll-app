@@ -63,5 +63,15 @@ globalThis.sbRemote = (() => {
     return unseal(code, row, r.data);
   };
   const drop = (row) => call(`?id=eq.${row}`, { method: "DELETE" });
-  return { newCode, tidy, put, get, take, drop, ASK: "remote-ask", STATUS: "remote-status", ALIVE: "remote-alive" };
+
+  /* Watch live. The video goes straight from the PC to the phone, encrypted. These rows only
+     carry the two notes that set it up, and the server only tells each end its own address. */
+  const ICE = [{ urls: "stun:stun.l.google.com:19302" }];
+  const gathered = (pc) => new Promise((done) => {
+    const check = () => { if (pc.iceGatheringState === "complete") done(); };
+    pc.addEventListener("icegatheringstatechange", check);
+    setTimeout(done, 3000); // what it has by then is usually enough
+    check();
+  });
+  return { newCode, tidy, put, get, take, drop, gathered, ICE, ASK: "remote-ask", STATUS: "remote-status", ALIVE: "remote-alive", WATCH: "remote-watch", VIDEO: "remote-video" };
 })();

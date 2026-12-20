@@ -118,7 +118,8 @@ index.html                     the whole app. Edit this. Served as-is.
   ├─ script #1                 THE ONLINE LAYER (config, db, window.storage, stash, compile)
   └─ script #app-source        the React app, ~3,100 lines of JSX
 extension/                     Chrome extension that fills Payroller. See "The Payroller filler"
-  └─ remote.js                 also loaded by the app on a phone
+  ├─ remote.js                 also loaded by the app on a phone
+  └─ live.html / live.js       sends Watch live, only while a phone is watching
 logo.png                       the supplied Support Beyond artwork, untouched
 supabase/schema.sql            run this in the SQL Editor. Re-runnable.
 supabase/repair-columns.sql    run if saves start failing
@@ -1331,7 +1332,8 @@ script's click doesn't count: the box looked full and Payroller said "Required" 
 20 Dec 2026). So the extension has the `debugger` permission, which Liam agreed to for this
 alone, and `realClick` in `background.js` makes one click in the box. It refuses unless the
 tab is the run's own, the address is exactly Payroller's `/login`, and the run came from the
-phone, and it lets go within 15 seconds. **Don't use it for anything else** without asking.
+phone, and it lets go within 15 seconds. **Don't use it for anything else** without asking. Watch live, below,
+is the one other use he has agreed to.
 If a step fails, the phone says to sign in on the PC, and a later code is still asked for.
 
 **The password is always his to enter.** Seen live, 20 Dec 2026: the click worked and the email
@@ -1353,6 +1355,26 @@ a 6-digit code, as a wrong one uses up a try. Liam's iPhone refuses the button e
 allows it; the cause isn't known. So nothing redraws while the prompt is up, the message names
 the error, and it points to holding the box and tapping Paste, which needs no permission. The suggestion is the iPhone's own, from `one-time-code`, and
 a page can't offer the clipboard there.
+
+**Watch live** (Liam asked for video rather than pictures, 20 Dec 2026) shows the run's Payroller
+tab on the phone, only while somebody is watching.
+
+- `hook` in `background.js` attaches the `debugger` permission and Chrome hands over a picture each
+  time the page changes (`Page.startScreencast`). `live.html`/`live.js`, an offscreen page, turns
+  them into a WebRTC video call; `LiveView` in `index.html` is the phone's end.
+- The video goes straight from the PC to the phone and nothing is kept. Only the two notes that set
+  it up go through the database (`remote-watch`, `remote-video`), locked like the rest, because
+  they hold internet addresses. Google's STUN server tells each end its own address.
+- **It only looks. Never send it anything that clicks or types.** It is never attached to a sign-in
+  page (`canShow`), which also leaves the debugger free for `realClick`; only one can be attached.
+- Nothing about it may hold up or stop a run: `watch` is never awaited by `poll`.
+- It uses `MediaStreamTrackGenerator`, as a canvas in a page that is never drawn can't be relied
+  on to send anything.
+- There is no relay (TURN) server, so a strict mobile network can block it. That needs a paid or
+  signed-up service; ask first.
+- **Not yet seen live:** any of it on his iPhone, on mobile data, or on real Payroller. Chrome's
+  "started debugging" bar makes the page shorter as it appears, which could shut an open menu
+  mid-fill; `intoView` retries those.
 
 **The phone looks again the moment the app is reopened** (`back` in `RemoteRun`). An iPhone can
 leave a request from before the switch hanging, and the next look used to wait for it.

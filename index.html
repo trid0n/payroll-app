@@ -7113,6 +7113,72 @@ function RunSteps({ status, waiting, lost, T }) {
     </div>
   );
 }
+/* The run's Payroller tab as live video, straight from the PC. The other end is live.js in
+   the extension. Off until asked for, and off again when the app is left, to save data. */
+function LiveView({ code, T, S }) {
+  const [state, setState] = useState("off"); // off, joining or on
+  const [problem, setProblem] = useState("");
+  const video = useRef(null), call = useRef(null);
+  const stop = (why = "") => {
+    const pc = call.current;
+    call.current = null;
+    if (pc) pc.close();
+    setState("off"); setProblem(why);
+  };
+  const start = async () => {
+    setState("joining"); setProblem("");
+    const fail = "Couldn't get the video. Your mobile network may not allow it; your home Wi-Fi should. Payroll carries on either way.";
+    let pc;
+    try {
+      await loadRemote();
+      const R = window.sbRemote, id = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      pc = call.current = new RTCPeerConnection({ iceServers: R.ICE });
+      const mine = () => call.current === pc;
+      pc.addTransceiver("video", { direction: "recvonly" });
+      pc.createDataChannel("watching").onclose = () => { if (mine()) stop("The video ended."); };
+      pc.ontrack = (ev) => { if (mine() && video.current) { video.current.srcObject = new MediaStream([ev.track]); video.current.play().catch(() => {}); } };
+      pc.onconnectionstatechange = () => {
+        if (!mine()) return;
+        if (pc.connectionState === "connected") setState("on");
+        if (pc.connectionState === "failed") stop(fail);
+      };
+      await pc.setLocalDescription(await pc.createOffer());
+      await R.gathered(pc);
+      await R.put(code, R.WATCH, { id, at: Date.now(), sdp: pc.localDescription.sdp });
+      const give = Date.now() + 45000;
+      let answered = false;
+      while (mine() && pc.connectionState !== "connected") {
+        if (Date.now() > give) { stop(answered ? fail : "The PC didn't answer. Try again."); return; }
+        await new Promise((r) => setTimeout(r, 1000));
+        if (answered || !mine()) continue;
+        const a = await R.get(code, R.VIDEO).catch(() => null);
+        if (a && a.for === id && mine()) { answered = true; await pc.setRemoteDescription({ type: "answer", sdp: a.sdp }); }
+      }
+    } catch (e) { if (!pc || call.current === pc) stop(fail); }
+  };
+  useEffect(() => {
+    const away = () => { if (document.hidden && call.current) stop(); };
+    document.addEventListener("visibilitychange", away);
+    return () => { document.removeEventListener("visibilitychange", away); if (call.current) { call.current.close(); call.current = null; } };
+  }, []);
+  const bigger = () => {
+    const v = video.current;
+    if (v.webkitEnterFullscreen) v.webkitEnterFullscreen(); else if (v.requestFullscreen) v.requestFullscreen().catch(() => {});
+  };
+  return (
+    <div style={{ width: "100%", maxWidth: 340, display: "flex", flexDirection: "column", alignItems: "center", gap: 10 }}>
+      {state !== "off" && (
+        <button onClick={bigger} aria-label="Payroller on the PC. Tap to make it bigger" disabled={state !== "on"}
+          style={{ all: "unset", boxSizing: "border-box", position: "relative", display: "block", width: "100%", aspectRatio: "16 / 10", border: `1px solid ${T.cardBorder}`, borderRadius: 12, overflow: "hidden", background: T.inputBg, cursor: "pointer" }}>
+          <video ref={video} muted playsInline autoPlay style={{ display: "block", width: "100%", height: "100%", objectFit: "contain", opacity: state === "on" ? 1 : 0, transition: "opacity 0.4s ease" }} />
+          {state === "joining" && <span role="status" style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 13, color: T.textDim }}>Connecting to the PC…</span>}
+        </button>
+      )}
+      {problem && <div role="alert" style={{ fontSize: 13, lineHeight: 1.5, textAlign: "center", color: T.textDim }}>{problem}</div>}
+      <button className="sb-btn-hover" style={S.btnSecondary} onClick={() => (state === "off" ? start() : stop())}>{state === "off" ? "Watch live" : "Stop watching"}</button>
+    </div>
+  );
+}
 // An iPhone opens links in Safari, or inside the Home Screen app. googlechromes:// is
 // Chrome's own https there, and does nothing if Chrome isn't installed.
 const remoteDesktopLink = (ua) => /iPhone|iPad|iPod/.test(ua) && !/CriOS/.test(ua)
@@ -7272,6 +7338,7 @@ function RemoteRun({ T, S }) {
         </div>
       )}
       {steps && <RunSteps status={status} lost={lost} waiting={q ? "Waiting for your answer" : needsPC ? "Waiting for you on the PC" : ""} T={T} />}
+      {going && !starting && status.live && <LiveView code={code} T={T} S={S} />}
       {status && !starting && !q && (!steps || status.done || lost || needsPC) && (
         <div role="status" style={{ ...line, color: bad ? T.warn : status.committed ? T.good : T.textDim, fontWeight: 600 }}>
           {lost ? `Nothing heard from the PC for a while. Last: ${status.text}` : status.text}

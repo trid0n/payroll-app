@@ -112,6 +112,7 @@ const getRun = async () => (await chrome.storage.session.get("run")).run || null
 const setRun = (run) => chrome.storage.session.set({ run });
 const endRun = async () => {
   await chrome.storage.session.remove("run");
+  await endLive();
   await dropEarly();
   chrome.power.releaseKeepAwake();
 };
@@ -211,6 +212,7 @@ const poll = async () => {
         await inTurn(() => act(m));
       }
       if (!(await getRun())) return;
+      watch(pair); // not waited for: nothing about the video may hold up a cancel
       await new Promise((r) => setTimeout(r, 1000));
       for (let n = 0; n < 2 && !(await getStatus()).question; n++) await new Promise((r) => setTimeout(r, 1000));
     }
@@ -237,7 +239,8 @@ const pairing = async (type) => {
   }
   if (type === "pair-off") {
     await chrome.storage.local.remove("pair");
-    await Promise.all([sbRemote.drop(sbRemote.ASK), sbRemote.drop(sbRemote.STATUS), sbRemote.drop(sbRemote.ALIVE)]).catch(() => {});
+    await endLive();
+    await Promise.all([sbRemote.drop(sbRemote.ASK), sbRemote.drop(sbRemote.STATUS), sbRemote.drop(sbRemote.ALIVE), sbRemote.drop(sbRemote.WATCH), sbRemote.drop(sbRemote.VIDEO)]).catch(() => {});
   }
   return { code: (await getPair())?.code };
 };
@@ -271,7 +274,7 @@ const liveTab = async () => {
 };
 const startRun = async (remote) => {
   chrome.power.requestKeepAwake("display"); // Payroller only draws its page while the screen is on
-  await report({ run: true, text: "Looking at Payroller…", detail: "", question: null, done: false, ok: false, committed: 0, startedAt: Date.now(),
+  await report({ run: true, text: "Looking at Payroller…", detail: "", question: null, done: false, ok: false, committed: 0, startedAt: Date.now(), live: true,
     steps: () => ({ pay: { s: "now", t: "Opening it on the PC…" }, jibble: { s: "now", t: "Opening it on the PC…" }, app: { s: "wait" }, fill: { s: "wait" }, save: { s: "wait" }, commit: { s: "wait" } }) });
   const run = { id: Date.now(), ...lastWeek(), phase: "check", steps: [], remote };
   await openPayRuns(run);
@@ -322,6 +325,7 @@ const realClick = async (msg, tabId) => {
     if (!(await onLogin(tabId))) throw new Error("not the sign-in page");
     if (msg.type === "run-click-start") {
       await endClick();
+      await unhook(); // only one thing can be attached
       const target = { tabId };
       await chrome.debugger.attach(target, "1.3");
       clicking = { target, timer: setTimeout(endClick, 15000) };
@@ -334,6 +338,83 @@ const realClick = async (msg, tabId) => {
     return true;
   } catch (e) { await endClick(); return false; }
 };
+
+/* Watch live: the run's Payroller tab as video on the paired phone, only while it is being
+   watched. Chrome hands over a picture each time the page changes and live.html sends them.
+   It only looks. It is never attached to a sign-in page, which the click above needs anyway. */
+const PAY_SITE = "https://app.payroller.com.au";
+const canShow = (url) => {
+  try { const u = new URL(url); return u.origin === PAY_SITE && !/log-?in|sign|verify|password|factor|mfa/i.test(u.pathname); } catch (e) { return false; }
+};
+let live = null; // { tab, frame } while a phone is watching; tab is null until attached
+let watchBusy = false;
+const toLive = (msg) => chrome.runtime.sendMessage(msg).catch(() => null);
+const unhook = async () => {
+  const tabId = live?.tab;
+  if (!tabId) return;
+  live.tab = null;
+  await chrome.debugger.detach({ tabId }).catch(() => {});
+};
+const endLive = async () => {
+  if (!live) return;
+  await unhook();
+  live = null;
+  await toLive({ type: "live-stop" });
+  await chrome.offscreen.closeDocument().catch(() => {});
+  sbRemote.drop(sbRemote.VIDEO).catch(() => {});
+};
+const hook = async (tabId) => {
+  if (!live || live.tab || clicking) return;
+  const url = (await chrome.debugger.getTargets()).find((t) => t.tabId === tabId)?.url;
+  if (!canShow(url)) { await toLive({ type: "live-frame" }); return; }
+  if (!live || clicking) return;
+  live.tab = tabId;
+  try {
+    const target = { tabId };
+    await chrome.debugger.attach(target, "1.3");
+    const { frameTree } = await chrome.debugger.sendCommand(target, "Page.getFrameTree");
+    if (!canShow(frameTree.frame.url)) return await unhook();
+    if (live) live.frame = frameTree.frame.id;
+    await chrome.debugger.sendCommand(target, "Page.enable");
+    await chrome.debugger.sendCommand(target, "Page.startScreencast", { format: "jpeg", quality: 70, maxWidth: 1280, maxHeight: 800 });
+  } catch (e) { await unhook(); }
+};
+const watch = async (pair) => {
+  if (watchBusy) return;
+  watchBusy = true;
+  try {
+    const m = await sbRemote.take(pair.code, sbRemote.WATCH);
+    if (m && Math.abs(Date.now() - m.at) < ASK_MS) {
+      await endLive();
+      await chrome.offscreen.createDocument({ url: "live.html", reasons: ["WEB_RTC"], justification: "Sends live video of the pay run to the paired phone." });
+      live = { tab: null };
+      const sdp = await toLive({ type: "live-offer", sdp: m.sdp });
+      if (!sdp) return await endLive();
+      await sbRemote.put(pair.code, sbRemote.VIDEO, { for: m.id, sdp });
+    }
+    const run = await getRun();
+    if (!run) await endLive(); // it ended while this was being set up
+    else await hook(run.payTab);
+  } catch (e) { /* the run carries on without it */ } finally { watchBusy = false; }
+};
+chrome.debugger.onEvent.addListener((source, method, p) => {
+  if (!live?.tab || source.tabId !== live.tab) return;
+  const moved = method === "Page.frameNavigated" && !p.frame.parentId ? p.frame
+    : method === "Page.navigatedWithinDocument" && p.frameId === live.frame ? { id: p.frameId, url: p.url } : null;
+  if (moved) {
+    live.frame = moved.id;
+    if (!canShow(moved.url)) { unhook(); toLive({ type: "live-frame" }); }
+  }
+  if (method !== "Page.screencastFrame") return;
+  toLive({ type: "live-frame", data: p.data });
+  // The next picture only comes once this is answered, so this is what sets the pace.
+  setTimeout(() => chrome.debugger.sendCommand(source, "Page.screencastFrameAck", { sessionId: p.sessionId }).catch(() => {}), 80);
+});
+chrome.debugger.onDetach.addListener((source, reason) => {
+  if (!live?.tab || source.tabId !== live.tab) return;
+  live.tab = null;
+  if (reason === "canceled_by_user") endLive(); // somebody pressed Cancel on Chrome's bar
+});
 
 const handleRun = async (msg, tab) => {
   const run = await getRun();
@@ -413,6 +494,7 @@ const handleRun = async (msg, tab) => {
 };
 
 const handle = async (msg, tab, own) => {
+  if (msg.type === "live-gone") { if (own) await endLive(); return null; }
   if (msg.type.startsWith("pair-")) return own ? pairing(msg.type) : null;
   if (msg.type === "run-committed") {
     const s = await getStatus();
