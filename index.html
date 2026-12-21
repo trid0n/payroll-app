@@ -2360,10 +2360,13 @@ function App() {
       if (tapped) { setActiveTab("sec-import"); window.scrollTo(0, 0); }
     };
     const worker = navigator.serviceWorker;
+    // An iPhone brings the app back without loading it again, which would leave sw.js on an old version.
+    const fresh = () => { if (worker && !document.hidden) worker.getRegistration().then((r) => r && r.update()).catch(() => {}); };
     look();
     document.addEventListener("visibilitychange", look);
+    document.addEventListener("visibilitychange", fresh);
     if (worker) worker.addEventListener("message", look);
-    return () => { document.removeEventListener("visibilitychange", look); if (worker) worker.removeEventListener("message", look); };
+    return () => { document.removeEventListener("visibilitychange", look); document.removeEventListener("visibilitychange", fresh); if (worker) worker.removeEventListener("message", look); };
   }, []);
   /* Pulling a phone past the top shows the page's own backdrop, so there it is the header's
      colour and the two read as one block. Past the bottom shows it too, hence the change back
