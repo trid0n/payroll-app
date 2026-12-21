@@ -1348,8 +1348,11 @@ of cards to settle.
 
 ### Starting it from a phone (`extension/remote.js`)
 
-On a phone (`IS_PHONE`) the import screen is only the PC's state, the week and whether it's uploaded, and the
+On a phone (`IS_PHONE`) the PC's state is in the header's left corner (back in the card during a run, as the
+header folds away) and the cog in its right. The import screen is only the week, a tick or cross for Payroller and for the app, and the
 Run button. There is no CSV upload there, as Jibble's file can't be got onto a phone (Liam).
+The Payroller tick is `inPayroller` on the committed sheet, set when the extension saved it or the cross-check
+matched, or the last run's status. A week typed in by hand shows a cross, as nothing here can know of it.
 Nor Undo, nor a light and dark switch: the phone goes by the one set on the PC, and so does the guide.
 
 Liam: "can I have automation to run the extension on behalf of my pc from my phone". The

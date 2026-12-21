@@ -1106,8 +1106,7 @@ function fyOfISO(iso) {
    from a real sheet's own dates precisely so it can't be wrong about that. */
 const PAYROLL_WEEK_END_DOW = 5; // Friday, 0 = Sunday
 
-function localTodayISO() {
-  const now = new Date();
+function localTodayISO(now = new Date()) {
   const pad = (n) => String(n).padStart(2, "0");
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 }
@@ -3954,7 +3953,8 @@ function App() {
   };
   const commitSheet = async () => {
     if (activeEmployees.length === 0) return;
-    await commitRecord(buildSheetRecord(), true);
+    // Pasted payslips that all match are proof enough that Payroller has it.
+    await commitRecord({ ...buildSheetRecord(), ...(payrollerComparison && payrollerComparison.allMatch ? { inPayroller: true } : {}) }, true);
     setCommitted(true);
     openSection("sec-committed");
     setTimeout(() => { setCommitted(false); }, 6000);
@@ -3962,6 +3962,7 @@ function App() {
   const commitRecord = async (record, isLoadedWeek) => {
     // A week done again updates its entry, and only the difference in km goes on the YTD.
     const old = sheetsForWeek(committedSheets, record.dateFrom, record.dateTo);
+    if (!record.inPayroller && old.some((s) => s.inPayroller)) record = { ...record, inPayroller: true };
     const nextCommittedSheets = !old.length ? [...committedSheets, record]
       : committedSheets.filter((s) => !old.includes(s) || s === old[0]).map((s) => (s === old[0] ? { ...record, id: s.id } : s));
     const kmIn = (sheet, r) => (sheet.perEmployee[r.id] && sheet.perEmployee[r.id].weekKm) || 0;
@@ -3993,7 +3994,8 @@ function App() {
      forget the week; until it gets one it offers it again on the next load. */
   const [autoCommitted, setAutoCommitted] = useState("");
   const commitSavedRef = useRef(null);
-  commitSavedRef.current = async ({ sentAt, record }) => {
+  commitSavedRef.current = async ({ sentAt, record: saved }) => {
+    const record = { ...saved, inPayroller: true };
     const label = formatWeekRange(record.dateFrom, record.dateTo);
     const redone = sheetsForWeek(committedSheets, record.dateFrom, record.dateTo).length > 0;
     const already = !redone && committedSheets.some((s) => s.dateFrom <= record.dateTo && s.dateTo >= record.dateFrom);
@@ -4743,7 +4745,9 @@ function App() {
             </div>
             <h1 className="sb-h1" style={{ fontFamily: "ui-serif, Georgia, serif", fontSize: 30, fontWeight: 600, margin: 0, color: HEADER_TEXT }}>Timesheet calculator</h1>
           </div>
-          <div className="sb-headeractions" style={{ position: "absolute", top: "50%", transform: "translateY(-50%)", right: 0, display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+          {/* On a phone the corners: the PC's state, put here by RemoteRun, and the cog (Liam). */}
+          {IS_PHONE && <div id="sb-pcslot" style={{ position: "absolute", top: 0, left: 0, height: 31, display: "flex", alignItems: "center" }} />}
+          <div className={IS_PHONE ? undefined : "sb-headeractions"} style={{ position: "absolute", ...(IS_PHONE ? { top: 0 } : { top: "50%", transform: "translateY(-50%)" }), right: 0, display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
             {/* The tabs live behind this cog, beside Undo (Liam). Half a turn each way,
                 so opening and closing read as one movement and its undo. Filled while
                 you are on any tab but Import with the row folded, so the header still
@@ -4981,7 +4985,7 @@ function App() {
             </div></div>}
             {!canFetchJibble && nothingImported && <RemoteRun T={T} S={S} onRunning={setRemoteRunning} onCommitted={takeInCommit}
               asked={askRun} onAsked={() => { setAskRun(0); reminderAnswered(); }} week={formatWeekRange(jibbleWeekFrom, jibbleWeekTo)}
-              weekDone={sheetsForWeek(committedSheets, jibbleWeekFrom, jibbleWeekTo).length > 0} />}
+              weekEnd={jibbleWeekTo} weekSheets={sheetsForWeek(committedSheets, jibbleWeekFrom, jibbleWeekTo)} />}
             {jibble && !auto && <div role="status" style={{ marginTop: nothingImported ? 0 : 12, fontSize: 13, color: jibble.state === "failed" ? T.warn : T.textDim }}>{jibble.text}</div>}
             {/* Only a failed import says anything here: no filename and no "CSV
                 loaded." on success (Liam) — the week check and the popup cover that. */}
@@ -7658,7 +7662,7 @@ function ReminderTrouble({ T }) {
   }, []);
   return text ? <div role="alert" style={{ fontSize: 13, color: T.warn, textAlign: "center" }}>{text} <a href="/guide.html#this-phone" style={{ color: T.accent, fontWeight: 600 }}>Fix it</a></div> : null;
 }
-function RemoteRun({ T, S, onRunning, onCommitted, asked, onAsked, week, weekDone }) {
+function RemoteRun({ T, S, onRunning, onCommitted, asked, onAsked, week, weekEnd, weekSheets }) {
   const [code, setCode] = useState(readRemoteCode);
   const [pairingOpen, setPairingOpen] = useState(false);
   const [typed, setTyped] = useState("");
@@ -7797,7 +7801,17 @@ function RemoteRun({ T, S, onRunning, onCommitted, asked, onAsked, week, weekDon
   const box = { fontFamily: "inherit", fontSize: 16, textAlign: "center", width: "100%", maxWidth: 290, boxSizing: "border-box", padding: "9px 12px",
                 background: T.accentSoft, color: T.text, border: `1px solid ${T.cardBorder}`, borderRadius: 9 };
   const col = { display: "flex", flexDirection: "column", alignItems: "center", gap: 12, width: "100%" };
-  const thisWeek = <div style={{ fontSize: 15, color: T.text, textAlign: "center" }}><strong>{week}</strong> <span style={{ color: weekDone ? T.good : T.textDim, fontWeight: 600 }}>· {weekDone ? "Uploaded" : "Not uploaded yet"}</span></div>;
+  const weekDone = weekSheets.length > 0;
+  // Only what is known: a week the extension saved, or one whose payslips matched. The last run counts
+  // too, for one saved but not committed. A week typed into Payroller by hand shows a cross.
+  const inPayroller = weekSheets.some((s) => s.inPayroller) || !!(status && status.run && (status.committed || status.uncommitted)
+    && lastCompletedWeekEnd(localTodayISO(new Date(status.startedAt))) === weekEnd);
+  const has = (name, yes) => <span role="img" aria-label={`${name}: ${yes ? "yes" : "not yet"}`} style={{ display: "inline-flex", alignItems: "center", gap: 5, color: T.textDim, fontWeight: 600 }}>{name} {yes ? <Check size={16} style={{ color: T.tickGreen, strokeWidth: 3 }} /> : <X size={16} style={{ color: T.danger, strokeWidth: 3 }} />}</span>;
+  const thisWeek = (
+    <div style={{ fontSize: 15, color: T.text, textAlign: "center" }}><strong>{week}</strong>
+      <div style={{ display: "flex", justifyContent: "center", gap: 18, marginTop: 6, fontSize: 14 }}>{has("Payroller", inPayroller)}{has("App", weekDone)}</div>
+    </div>
+  );
   const problem = err && <div role="alert" style={{ ...line, color: T.warn, fontWeight: 600 }}>{err}</div>;
 
   if (!code) return (
@@ -7844,13 +7858,21 @@ function RemoteRun({ T, S, onRunning, onCommitted, asked, onAsked, week, weekDon
   // Kept for a while after the end, to see that every step went through.
   const steps = !!(status && status.steps && !(starting && waited < REMOTE_ASK_MS) && (!status.done || Date.now() - status.at < 30 * 60 * 1000));
   const bad = lost || !!(status && status.run && status.done && !status.ok);
+  // In the header's corner on a phone, but the header is folded away during a run.
+  const corner = IS_PHONE && !busy.current ? document.getElementById("sb-pcslot") : null;
   // A week that is done says so in one line of its own, so the PC's account of it isn't needed.
   const quiet = !!(status && status.done && !bad && (status.committed || !status.run));
   // Only once the PC's state is in, so it can't be offered over a run that is under way.
   const offerRun = !!asked && !!status && !going && !starting;
   return (
     <div style={col}>
-      {!!seenAt && (
+      {!!seenAt && corner && createPortal(
+        <div role="status" aria-label={on ? "PC on" : asking ? "Checking the PC" : "PC off"} style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 12.5, fontWeight: 600, whiteSpace: "nowrap", color: HEADER_TEXT }}>
+          <span aria-hidden="true" style={{ width: 9, height: 9, flexShrink: 0, borderRadius: "50%", boxSizing: "border-box", border: `2px solid ${on ? T_DARK.good : T_DARK.textFaint}`, background: on ? T_DARK.good : "transparent" }} />
+          {on ? "PC on" : asking ? "PC…" : "PC off"}
+        </div>, corner)}
+      {!!seenAt && corner && !on && !asking && <div style={{ ...line, color: T.textDim }}>PC last on {lastOn}</div>}
+      {!!seenAt && !corner && (
         <div role="status" style={{ ...line, display: "flex", alignItems: "center", justifyContent: "center", gap: 8, color: T.textDim }}>
           <span aria-hidden="true" style={{ width: 9, height: 9, flexShrink: 0, borderRadius: "50%", boxSizing: "border-box", border: `2px solid ${on ? T.good : T.textFaint}`, background: on ? T.good : "transparent" }} />
           <span>{on ? "PC on" : asking ? "Checking…" : `PC off. Last on ${lastOn}`}</span>
