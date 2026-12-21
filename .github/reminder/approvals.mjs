@@ -24,7 +24,7 @@ export function waiting(app, main, official, today) {
   if (fresh.length) {
     tags.push(...days.filter((t) => !(seen.holidaysLater || []).includes(t)));
     const day = new Date(`${fresh[0].date}T00:00:00Z`).toLocaleDateString('en-AU', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
-    said.push(fresh.length === 1 ? `New public holiday: ${fresh[0].name}, ${day}.` : `${fresh.length} new public holidays.`);
+    said.push(fresh.length === 1 ? `New public holiday: ${fresh[0].name}, ${day}.` : 'Multiple new public holidays.');
   }
   const from = app.addDaysISO(app.lastCompletedWeekEnd(today), -6);
   const rates = app.officialRateCheck(official.rates, from, main.levels, main.allowances, main.kmSettings);
