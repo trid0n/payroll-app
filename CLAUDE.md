@@ -1484,7 +1484,10 @@ presses Run. He wants to approve every run, so don't make it start one.
   on again on the phone.
 - A tap leaves a note in the `sb-reminder` cache, which the app picks up as it opens.
 - An iPhone allows this only from the Home Screen icon, hence `manifest.webmanifest`.
-- **To send a test:** change `.github/reminder/test.txt` and push, or press Run workflow.
+- **To send a test:** change `.github/reminder/test.txt` and push, or press Run workflow. With
+  "at 14:05" in the file it waits for that time first, treating today as a Sunday.
+- A time changed on the Sunday itself to a few minutes ahead can be missed, as a job has to be
+  waiting already.
 
 ### Name matching (`matchNameToRoster`)
 

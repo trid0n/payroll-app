@@ -32,5 +32,5 @@ jobs:
       - name: Remind
         env:
           PUSH_KEY: ${{ secrets.PUSH_KEY }}
-          TEST: ${{ github.event_name != 'schedule' }}
+          EVENT: ${{ github.event_name }}
         run: node .github/reminder/remind.mjs

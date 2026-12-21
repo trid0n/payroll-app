@@ -80,11 +80,21 @@ async function send(endpoint) {
 }
 
 export async function main() {
-  if (process.env.TEST === 'true') {
-    const { reminder } = await rows();
-    if (!reminder || !reminder.on || !reminder.endpoint) throw new Error('no phone has the reminder turned on');
-    await send(reminder.endpoint);
-    return console.log('Test reminder sent.');
+  if (process.env.EVENT !== 'schedule') {
+    // "at 14:05" in test.txt waits for that time as a Sunday would, pretending today is one.
+    // It claims nothing, so the real Sunday is left alone.
+    const { readFile } = await import('node:fs/promises');
+    const at = process.env.EVENT === 'push' ? /\bat (\d\d:\d\d)\b/.exec(await readFile(new URL('./test.txt', import.meta.url), 'utf8')) : null;
+    let shift = 0;
+    while (at && minutesUntil(at[1], Date.now() + shift) === null) { shift += 86400000; if (shift > 7 * 86400000) throw new Error('that time cannot be read'); }
+    for (;;) {
+      const { reminder } = await rows();
+      if (!reminder || !reminder.on || !reminder.endpoint) throw new Error('no phone has the reminder turned on');
+      const { act } = at ? decide({ ...reminder, time: at[1], setAt: 0 }, null, Date.now() + shift) : { act: 'send' };
+      if (act === 'stop') return console.log('That time is too far off to wait for.');
+      if (act === 'send') { await send(reminder.endpoint); return console.log(`Test reminder sent at ${new Date().toISOString()}.`); }
+      await sleep(60000 - (Date.now() % 60000) + 500);
+    }
   }
   for (;;) {
     const now = Date.now(), got = await rows(), { act, dueAt } = decide(got.reminder, got['reminder-sent'], now);
