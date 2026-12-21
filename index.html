@@ -2541,6 +2541,14 @@ function App() {
     return officialRateCheck(official && official.rates, weekFrom, levels, allowances, kmSettings);
   }, [official, levels, allowances, kmSettings]);
   const rateNews = storageReady && rateCheck.rows.length > 0 && officialSeen.rates !== rateCheck.key;
+  // Put off, not answered: the banner goes, and a number stays on the cog and the tab until it is.
+  const rateLater = rateNews && officialSeen.later === rateCheck.key;
+  const reviewRatesLater = () => {
+    const nextSeen = { ...officialSeen, later: rateCheck.key };
+    setOfficialSeen(nextSeen);
+    persist({ officialSeen: nextSeen }, true);
+    setActiveTab("sec-import");
+  };
   const applyOfficialRates = (rows) => {
     const nextLevels = { ...levels }, nextAllowances = { ...allowances }, nextKm = { ...kmSettings };
     for (const r of rows) {
@@ -4582,6 +4590,9 @@ function App() {
         /* The tick that acknowledges the chosen file, popping in on the upload
            button the instant it is picked. Same overshoot curve as sb-match-pop,
            so the app has one way of saying something landed. */
+        /* The dark palette in both themes: it only sits in the header, which is always dark. */
+        .sb-waiting { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 999px;
+          background: ${T_DARK.accent}; color: ${T_DARK.accentContrastText}; font-size: 10.5px; font-weight: 700; line-height: 1; vertical-align: middle; }
         /* A tick box in the app's own look. Still a real checkbox underneath. */
         .sb-check { appearance: none; -webkit-appearance: none; position: relative; box-sizing: border-box; width: 22px; height: 22px; margin: 0; vertical-align: middle; cursor: pointer;
           border: 1.5px solid ${T.textFaint}; border-radius: 7px; background: ${T.inputBg}; transition: background 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease; }
@@ -4672,9 +4683,10 @@ function App() {
                 you are on any tab but Import with the row folded, so the header still
                 says you have left the usual page. */}
             <button id="sb-navcog" onClick={() => setNavMoreOpen((o) => !o)} className="sb-navpill" aria-expanded={navMoreOpen}
-              aria-controls="sb-tab-top" aria-label="Settings" title="Settings"
-              style={{ ...navPill(activeTab !== "sec-import" && !navMoreOpen), width: 31, height: 31, padding: 0, display: "inline-flex", alignItems: "center", justifyContent: "center", boxSizing: "border-box" }}>
+              aria-controls="sb-tab-top" aria-label={rateLater ? "Settings, pay rates to review" : "Settings"} title={rateLater ? "Settings: pay rates to review" : "Settings"}
+              style={{ ...navPill(activeTab !== "sec-import" && !navMoreOpen), position: "relative", width: 31, height: 31, padding: 0, display: "inline-flex", alignItems: "center", justifyContent: "center", boxSizing: "border-box" }}>
               <Cog size={15} style={{ transform: navMoreOpen ? "rotate(180deg)" : "rotate(0deg)", transition: "transform 0.5s cubic-bezier(.4,0,.2,1)" }} />
+              {rateLater && <span className="sb-waiting" style={{ position: "absolute", top: -6, right: -6 }}>{rateCheck.rows.length}</span>}
             </button>
             <button onClick={undo} disabled={undoStack.length === 0} title="Undo (Ctrl+Z)" style={{ display: "flex", alignItems: "center", gap: 8, background: "rgba(255,255,255,0.06)", border: "1px solid rgba(255,255,255,0.16)", borderRadius: 999, padding: "6px 14px 6px 10px", cursor: undoStack.length === 0 ? "default" : "pointer", color: HEADER_TEXT, fontSize: 12.5, fontWeight: 600, opacity: undoStack.length === 0 ? 0.45 : 1 }}>
               <Undo2 size={14} /> Undo
@@ -4700,7 +4712,7 @@ function App() {
             <div style={{ display: "flex", justifyContent: "center", gap: 6, flexWrap: "wrap", padding: "2px 0" }}>
               {NAV_ITEMS.map((n) => (
                 <button key={n.id} onClick={() => setActiveTab(n.id)} className="sb-navpill" tabIndex={navMoreOpen ? 0 : -1}
-                  style={navPill(activeTab === n.id)}>{n.label}</button>
+                  style={navPill(activeTab === n.id)}>{n.label}{rateLater && n.id === "sec-award" && <span className="sb-waiting" style={{ marginLeft: 6 }} aria-label={`, ${rateCheck.rows.length} to review`}>{rateCheck.rows.length}</span>}</button>
               ))}
               <a href="/guide.html" className="sb-navpill" tabIndex={navMoreOpen ? 0 : -1} style={{ ...navPill(false), textDecoration: "none" }}>Setup guide</a>
             </div>
@@ -4758,13 +4770,14 @@ function App() {
           </div>
         )}
 
-        {rateNews && activeTab !== "sec-award" && !remoteRunning && (
+        {rateNews && !rateLater && activeTab !== "sec-award" && !remoteRunning && (
           <div className="sb-card" style={{ ...S.cardStyle, border: `1px solid ${T.accent}66`, display: "flex", alignItems: "center", justifyContent: "center", gap: 16, flexWrap: "wrap" }}>
             <div style={{ fontSize: 13.5, color: T.text }}>
               <strong>{rateCheck.rows.length === 1 ? "1 pay rate differs" : `${rateCheck.rows.length} pay rates differ`} from Fair Work's.</strong>{" "}
               <span style={{ color: T.textDim }}>Nothing changes until you say so.</span>
             </div>
             <button className="sb-btn-hover" style={S.btnPrimary} onClick={() => setActiveTab("sec-award")}>Review</button>
+            <button className="sb-btn-hover" style={S.btnSecondary} onClick={reviewRatesLater}>Review later</button>
           </div>
         )}
 
@@ -6383,7 +6396,7 @@ function App() {
         {activeTab === "sec-award" && (
         <section id="sec-award" className="sb-card" style={S.cardStyle}>
           <SectionHeader id="sec-award" title="Check rates against Fair Work" icon={Landmark} T={T} />
-          <OfficialRates check={rateCheck} official={official} looking={looking} onLook={lookNow} onApply={applyOfficialRates} T={T} S={S} />
+          <OfficialRates check={rateCheck} official={official} looking={looking} onLook={lookNow} onApply={applyOfficialRates} onLater={rateNews ? reviewRatesLater : null} T={T} S={S} />
           <button type="button" className="sb-btn-hover" aria-expanded={pasteOpen} style={{ ...S.btnGhost, marginTop: 22 }} onClick={() => setPasteOpen((o) => !o)}>Use a PDF instead</button>
           <CollapseBody open={pasteOpen} topGap={0}>
           <div>
@@ -7926,7 +7939,7 @@ function GuideExcerpt({ x }) {
 const GUIDE_ON_SITE = "https://www.fairwork.gov.au/pay-and-wages/minimum-wages/pay-guides#:~:text=Social%2C%20Community%2C%20Home%20Care%20and%20Disability%20Services%20Industry%20Award";
 /* Fair Work's rates beside the app's. A rate below theirs starts ticked, as it is an
    underpayment; one above starts unticked, as paying more is allowed and may be on purpose. */
-function OfficialRates({ check, official, looking, onLook, onApply, T, S }) {
+function OfficialRates({ check, official, looking, onLook, onApply, onLater, T, S }) {
   const [picked, setPicked] = useState({}); // row id -> true or false, where changed from that
   const [done, setDone] = useState("");
   const { live, next, rows } = check;
@@ -7945,7 +7958,7 @@ function OfficialRates({ check, official, looking, onLook, onApply, T, S }) {
     <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 12, marginTop: 14 }}>
       {live && <div style={{ fontSize: 14, color: T.text }}>Fair Work's casual rates from <strong>{day(live.from)}</strong> · <a href={GUIDE_ON_SITE} target="_blank" rel="noopener noreferrer" style={link}>See it on Fair Work's site</a> · <a href={guide} style={link}>Download (Word file)</a></div>}
       <OfficialChecked official={official} about="pay rates" looking={looking} onLook={onLook} T={T} S={S} />
-      {done && <div role="status" style={{ fontSize: 13.5, color: T.good, fontWeight: 600 }}>{done}</div>}
+      {done && !onLater && <div role="status" style={{ fontSize: 13.5, color: T.good, fontWeight: 600 }}>{done}</div>}
       {live && !rows.length && <div style={{ fontSize: 14, color: T.good, fontWeight: 600 }}>Every rate matches.</div>}
       {rows.length > 0 && (
         <>
@@ -7971,6 +7984,7 @@ function OfficialRates({ check, official, looking, onLook, onApply, T, S }) {
           <div style={{ display: "flex", gap: 10, justifyContent: "center", flexWrap: "wrap" }}>
             <button className="sb-btn-hover" style={{ ...S.btnPrimary, opacity: chosen.length ? 1 : 0.5 }} disabled={!chosen.length} onClick={() => finish(chosen)}>Update {chosen.length} rate{chosen.length === 1 ? "" : "s"}</button>
             <button className="sb-btn-hover" style={S.btnSecondary} onClick={() => finish([])}>Keep mine</button>
+            {onLater && <button className="sb-btn-hover" style={S.btnSecondary} onClick={onLater}>Review later</button>}
           </div>
         </>
       )}

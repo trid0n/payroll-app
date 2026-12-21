@@ -906,6 +906,8 @@ information, so unlike the phone's rows it isn't locked. The app reads the row a
   starts unticked, as paying more is allowed. `officialSeen.rates` keeps the banner from asking
   twice about the same guide. Only labels of exactly "Level 2.1" are compared; "Custom (1.3)" is just
   checked against the minimum for 1.3.
+- **Review later** (`officialSeen.later`, Liam asked) hides the banner and leaves a number on the cog and
+  the Award update tab until it is answered. A newer guide brings the banner back.
 - **This replaced the PDFs he is sent.** The guide is one Word file with every level in it, at
   `calculate.fairwork.gov.au/payguides/pact/MA000100/<yyyymm>01`. A date with no guide answers 200
   and empty. `readGuide` takes the "Social and community services employee - Casual" tables, which
