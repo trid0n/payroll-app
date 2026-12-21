@@ -1879,14 +1879,13 @@ function officialRateCheck(guides, weekFrom, levels, allowances, kmSettings) {
   const live = (guides || []).filter((g) => g.from <= weekFrom).pop();
   const next = (guides || []).find((g) => g.from > weekFrom) || null;
   if (!live) return { next, live: null, rows: [] };
-  const rows = [], under = [], skipped = [];
+  const rows = [], under = [];
   const cents = (n) => Math.round(Number(n) * 100);
   const compare = (row) => { if (row.theirs && cents(row.ours) !== cents(row.theirs)) rows.push({ ...row, up: cents(row.ours || 0) < cents(row.theirs) }); };
   for (const [key, level] of Object.entries(levels)) {
     const exact = /^level\s*(\d+\.\d+)$/i.exec(level.label.trim());
     const rates = exact && live.levels[exact[1]];
     if (rates) { for (const f of RATE_FIELDS) compare({ id: `${key}.${f}`, kind: "level", key, field: f, group: level.label, label: RATE_FIELD_LABELS[f], ours: level[f], theirs: rates[f], excerpt: tableExcerpt(live, exact[1], f) }); continue; }
-    skipped.push(level.label);
     const like = /(\d+\.\d+)/.exec(level.label), least = like && live.levels[like[1]];
     if (least) for (const f of RATE_FIELDS) if (cents(level[f]) < cents(least[f])) under.push(`${level.label} ${RATE_FIELD_LABELS[f]} (${money(least[f])})`);
   }
@@ -1894,7 +1893,7 @@ function officialRateCheck(guides, weekFrom, levels, allowances, kmSettings) {
   allowance("break1", "1 unpaid break"); allowance("break2", "2 unpaid breaks"); allowance("sleepover", "Sleepover");
   const km = (live.km || []).filter((k) => k.from <= weekFrom).pop();
   if (km) compare({ id: "km", kind: "km", group: "Km's", label: "per km", ours: kmSettings.overExempt, theirs: km.rate, excerpt: lineExcerpt(km.quote) });
-  return { live, next, rows, under, skipped, key: `${live.from}|${km ? km.from : ""}` };
+  return { live, next, rows, under, key: `${live.from}|${km ? km.from : ""}` };
 }
 
 // The list came from more than one place, so "Anzac Day" and "Melbourne Cup Day" have to match the page's names.
@@ -2617,7 +2616,7 @@ function App() {
     const done = async (ev) => {
       if (ev && (ev.source !== window || !ev.data || ev.data.source !== "sb-filler" || ev.data.type !== "official")) return;
       window.removeEventListener("message", done); clearTimeout(timer);
-      if (ev && ev.data.ok) { setOfficial(await window.storage.official()); setLooking(""); }
+      if (ev && ev.data.ok) { setOfficial(await window.storage.official()); setLooking("Checked just now."); }
       else setLooking("Couldn't check. Try again later.");
     };
     window.addEventListener("message", done);
@@ -7974,17 +7973,19 @@ function RemoteRun({ T, S, onRunning, onCommitted, asked, onAsked, week, weekDon
   );
 }
 
-// When the official pages were last read, and a way to read them now where the extension is.
+// Says when the daily look at the official pages has gone wrong, and has a way to look now where the extension is.
 function OfficialChecked({ official, about, looking, onLook, T, S }) {
   const hasExtension = !!document.documentElement.dataset.sbVersion;
   const day = (ms) => new Date(ms).toLocaleDateString("en-AU", { day: "numeric", month: "short", year: "numeric" });
   const wrong = ((official && official.problems) || []).filter((p) => p.toLowerCase().includes(about));
   const quiet = official && Date.now() - official.checkedAt > 14 * 24 * 60 * 60 * 1000;
+  const text = looking === "Checking…" ? looking : !official ? looking || "Not checked yet. The extension on the PC checks once a day."
+    : wrong.length ? `The last check had a problem. ${wrong.join(". ")}.`
+    : quiet ? `The PC hasn't checked since ${day(official.checkedAt)}.` : looking;
+  if (!text && !hasExtension) return null;
   return (
     <div role="status" style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 10, flexWrap: "wrap", fontSize: 12.5, color: wrong.length || quiet ? T.warn : T.textDim }}>
-      <span>{looking || (!official ? "Not checked yet. The extension on the PC checks once a day."
-        : wrong.length ? `The last check had a problem. ${wrong.join(". ")}.`
-        : `Checked against the official page ${day(official.checkedAt)}${quiet ? ". The PC hasn't checked since." : ""}`)}</span>
+      {text && <span>{text}</span>}
       {hasExtension && looking !== "Checking…" && <button type="button" className="sb-btn-hover" style={S.btnGhost} onClick={onLook}>Check now</button>}
     </div>
   );
@@ -8046,7 +8047,7 @@ function GuideExcerpt({ x }) {
     return at < 0 ? mark(c) : <>{c.slice(0, at)}{mark(x.markText)}{c.slice(at + x.markText.length)}</>;
   };
   return (
-    <figure style={{ margin: "2px 0 14px", background: "#FFFFFF", color: "#1A2433", borderRadius: 8, padding: "12px 14px", boxShadow: "0 1px 4px rgba(0,0,0,0.25)", fontFamily: "Arial, Helvetica, sans-serif", textAlign: "left" }}>
+    <figure style={{ margin: "2px 0 14px", background: "#FFFFFF", color: "#1A2433", borderRadius: 8, padding: "12px 14px", boxShadow: "0 1px 4px rgba(0,0,0,0.25)", fontFamily: "Arial, Helvetica, sans-serif", textAlign: "center" }}>
       <div style={{ fontSize: 13, fontWeight: 700 }}>{x.title}</div>
       {x.name && <div style={{ fontSize: 11.5, marginTop: 2 }}>{x.name}</div>}
       <div ref={box} style={{ overflowX: "auto", marginTop: 8, position: "relative" }}>
@@ -8110,7 +8111,6 @@ function OfficialRates({ check, official, looking, onLook, onApply, onLater, T, 
         </>
       )}
       {live && check.under.length > 0 && <div style={{ fontSize: 13, color: T.warn, fontWeight: 600, maxWidth: 560 }}>Below Fair Work's minimum for that level: {check.under.join(", ")}. Change it in Edit Rates.</div>}
-      {live && check.skipped.length > 0 && <div style={{ fontSize: 12.5, color: T.textDim, maxWidth: 560 }}>{check.skipped.join(" and ")} {check.skipped.length === 1 ? "is your own rate, so it isn't" : "are your own rates, so they aren't"} changed here.</div>}
       {next && <div style={{ fontSize: 12.5, color: T.textDim }}>New rates start {day(next.from)}. You'll be asked about them in the first full week after that.</div>}
     </div>
   );
