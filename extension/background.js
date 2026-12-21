@@ -719,6 +719,10 @@ const handle = async (msg, tab, own) => {
     return true;
   }
   if (msg.type === "app-claim") return claim();
+  if (msg.type === "open-chrome") {
+    const url = { extensions: `chrome://extensions/?id=${chrome.runtime.id}`, system: "chrome://settings/system" }[msg.page];
+    return !!url && !!(await chrome.tabs.create({ url }));
+  }
   if (msg.type === "official-look") return !!(await lookUp(true));
   if (msg.type.startsWith("run-")) return inTurn(() => handleRun(msg, tab));
   if (msg.type === "jibble-start") return start(msg.from, msg.to, tab.id);

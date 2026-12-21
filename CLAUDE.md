@@ -926,6 +926,8 @@ app or extension changes, change it here too.**
 - The download is zipped in the browser from the files the site is serving, so it is always the
   latest. **A new file in `extension/` or `mail-extension/` must be added to `FOLDERS` in there**, or
   the download won't install.
+- A web page can't open `chrome://` addresses, so its links ask the extension to (`open-chrome`), and
+  copy the address if there is no answer.
 - Raise the version in `manifest.json` with every change. The app compares it with the one
   installed (`data-sb-version`) and says when there is an update. Chrome can't update an extension
   loaded from a folder by itself; only the Chrome Web Store does that.

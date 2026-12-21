@@ -61,11 +61,11 @@
       <li><b>Unzip it somewhere permanent</b>
         <p>Right-click the download and choose <b>Extract All</b>. Press <b>Browse</b>, choose <b>Documents</b>, then <b>Extract</b>. Chrome runs it from the <b>Payroll extension</b> folder this makes, so don't delete or move it.</p></li>
       <li><b>Add it to Chrome</b>
-        <p>Type <code>chrome://extensions</code> in the address bar. Turn on <b>Developer mode</b> (top right), press <b>Load unpacked</b>, and choose that <b>Payroll extension</b> folder.</p></li>
+        <p>Open <a href="#" data-chrome="extensions">chrome://extensions</a>. Turn on <b>Developer mode</b> (top right), press <b>Load unpacked</b>, and choose that <b>Payroll extension</b> folder.</p></li>
       <li><b>Pin the bird</b>
         <p>Press the puzzle piece beside the address bar, then the pin next to <b>Support Beyond</b>.</p></li>
       <li><b>Let Chrome keep running</b>
-        <p>Type <code>chrome://settings/system</code> and turn on <b>Continue running background apps when Google Chrome is closed</b>.</p></li>
+        <p>Open <a href="#" data-chrome="system">chrome://settings/system</a> and turn on <b>Continue running background apps when Google Chrome is closed</b>.</p></li>
       <li><b>Stop the PC going to sleep</b>
         <p>In Windows Settings, open <b>System</b>, then <b>Power</b>, and set sleep to <b>Never</b>. The screen can still turn off.</p></li>
     </ol>
@@ -119,7 +119,7 @@
       <li><b>Replace the old files</b>
         <p>Extract it to <b>Documents</b> the same way as before, and choose <b>Replace the files</b>.</p></li>
       <li><b>Reload it</b>
-        <p>In <code>chrome://extensions</code>, press the round arrow on the Support Beyond card. Don't do this while payroll is running.</p></li>
+        <p>Open <a href="#" data-chrome="extensions">chrome://extensions</a> and press the round arrow on the Support Beyond card. Don't do this while payroll is running.</p></li>
     </ol>
     <p class="note" style="margin-top:16px">Your phone stays paired.</p>
   </section>
@@ -164,6 +164,25 @@ const zip = (files) => {
     at += 30 + n.length + data.length; indexSize += 46 + n.length;
   }
   return new Blob([...body, ...index, Uint8Array.from([80, 75, 5, 6, 0, 0, 0, 0, ...le(files.length, 2), ...le(files.length, 2), ...le(indexSize, 4), ...le(at, 4), 0, 0])], { type: 'application/zip' });
+};
+/* Chrome won't let a web page open its own settings, so the extension does it (4.9 on). Before
+   it is installed, or with an older one, the address is copied to paste in instead. */
+for (const link of document.querySelectorAll('[data-chrome]')) link.onclick = (e) => {
+  e.preventDefault();
+  const address = link.textContent;
+  const end = async (ok) => {
+    clearTimeout(timer); window.removeEventListener('message', hear);
+    if (ok) return;
+    let copied = true;
+    try { await navigator.clipboard.writeText(address); } catch (err) { copied = false; }
+    let say = link.closest('li').querySelector('.opened');
+    if (!say) { say = document.createElement('p'); say.className = 'note opened'; say.setAttribute('role', 'status'); link.closest('li').append(say); }
+    say.textContent = copied ? 'Address copied. Open a new tab, paste it in and press Enter.' : `Type ${address} into a new tab.`;
+  };
+  const hear = (ev) => { if (ev.source === window && ev.data?.source === 'sb-filler' && ev.data.type === 'openedChrome') end(ev.data.ok); };
+  const timer = setTimeout(end, 700);
+  window.addEventListener('message', hear);
+  window.postMessage({ source: 'sb-timesheet', type: 'openChrome', page: link.dataset.chrome }, location.origin);
 };
 for (const b of document.querySelectorAll('[data-zip]')) b.onclick = async () => {
   const { name, files } = FOLDERS[b.dataset.zip], say = b.parentElement.querySelector('.note');

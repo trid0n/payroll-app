@@ -57,6 +57,8 @@ window.addEventListener("message", async (ev) => {
     try { await chrome.runtime.sendMessage({ type: "jibble-start", from: d.from, to: d.to }); }
     catch (e) { toPage({ type: "jibble", state: "failed", text: "The extension was updated. Reload this page, then try again." }); }
   }
+  // For the setup guide: a web page may not open these itself.
+  if (d.type === "openChrome") toPage({ type: "openedChrome", ok: !!(await chrome.runtime.sendMessage({ type: "open-chrome", page: d.page }).catch(() => false)) });
   if (d.type === "officialLook") toPage({ type: "official", ok: !!(await chrome.runtime.sendMessage({ type: "official-look" }).catch(() => false)) });
   if (d.type !== "week") return;
   let ok = false;
