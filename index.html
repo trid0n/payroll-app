@@ -4632,6 +4632,15 @@ function App() {
            entrance and exit are the CollapseBody around it, so it carries no
            animation of its own beyond the tick. No shadow: the CollapseBody
            clips to its box, and a shadow would be cut off at the edges. */
+        .sb-askback { position: fixed; top: 0; left: 0; right: 0; height: 100dvh; z-index: 900; box-sizing: border-box; padding: 16px;
+          display: flex; align-items: center; justify-content: center; background: rgba(7,10,16,0.55); animation: sb-askin 0.25s ease; }
+        .sb-ask { display: flex; flex-direction: column; width: 100%; max-width: 360px; max-height: 100%; box-sizing: border-box; border-radius: 18px; overflow: hidden; outline: none; }
+        .sb-askbody { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 22px 18px 18px; overflow-y: auto; overscroll-behavior: contain; min-height: 0; }
+        .sb-askfoot { padding: 12px 18px; flex-shrink: 0; }
+        /* Full width and tall enough for a thumb. */
+        .sb-ask .sb-btn-hover { width: 100%; min-height: 48px; box-sizing: border-box; justify-content: center; font-size: 15px !important; }
+        .sb-askpair { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 10px; width: 100%; }
+        @keyframes sb-askin { from { opacity: 0; } to { opacity: 1; } }
         .sb-weekok { display: inline-flex; align-items: center; gap: 9px; padding: 9px 18px 9px 14px;
           border-radius: 999px; font-size: 14px; white-space: nowrap; }
         /* Show all / Skip to commit in the focus card's bottom corners. The tip
@@ -7715,6 +7724,27 @@ function ReminderTrouble({ T }) {
   }, []);
   return text ? <div role="alert" style={{ fontSize: 13, color: T.warn, textAlign: "center" }}>{text} <a href="/guide.html#this-phone" onClick={openGuide} style={{ color: T.accent, fontWeight: 600 }}>Fix it</a></div> : null;
 }
+/* Whatever a run is waiting on him for, in the middle of the screen (Liam), as under the steps and
+   the video its buttons could be off the bottom. It follows the part of the screen the phone's
+   keyboard leaves, which a fixed box doesn't do by itself on an iPhone. */
+function AskBox({ T, foot, children }) {
+  const back = useRef(null), body = useRef(null);
+  useEffect(() => {
+    const v = window.visualViewport, fit = () => { if (back.current) { back.current.style.top = `${v.offsetTop}px`; back.current.style.height = `${v.height}px`; } };
+    body.current.focus({ preventScroll: true });
+    if (!v) return undefined;
+    fit();
+    v.addEventListener("resize", fit); v.addEventListener("scroll", fit);
+    return () => { v.removeEventListener("resize", fit); v.removeEventListener("scroll", fit); };
+  }, []);
+  return createPortal(
+    <div ref={back} className="sb-askback" style={{ fontFamily: "ui-sans-serif, system-ui, -apple-system, sans-serif", color: T.text }}>
+      <div ref={body} className="sb-ask" role="dialog" aria-modal="true" aria-label="Payroll needs you" tabIndex={-1} style={{ background: T.card, border: `1px solid ${T.cardBorder}` }}>
+        <div className="sb-askbody">{children}</div>
+        {foot && <div className="sb-askfoot" style={{ borderTop: `1px solid ${T.divider}` }}>{foot}</div>}
+      </div>
+    </div>, document.body);
+}
 function RemoteRun({ T, S, onRunning, onCommitted, asked, onAsked, week, weekEnd, weekSheets }) {
   const [code, setCode] = useState(readRemoteCode);
   const [pairingOpen, setPairingOpen] = useState(false);
@@ -7917,6 +7947,13 @@ function RemoteRun({ T, S, onRunning, onCommitted, asked, onAsked, week, weekEnd
   const quiet = !!(status && status.done && !bad && (status.committed || !status.run));
   // Only once the PC's state is in, so it can't be offered over a run that is under way.
   const offerRun = !!asked && !!status && !going && !starting;
+  const wide = { flex: 1, justifyContent: "center", minHeight: 44, whiteSpace: "nowrap" };
+  const stopOrAgain = going && !(starting && waited < REMOTE_ASK_MS) && (
+    <div style={{ display: "flex", gap: 10, marginTop: 6, width: "100%", maxWidth: 340 }}>
+      <button className="sb-btn-hover" style={{ ...(q || needsPC ? S.btnGhost : S.btnSecondary), ...wide }} onClick={() => send({ type: "cancel" })}>Cancel</button>
+      <button className="sb-btn-hover" style={{ ...(q || needsPC ? S.btnGhost : S.btnSecondary), ...wide }} onClick={() => send({ type: "restart" })}>Start again</button>
+    </div>
+  );
   return (
     <div style={col}>
       {!!seenAt && corner && createPortal(
@@ -7952,20 +7989,30 @@ function RemoteRun({ T, S, onRunning, onCommitted, asked, onAsked, week, weekEnd
       {starting && sent.type !== "cancel" && waited < REMOTE_ASK_MS && <RunClock from={sent.at} T={T} />}
       {steps && !offerRun && <RunSteps status={status} lost={lost} waiting={q ? "Waiting for your answer" : needsPC ? "Waiting for you on the PC" : ""} T={T} />}
       {going && !starting && status.live && <LiveView code={code} run={status.startedAt} T={T} S={S} />}
-      {status && !quiet && !offerRun && !starting && !q && (!steps || status.done || lost || needsPC) && (
+      {status && !quiet && !offerRun && !starting && !q && !needsPC && (!steps || status.done || lost) && (
         <div role="status" style={{ ...line, color: bad ? T.warn : T.textDim, fontWeight: 600 }}>
           {lost ? `Nothing heard from the PC for a while. Last: ${status.text}` : status.text}
         </div>
       )}
-      {needsPC && <a className="sb-btn-hover" style={{ ...S.btnPrimary, textDecoration: "none" }} {...remoteDesktopLink(navigator.userAgent)}>Open remote desktop</a>}
-      {status && !quiet && !offerRun && !starting && !q && status.detail && <div style={{ ...line, color: T.textDim, whiteSpace: "pre-line" }}>{status.detail}</div>}
-      {q && q.text && <div style={{ ...line, color: T.text, fontWeight: 600 }}>{q.text}</div>}
-      {q && q.items && !answering && (
-        <>
-          {q.items.map((i) => (
+      {status && !quiet && !offerRun && !starting && !q && !needsPC && status.detail && <div style={{ ...line, color: T.textDim, whiteSpace: "pre-line" }}>{status.detail}</div>}
+      {(q || needsPC) && (
+        <AskBox key={q ? q.id : "pc"} T={T} foot={q && q.items && !answering ? (() => {
+          const left = q.items.filter((i) => !picks[i.id]).length;
+          return <button className="sb-btn-hover" style={{ ...S.btnPrimary, opacity: left ? 0.5 : 1 }} disabled={!!left}
+            onClick={() => send({ type: "answer", for: q.id, value: Object.fromEntries(q.items.map((i) => [i.id, picks[i.id]])) })}>{left ? `${left} still to answer` : "Send answers"}</button>;
+        })() : null}>
+          {needsPC && (
+            <>
+              <div role="status" style={{ ...line, fontSize: 15, fontWeight: 600 }}>{status.text}</div>
+              {status.detail && <div style={{ ...line, color: T.textDim, whiteSpace: "pre-line" }}>{status.detail}</div>}
+              <a className="sb-btn-hover" style={{ ...S.btnPrimary, textDecoration: "none" }} {...remoteDesktopLink(navigator.userAgent)}>Open remote desktop</a>
+            </>
+          )}
+          {q && q.text && <div style={{ ...line, fontSize: 15, fontWeight: 600, whiteSpace: "pre-line" }}>{q.text}</div>}
+          {q && q.items && !answering && q.items.map((i) => (
             <div key={i.id} role="group" aria-label={i.text} style={{ ...col, gap: 8, marginBottom: 8 }}>
-              <div style={{ ...line, color: T.text, fontWeight: 600 }}>{i.text}</div>
-              <div style={{ display: "flex", gap: 10 }}>
+              <div style={{ ...line, fontWeight: 600 }}>{i.text}</div>
+              <div className="sb-askpair">
                 {q.options.map((o) => (
                   <button key={o.value} className="sb-btn-hover" aria-pressed={picks[i.id] === o.value} style={picks[i.id] === o.value ? S.btnPrimary : S.btnSecondary}
                     onClick={() => setPicks((p) => ({ ...p, [i.id]: o.value }))}>{o.label}</button>
@@ -7973,44 +8020,30 @@ function RemoteRun({ T, S, onRunning, onCommitted, asked, onAsked, week, weekEnd
               </div>
             </div>
           ))}
-          {(() => {
-            const left = q.items.filter((i) => !picks[i.id]).length;
-            return <button className="sb-btn-hover" style={{ ...S.btnPrimary, opacity: left ? 0.5 : 1 }} disabled={!!left}
-              onClick={() => send({ type: "answer", for: q.id, value: Object.fromEntries(q.items.map((i) => [i.id, picks[i.id]])) })}>{left ? `${left} still to answer` : "Send answers"}</button>;
-          })()}
-        </>
-      )}
-      {answering && <div role="status" style={{ ...line, color: T.textDim }}>Sending your answer…</div>}
-      {q && !answering && q.kind === "code" && (
-        <form style={col} onSubmit={(e) => { e.preventDefault(); if (typed.trim()) sendCode(q, typed); }}>
-          <input style={box} type="text" id="one-time-code" name="one-time-code" value={typed} onChange={(e) => codeChanged(q, e.target.value)} aria-label="Sign-in code" placeholder="Hold here to paste" inputMode="numeric" autoComplete="one-time-code" />
-          <div style={{ display: "flex", gap: 10 }}>
-            <button type="button" className="sb-btn-hover" style={S.btnPrimary} onClick={() => pasteCode(q)}>Paste from clipboard</button>
-            <button type="submit" className="sb-btn-hover" style={S.btnSecondary}>Send code</button>
-          </div>
-          {pasteErr && <div role="alert" style={{ ...line, color: T.warn, fontWeight: 600 }}>{pasteErr}</div>}
-        </form>
-      )}
-      {q && !answering && !q.items && q.options && q.options.length <= 3 && (
-        <div style={{ display: "flex", gap: 10 }}>
-          {q.options.map((o, i) => (
+          {answering && <div role="status" style={{ ...line, color: T.textDim }}>Sending your answer…</div>}
+          {q && !answering && q.kind === "code" && (
+            <form style={{ ...col, gap: 10 }} onSubmit={(e) => { e.preventDefault(); if (typed.trim()) sendCode(q, typed); }}>
+              <input style={{ ...box, maxWidth: "none", minHeight: 48 }} type="text" id="one-time-code" name="one-time-code" value={typed} onChange={(e) => codeChanged(q, e.target.value)} aria-label="Sign-in code" placeholder="Hold here to paste" inputMode="numeric" autoComplete="one-time-code" />
+              <button type="button" className="sb-btn-hover" style={S.btnPrimary} onClick={() => pasteCode(q)}>Paste from clipboard</button>
+              <button type="submit" className="sb-btn-hover" style={S.btnSecondary}>Send code</button>
+              {pasteErr && <div role="alert" style={{ ...line, color: T.warn, fontWeight: 600 }}>{pasteErr}</div>}
+            </form>
+          )}
+          {q && !answering && !q.items && q.options && q.options.length <= 3 && q.options.map((o, i) => (
             <button key={o.value} className="sb-btn-hover" style={i ? S.btnSecondary : S.btnPrimary} onClick={() => send({ type: "answer", for: q.id, value: o.value })}>{o.label}</button>
           ))}
-        </div>
+          {q && !answering && !q.items && q.options && q.options.length > 3 && (
+            <>
+              <Dropdown value={choice} onChange={setChoice} placeholder="— choose —" options={q.options} T={T} width={260} height={48} />
+              <button className="sb-btn-hover" style={{ ...S.btnPrimary, opacity: choice ? 1 : 0.5 }} disabled={!choice} onClick={() => send({ type: "answer", for: q.id, value: choice })}>OK</button>
+            </>
+          )}
+          {problem}
+          {!(q && q.options && q.options.some((o) => o.label === "Stop")) && stopOrAgain}
+        </AskBox>
       )}
-      {q && !answering && q.options && q.options.length > 3 && (
-        <div style={{ display: "flex", gap: 10, flexWrap: "wrap", justifyContent: "center" }}>
-          <Dropdown value={choice} onChange={setChoice} placeholder="— choose —" options={q.options} T={T} width={210} />
-          <button className="sb-btn-hover" style={{ ...S.btnPrimary, opacity: choice ? 1 : 0.5 }} disabled={!choice} onClick={() => send({ type: "answer", for: q.id, value: choice })}>OK</button>
-        </div>
-      )}
-      {problem}
-      {going && !(starting && waited < REMOTE_ASK_MS) && (
-        <div style={{ display: "flex", gap: 10, marginTop: 6 }}>
-          <button className="sb-btn-hover" style={S.btnGhost} onClick={() => send({ type: "cancel" })}>Cancel</button>
-          <button className="sb-btn-hover" style={S.btnGhost} onClick={() => send({ type: "restart" })}>Start again</button>
-        </div>
-      )}
+      {!q && !needsPC && problem}
+      {!q && !needsPC && stopOrAgain}
       {!going && !starting && <ReminderTrouble T={T} />}
     </div>
   );
