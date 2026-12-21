@@ -4748,6 +4748,11 @@ function App() {
           .sb-table { font-size: 11.5px !important; }
           .sb-btnrow { flex-direction: column !important; align-items: stretch !important; }
           .sb-btnrow > button, .sb-btnrow > a { width: 100%; justify-content: center !important; }
+          /* A date box on an iPhone keeps its own size and shape unless told otherwise. */
+          .sb-btnrow > input { width: 100% !important; min-width: 0; min-height: 38px; box-sizing: border-box; text-align: center; -webkit-appearance: none; appearance: none; }
+          .sb-btnrow > input::-webkit-date-and-time-value { text-align: center; }
+          .sb-labeled input { text-align: center; }
+          .sb-rosterbtns { justify-content: center; }
           input, select, textarea { font-size: 16px !important; }
         }
       `}</style>
@@ -6379,7 +6384,7 @@ function App() {
               </table>
             </div>
             <div style={{ fontSize: 11, color: T.textFaint, marginTop: 6 }}>Drag the ⠿ handle to reorder.</div>
-            <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 10, flexWrap: "wrap" }}>
+            <div className="sb-rosterbtns" style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 10, flexWrap: "wrap" }}>
               <button style={S.btnGhost} onClick={addRosterMember}><Plus size={14} /> Add employee</button>
               <button className="sb-btn-hover" style={{ ...S.btnGhost, color: confirmKmReset ? T.warn : S.btnGhost.color }} onClick={resetAllKmToZero}>
                 <Trash2 size={13} /> Reset all km's to 0
@@ -6390,9 +6395,7 @@ function App() {
           </EditBlock>
 
           <EditBlock id="public-holidays" title="Public holidays" icon={CalendarDays} T={T}
-            aside={<a href={VIC_HOLIDAYS_URL} target="_blank" rel="noopener noreferrer" style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 12, fontWeight: 600, color: T.accent, textDecoration: "none" }}>
-                     Official VIC dates on Business Victoria <ExternalLink size={12} />
-                   </a>}>
+            aside={<a href={VIC_HOLIDAYS_URL} target="_blank" rel="noopener noreferrer" aria-label="Source: Business Victoria's public holidays" style={{ fontSize: 12, fontWeight: 600, color: T.accent, textDecoration: "underline", textUnderlineOffset: 2 }}>Source</a>}>
 
             {holidaysUndo && (
               <div style={{ ...S.confirmBoxStyle, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, marginTop: 0, marginBottom: 12 }}>
@@ -7419,7 +7422,7 @@ function LabeledRateInput({ label, value, onChange, wide, T }) {
     // A <label>, flush left over a box as wide as the label: centred labels
     // wider than their boxes floated in the gaps and read as belonging to
     // whichever field was nearer.
-    <label style={{ display: "flex", flexDirection: "column", alignItems: "stretch", gap: 5, minWidth: wide ? 110 : 60, textAlign: "left", fontSize: 11.5, fontWeight: 600, color: T.textDim }}>
+    <label className="sb-labeled" style={{ display: "flex", flexDirection: "column", alignItems: "stretch", gap: 5, minWidth: wide ? 110 : 60, textAlign: "left", fontSize: 11.5, fontWeight: 600, color: T.textDim }}>
       {label}
       <input type="number" step="0.01" value={value} onChange={(e) => onChange(e.target.value)} style={{ border: `1px solid ${T.inputBorder}`, borderRadius: 7, padding: "6px 9px", fontSize: 13, background: T.inputBg, color: T.text, boxSizing: "border-box", width: 0, minWidth: "100%" }} />
     </label>
