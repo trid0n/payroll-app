@@ -4762,6 +4762,9 @@ function App() {
           .sb-btnrow > input::-webkit-date-and-time-value { text-align: center; }
           .sb-labeled input { text-align: center; }
           .sb-rosterbtns { justify-content: center; }
+          /* The wide columns pushed the dates and the km off either side. */
+          .sb-kmweek > button:first-child { grid-template-columns: 1fr auto 1fr !important; column-gap: 8px !important; padding: 9px 36px 6px !important; }
+          .sb-kmfy > :first-child { align-self: center; }
           input, select, textarea { font-size: 16px !important; }
         }
       `}</style>
@@ -6120,7 +6123,7 @@ function App() {
           )}
           </div>
           </div>
-          <div ref={kmFyRowRef} className="sb-btnrow" style={{ display: "flex", gap: 10, alignItems: "center", marginTop: 14, flexWrap: "wrap" }}>
+          <div ref={kmFyRowRef} className="sb-btnrow sb-kmfy" style={{ display: "flex", gap: 10, alignItems: "center", marginTop: 14, flexWrap: "wrap" }}>
             {/* No "Financial year" label — the option text already says FY (Liam). */}
             <Dropdown value={exportFY} onChange={chooseFY} options={fyOptions} T={T} width={130} height={35} />
             <button className="sb-btn-hover" style={S.btnSecondary} onClick={exportFYPDF}><Download size={14} /> Download km summary (PDF)</button>
