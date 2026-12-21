@@ -1515,8 +1515,8 @@ function matchNameToRoster(name, roster, aliases) {
 }
 
 /* Faith is paid exactly this every week, all of it ordinary hours, whatever Jibble says and
-   whether or not it has any shifts for her (Liam). It replaces her clocked hours, never adds to
-   them. Her km, breaks and sleepovers still come from Jibble. */
+   whether or not it has any shifts for her, until Liam says otherwise. It replaces her clocked
+   hours, never adds to them, and km, breaks and sleepovers in her notes don't count either. */
 const FAITH_WEEKLY_HOURS = 2.5;
 const fixedHoursFor = (name) => (/faith/i.test(name || "") ? FAITH_WEEKLY_HOURS : null);
 
@@ -1868,6 +1868,9 @@ function tableExcerpt(guide, level, field) {
 }
 function lineExcerpt(cells) { return cells ? { title: "Allowances", heads: ["Allowances", "Rate"], row: cells, mark: 1 } : null; }
 
+/* This and the two holiday functions below are also what .github/reminder/approvals.mjs runs, read
+   out of this file, to know what to notify the phone about. Keep them free of JSX and of anything
+   from the page. */
 /* Fair Work's own rates, as read by the extension, against the app's. `weekFrom` is the
    Saturday of the week being paid: a guide applies from the first full week on or after
    its date, so one that is out early waits. Levels are matched by a label of exactly
@@ -1892,6 +1895,20 @@ function officialRateCheck(guides, weekFrom, levels, allowances, kmSettings) {
   const km = (live.km || []).filter((k) => k.from <= weekFrom).pop();
   if (km) compare({ id: "km", kind: "km", group: "Km's", label: "per km", ours: kmSettings.overExempt, theirs: km.rate, source: "Allowances table, Vehicle allowance", excerpt: lineExcerpt(km.quote) });
   return { live, next, rows, under, skipped, key: `${live.from}|${km ? km.from : ""}` };
+}
+
+// Dates on the official page that are neither on the list nor already decided on.
+function undecidedHolidays(official, seen, holidays) {
+  const done = new Set([...(seen.holidays || []), ...holidays.map((h) => h.date)]);
+  return Object.entries(official.holidays || {}).flatMap(([year, y]) => y.dates.filter((h) => !done.has(h.date)).map((h) => ({ ...h, year, title: y.title, heads: y.heads })))
+    .sort((a, b) => a.date.localeCompare(b.date));
+}
+/* Those worth asking about, from the week being paid on; one further back is only asked about if
+   that week is imported. `tags` gain a "!" two weeks out, so one that was put off comes back in time. */
+function holidaysToApprove(undecided, todayISO) {
+  const rows = undecided.filter((h) => h.date >= addDaysISO(lastCompletedWeekEnd(todayISO), -6));
+  const soon = addDaysISO(todayISO, 14);
+  return { rows, tags: rows.map((h) => `${h.date}${h.date <= soon ? "!" : ""}`) };
 }
 
 /* =========================================================================
@@ -2370,12 +2387,19 @@ function App() {
   // Import is the tab used nearly every time; the rest sit behind one "More" pill.
   const [navMoreOpen, setNavMoreOpen] = useState(false);
   const [remoteRunning, setRemoteRunning] = useState(false); // a run started from this phone
+  const [toReview, setToReview] = useState(false); // tapped a notification about something to approve
   const [askRun, setAskRun] = useState(0); // when an unanswered Sunday reminder came, 0 for none
   useEffect(() => {
     const look = async () => {
       if (document.hidden) return;
-      const { tapped, due } = await reminderNotes();
+      const { tapped, due, review } = await reminderNotes();
       if (due) setAskRun(due);
+      if (review) {
+        // Brought back without loading again, the page may not have what it was told about.
+        const found = await window.storage.official();
+        if (found) setOfficial(found);
+        setToReview(true);
+      }
       if (tapped) { setActiveTab("sec-import"); window.scrollTo(0, 0); }
     };
     const worker = navigator.serviceWorker;
@@ -2498,11 +2522,10 @@ function App() {
      one turned down or deleted isn't asked about again. */
   const waitingHolidays = useMemo(() => {
     if (!storageReady || !official) return [];
-    const done = new Set([...(officialSeen.holidays || []), ...holidays.map((h) => h.date)]);
-    return Object.entries(official.holidays || {}).flatMap(([year, y]) => y.dates.filter((h) => !done.has(h.date)).map((h) => ({
+    return undecidedHolidays(official, officialSeen, holidays).map(({ year, title, heads, ...h }) => ({
       ...h, url: `${vicHolidaysUrl(year)}#:~:text=${encodeURIComponent(h.quote ? h.quote[0] : h.name.replace(" (additional)", "")).replace(/-/g, "%2D")}`,
-      excerpt: h.quote ? { title: y.title, heads: y.heads, row: h.quote, mark: 1, markText: h.mark, from: "From Business Victoria's public holidays page" } : null,
-    }))).sort((a, b) => a.date.localeCompare(b.date));
+      excerpt: h.quote ? { title, heads, row: h.quote, mark: 1, markText: h.mark, from: "From Business Victoria's public holidays page" } : null,
+    }));
   }, [storageReady, official, officialSeen, holidays]);
   const seenHolidays = (dates) => {
     const old = `${new Date().getFullYear() - 1}-01-01`; // or it would grow for ever
@@ -2521,15 +2544,7 @@ function App() {
     const weekFrom = addDaysISO(lastCompletedWeekEnd(`${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`), -6);
     return officialRateCheck(official && official.rates, weekFrom, levels, allowances, kmSettings);
   }, [official, levels, allowances, kmSettings]);
-  /* From the week being paid on; one further back is only asked about if that week is imported.
-     `tags` gain a "!" two weeks out, so one that was put off comes back in time. */
-  const newHolidays = useMemo(() => {
-    const now = new Date(), pad = (n) => String(n).padStart(2, "0");
-    const today = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
-    const rows = waitingHolidays.filter((h) => h.date >= addDaysISO(lastCompletedWeekEnd(today), -6));
-    const soon = addDaysISO(today, 14);
-    return { rows, tags: rows.map((h) => `${h.date}${h.date <= soon ? "!" : ""}`) };
-  }, [waitingHolidays]);
+  const newHolidays = useMemo(() => holidaysToApprove(waitingHolidays, localTodayISO()), [waitingHolidays]);
   const holidaysLater = newHolidays.rows.length > 0 && newHolidays.tags.every((t) => (officialSeen.holidaysLater || []).includes(t));
   const reviewHolidaysLater = () => {
     const nextSeen = { ...officialSeen, holidaysLater: newHolidays.tags };
@@ -2553,6 +2568,15 @@ function App() {
     persist({ officialSeen: nextSeen }, true);
     setActiveTab("sec-import");
   };
+  // The 1 on the phone's icon goes once each thing is answered or put off, on whichever device.
+  const nothingNew = storageReady && !!official && (!newHolidays.rows.length || holidaysLater) && (!rateNews || rateLater);
+  useEffect(() => { if (nothingNew) noteAnswered("/approve"); }, [nothingNew]);
+  useEffect(() => {
+    if (!toReview || !storageReady || !official) return;
+    setToReview(false);
+    if (newHolidays.rows.length && (!holidaysLater || !rateNews || rateLater)) goToHolidays(newHolidays.rows[0].date.slice(0, 4));
+    else if (rateNews) { setActiveTab("sec-award"); window.scrollTo(0, 0); }
+  }, [toReview, storageReady, official]);
   const applyOfficialRates = (rows) => {
     const nextLevels = { ...levels }, nextAllowances = { ...allowances }, nextKm = { ...kmSettings };
     for (const r of rows) {
@@ -2926,11 +2950,13 @@ function App() {
 
   const holidaySet = useMemo(() => new Set(holidays.map((h) => h.date)), [holidays]);
 
-  const shiftsByRoster = useMemo(() => {
-    const map = {};
-    for (const s of shifts) { const rid = mapping[s.key]; if (!rid || rid === IGNORED_NAME) continue; if (!map[rid]) map[rid] = []; map[rid].push(s); }
-    return map;
-  }, [shifts, mapping]);
+  // `unused` is what somebody on fixed hours clocked: shown, but never part of the week.
+  const { shiftsByRoster, unused } = useMemo(() => {
+    const map = {}, unused = {};
+    const fixed = new Set(roster.filter((r) => fixedHoursFor(r.name) !== null).map((r) => r.id));
+    for (const s of shifts) { const rid = mapping[s.key]; if (!rid || rid === IGNORED_NAME) continue; const to = fixed.has(rid) ? unused : map; if (!to[rid]) to[rid] = []; to[rid].push(s); }
+    return { shiftsByRoster: map, unused };
+  }, [shifts, mapping, roster]);
 
   const unmatchedCsvPeople = useMemo(() => {
     const seen = {}; const list = [];
@@ -3105,7 +3131,7 @@ function App() {
         id: person.id, name: person.name, level: person.level, levelLabel: level.label, flatRateOnly: person.flatRateOnly,
         buckets, pay, totalHours: truncate2(totalHours), totalPay, weekKm, kmInfo, kmPay: kmInfo.pay,
         breakInfo, sleepInfo, sleepovers: sleepInfo.count, sleepoverPay, allowancePay, isOvernight, otSource,
-        grandTotal: totalPay + kmInfo.pay + allowancePay, shifts: rShifts, fixedHours,
+        grandTotal: totalPay + kmInfo.pay + allowancePay, shifts: fixedHours !== null ? unused[person.id] || [] : rShifts, fixedHours,
         // Somebody on fixed hours is in every week that has been loaded.
         hasShifts: rShifts.length > 0 || (fixedHours !== null && shifts.length > 0),
       };
@@ -3234,7 +3260,7 @@ function App() {
   );
   /* Third kind: a day somebody worked that is officially a public holiday but was never
      approved. It would be paid as an ordinary day, so it can't be put off past this. */
-  const pendingHolidayQuestions = waitingHolidays.filter((h) => shifts.some((s) => s.dateISO && h.date >= s.dateISO && h.date <= (s.endDateISO || addDaysISO(s.dateISO, midnightsCrossed(s)))));
+  const pendingHolidayQuestions = waitingHolidays.filter((h) => shifts.some((s) => fixedHoursFor(s.name) === null && s.dateISO && h.date >= s.dateISO && h.date <= (s.endDateISO || addDaysISO(s.dateISO, midnightsCrossed(s)))));
   const holidayReviewOpen = pendingHolidayQuestions.length > 0;
   const kmReviewOpen = shifts.length > 0 && pendingKmQuestions.length > 0;
   const overnightReviewOpen = shifts.length > 0 && pendingOvernightQuestions.length > 0;
@@ -3818,13 +3844,15 @@ function App() {
       return;
     }
     const who = (list) => list.map((s) => `${s.name} (${formatWeekRange(s.dateISO, s.dateISO).split(" - ")[0]})`).join(", ");
-    if (unfinishedShifts.length) {
+    const counts = (s) => fixedHoursFor(s.name) === null; // what they clocked isn't used, so it can't hold up the week
+    const unfinished = unfinishedShifts.filter(counts);
+    if (unfinished.length) {
       refetchAuto.current = true;
-      stopAuto(`No clock-out in Jibble for ${who(unfinishedShifts)}, so those hours are missing. Fix it in Jibble, then press the button again.`);
+      stopAuto(`No clock-out in Jibble for ${who(unfinished)}, so those hours are missing. Fix it in Jibble, then press the button again.`);
       return;
     }
     // Usually a clock-out that came days late.
-    const long = shifts.filter((s) => s.hours > 24);
+    const long = shifts.filter((s) => s.hours > 24 && counts(s));
     if (long.length) {
       refetchAuto.current = true;
       stopAuto(`Over 24 hours in one shift for ${who(long)}. Fix it in Jibble and press the button again, or if it's right, send the week yourself from the last card.`);
@@ -6744,7 +6772,7 @@ function ShiftDetail({ e, holidaySet, levels, weekKmAuto, T, S, compact }) {
   return (
     <div style={{ maxWidth: compact ? LEDGER_WIDTH : SHIFT_DETAIL_WIDE, margin: "0 auto",
                   padding: compact ? "14px 0 4px" : "4px 0 14px" }}>
-      {e.fixedHours !== null && <div style={{ fontSize: 12.5, color: T.textDim, textAlign: "center", marginBottom: days.length ? 10 : 0 }}>Always paid {e.fixedHours} hours a week. {days.length ? "The hours below aren't used." : "No shifts in Jibble this week."}</div>}
+      {e.fixedHours !== null && <div style={{ fontSize: 12.5, color: T.textDim, textAlign: "center", marginBottom: days.length ? 10 : 0 }}>Always paid {e.fixedHours} hours a week and nothing else. {days.length ? "What's below isn't used." : "No shifts in Jibble this week."}</div>}
       <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
         {days.map((d) => <ShiftDetailDay key={d.key} d={d} T={T} S={S} />)}
       </div>
@@ -7559,22 +7587,29 @@ const reminderDb = async (query, opts = {}) => {
   return res;
 };
 /* Notes sw.js leaves. /due comes with the reminder and stays, like the 1 on the icon, until it
-   is answered or the next week's is due. /asked is a tap on it, and is used up here. */
+   is answered or the next week's is due. /asked is a tap on it, and is used up here. /approve and
+   /review are the same pair for a new holiday or pay rate. */
 async function reminderNotes() {
   try {
     const box = await caches.open("sb-reminder");
     const at = async (name) => { const note = await box.match(name); return note ? Number(await note.text()) : 0; };
     const asked = await at("/asked"), tapped = Date.now() - asked < 60 * 60 * 1000;
     if (asked) await box.delete("/asked");
+    const review = await at("/review");
+    if (review) await box.delete("/review");
     let due = await at("/due");
     if (due && Date.now() - due > 6 * 24 * 60 * 60 * 1000) { due = 0; await reminderAnswered(); }
-    return { tapped, due: due || (tapped ? asked : 0) };
-  } catch (e) { return { tapped: false, due: 0 }; }
+    return { tapped, due: due || (tapped ? asked : 0), review: Date.now() - review < 60 * 60 * 1000 };
+  } catch (e) { return { tapped: false, due: 0, review: false }; }
 }
-async function reminderAnswered() {
+const reminderAnswered = () => noteAnswered("/due");
+async function noteAnswered(name) {
   try {
-    if (navigator.clearAppBadge) navigator.clearAppBadge().catch(() => {});
-    await (await caches.open("sb-reminder")).delete("/due");
+    const box = await caches.open("sb-reminder");
+    await box.delete(name);
+    const left = (await Promise.all(["/due", "/approve"].map((n) => box.match(n)))).filter(Boolean).length;
+    if (left && navigator.setAppBadge) await navigator.setAppBadge(left);
+    else if (navigator.clearAppBadge) await navigator.clearAppBadge();
   } catch (e) { /* asked again next time, no more */ }
 }
 function Reminder({ T }) {
@@ -7640,6 +7675,7 @@ function Reminder({ T }) {
           <input id="sb-remindat" type="time" value={time} onChange={(e) => changeTime(e.target.value)}
             style={{ fontFamily: "inherit", fontSize: 16, padding: "4px 8px", background: T.accentSoft, color: T.text, border: `1px solid ${T.cardBorder}`, borderRadius: 8, colorScheme: T === T_DARK ? "dark" : "light" }} />
           <button className="sb-linkbtn" disabled={busy} onClick={turnOff} style={small}>Turn off</button>
+          <div style={{ width: "100%", textAlign: "center", fontSize: 12, color: T.textFaint }}>Also tells you about new pay rates and public holidays.</div>
         </div>
       ) : (
         <button className="sb-linkbtn" disabled={busy} onClick={turnOn} style={{ ...small, color: T.accent, fontSize: 13, padding: "4px 8px" }}>{busy ? "Turning on…" : "Remind me on Sundays"}</button>

@@ -1,0 +1,28 @@
+name: New rates and holidays
+
+# Tells the phone when something is waiting for approval in the app. GitHub starts scheduled
+# jobs one to four hours late, and the script itself keeps quiet at night.
+on:
+  schedule:
+    - cron: '23 21,0,3,6 * * *' # from 7 or 8am in Victoria
+  push:
+    branches: [main]
+    paths: ['.github/reminder/test-approval.txt'] # sends a test
+  workflow_dispatch: {} # so does the Run workflow button
+
+permissions:
+  contents: read
+
+concurrency: approvals # never two at once, or both could send
+
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Look for anything new
+        env:
+          PUSH_KEY: ${{ secrets.PUSH_KEY }}
+          EVENT: ${{ github.event_name }}
+        run: node .github/reminder/approvals.mjs

@@ -349,3 +349,6 @@ anything runs. Change the time or turn it off under **Run payroll on the home PC
 
 It is sent by GitHub (Actions → Sunday payroll reminder), using a repo secret named `PUSH_KEY`.
 **Run workflow** there sends one straight away as a test.
+
+The same switch turns on notifications for new public holidays and pay rates waiting for approval
+(Actions → New rates and holidays), once for each.

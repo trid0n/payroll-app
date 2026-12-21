@@ -28,7 +28,7 @@ jobs:
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
-        run: for f in reminder.yml keepalive.yml; do gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/$f/enable"; done
+        run: for f in reminder.yml approvals.yml keepalive.yml; do gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/$f/enable"; done
       - name: Remind
         env:
           PUSH_KEY: ${{ secrets.PUSH_KEY }}

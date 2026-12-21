@@ -54,7 +54,7 @@ async function call(url, opts = {}) {
     await sleep(tries * 5000);
   }
 }
-const db = async (query, opts = {}) => {
+export const db = async (query, opts = {}) => {
   const res = await call(REST + query, { ...opts, headers: { apikey: ANON, Authorization: `Bearer ${ANON}`, 'Content-Type': 'application/json', ...opts.headers } });
   if (!res.ok) throw new Error(`the database said ${res.status}`);
   return res;
@@ -71,11 +71,11 @@ async function claim(dueAt) {
   return (await mine.json()).length > 0;
 }
 
-async function send(endpoint) {
+export async function send(endpoint, seconds = 14400) {
   const secret = (process.env.PUSH_KEY || '').trim();
   if (!secret) throw new Error('the PUSH_KEY secret has not been added to the repo');
   if (!PUSH_HOSTS.test(new URL(endpoint).hostname)) throw new Error("the saved address isn't a phone's");
-  const res = await call(endpoint, { method: 'POST', headers: { Authorization: await signature(endpoint, secret, Date.now()), TTL: '14400', Urgency: 'high', 'Content-Length': '0' } });
+  const res = await call(endpoint, { method: 'POST', headers: { Authorization: await signature(endpoint, secret, Date.now()), TTL: String(seconds), Urgency: 'high', 'Content-Length': '0' } });
   if (!res.ok) throw new Error(`the phone's push service said ${res.status} ${(await res.text()).slice(0, 200)}`);
 }
 
@@ -107,4 +107,4 @@ export async function main() {
     await sleep(60000 - (now % 60000) + 500); // read again each minute, as the time can be changed meanwhile
   }
 }
-if (typeof process !== 'undefined' && process.env.GITHUB_ACTIONS) await main();
+if (typeof process !== 'undefined' && process.env.GITHUB_ACTIONS && process.argv[1].endsWith('remind.mjs')) await main();

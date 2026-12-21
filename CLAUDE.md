@@ -1086,7 +1086,7 @@ work she is excluded, and her tax is left alone.
 `FAITH_WEEKLY_HOURS`, set in `perEmployee`: 2.5 ordinary hours every week, whatever Jibble says and
 with or without shifts there (Liam, 21 Dec 2026). It **replaces** her clocked hours. Until then 2.5 was
 added on top when filling and forgiven in the cross-check; now both sides say 2.5 and any difference
-flags. Her km, breaks and sleepovers still come from Jibble.
+flags. Her km, breaks and sleepovers don't count either: her shifts go to `unused`, not `shiftsByRoster`.
 
 **Names in the comparison table are buttons** (`jumpToPerson`) that switch to
 one-at-a-time on that person — a mismatch is read against their shift detail,
@@ -1521,6 +1521,17 @@ presses Run. He wants to approve every run, so don't make it start one.
   "at 14:05" in the file it waits for that time first, treating today as a Sunday.
 - A time changed on the Sunday itself to a few minutes ahead can be missed, as a job has to be
   waiting already.
+
+**New rates and holidays notify too** (Liam asked), with the same switch and its own 1 on the icon.
+`approvals.mjs`, run by `approvals.yml` a few times a day, sends once per thing (`approvals-sent.tags`).
+
+- It runs the app's own functions, read out of `index.html` by name (`NEEDS`). **Renaming one of those,
+  or making it use JSX or the page, breaks it**; it then fails by name in GitHub Actions.
+- The push is still empty: `sw.js` reads the words from the `approvals-sent` row, and shows each once.
+  Anything else is the Sunday reminder.
+- `/approve` stays with the 1 until each thing is answered or put off; `/review` is a tap.
+- **To send a test:** change `.github/reminder/test-approval.txt` and push. The phone must have opened
+  the app since `sw.js` last changed, or it shows the old words.
 
 ### Name matching (`matchNameToRoster`)
 
