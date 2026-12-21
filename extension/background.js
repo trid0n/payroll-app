@@ -335,10 +335,12 @@ chrome.alarms.onAlarm.addListener(({ name }) => { if (name.startsWith("app-")) {
 let looking = null;
 const lookUp = async (asked) => {
   if (looking) return looking;
-  const { lookedAt = 0 } = await chrome.storage.local.get("lookedAt");
-  if (looking || (!asked && Date.now() < lookedAt) || await getRun()) return looking;
+  // A new version may read more than the last one did, so it looks straight away.
+  const { lookedAt = 0, lookedWith } = await chrome.storage.local.get(["lookedAt", "lookedWith"]);
+  const { version } = chrome.runtime.getManifest();
+  if (looking || (!asked && lookedWith === version && Date.now() < lookedAt) || await getRun()) return looking;
   return looking = (async () => {
-    await chrome.storage.local.set({ lookedAt: Date.now() + 60 * 60 * 1000 });
+    await chrome.storage.local.set({ lookedAt: Date.now() + 60 * 60 * 1000, lookedWith: version });
     try {
       const found = await sbOfficial.look((await sbRemote.read("official"))?.data);
       await sbRemote.putOpen("official", found);

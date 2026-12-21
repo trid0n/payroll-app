@@ -910,6 +910,8 @@ information, so unlike the phone's rows it isn't locked. The app reads the row a
   `calculate.fairwork.gov.au/payguides/pact/MA000100/<yyyymm>01`. A date with no guide answers 200
   and empty. `readGuide` takes the "Social and community services employee - Casual" tables, which
   matched his rates to the cent. Pasting a PDF's text is still there as a fallback.
+- The guide's own headings and rows are kept too (`tables`, `quotes`), and shown under each difference
+  (`GuideExcerpt`, Liam asked). They must stay word for word: they are how he checks the reading.
 - A guide applies from the first full Saturday to Friday week on or after its date, so
   `officialRateCheck` compares against the week being paid, not today.
 - The km rate can change part-way through a guide ($1.05 to 28 Feb 2027, then $1.01). Taking a new

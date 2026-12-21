@@ -67,19 +67,31 @@ globalThis.sbOfficial = (() => {
     const from = isoOf(/starting on or after (.*)/i.exec(lines.join("\n"))?.[1] || "");
     const start = lines.findIndex((l) => /^social and community services employee - casual$/i.test(l));
     if (!from || start < 0) throw new Error("the pay guide is laid out differently now");
-    let heads = [];
+    // The tables word for word as well, for the app to show where a figure came from. Only the
+    // columns it uses: the rest are about remote work, and `cut` says some were left out.
+    const tables = [];
+    let heads = [], name = "", table = null;
     for (const line of lines.slice(start + 1)) {
       if (/ employee - /i.test(line) && !line.includes("\t")) break; // the next kind of employee
       const cells = line.split("\t");
-      if (/^classification$/i.test(cells[0])) heads = cells.map((c) => FIELDS[c.toLowerCase()]);
+      if (/^table \d+ of \d+$/i.test(line)) name = line;
+      if (/^classification$/i.test(cells[0])) {
+        heads = cells.map((c) => FIELDS[c.toLowerCase()]);
+        const keep = cells.map((_, i) => i).filter((i) => !i || heads[i]);
+        table = { title: lines[start], name, keep, heads: keep.map((i) => cells[i]), fields: keep.map((i) => heads[i] || null), cut: keep.length < cells.length, rows: {} };
+        if (keep.length > 1) tables.push(table);
+      }
       const m = /^level (\d+) - pay point (\d+)$/i.exec(cells[0]);
+      if (m && table) table.rows[`${m[1]}.${m[2]}`] = table.keep.map((i) => cells[i] || "");
       if (m) heads.forEach((f, i) => { if (f) (levels[`${m[1]}.${m[2]}`] ||= {})[f] = Number((cells[i] || "").replace(/[$,]/g, "")); });
     }
     const all = Object.values(levels);
     if (all.length < 8 || !all.every((r) => Object.values(FIELDS).every((f) => r[f] > 10 && r[f] < 500) && r.hourly < r.saturday && r.saturday < r.sunday && r.sunday < r.publicHoliday)) throw new Error("the pay guide's rates didn't read properly");
     const money = (re) => Number(re.exec(lines.join("\n"))?.[1]) || null;
-    const km = [...lines.join("\n").matchAll(/^Vehicle allowance(?: - (from [^\t]*))?\t\$([\d.]+) per km/gim)].map((m) => ({ from: isoOf(m[1] || "") || from, rate: Number(m[2]) }));
-    return { from, levels, km: km.sort((a, b) => a.from.localeCompare(b.from)),
+    const km = [...lines.join("\n").matchAll(/^Vehicle allowance(?: - (from [^\t]*))?\t\$([\d.]+) per km/gim)].map((m) => ({ from: isoOf(m[1] || "") || from, rate: Number(m[2]), quote: m[0].split("\t") }));
+    const quote = (start) => lines.find((l) => l.toLowerCase().startsWith(`${start}\t`))?.split("\t") || null;
+    return { from, levels, tables: tables.map(({ keep, ...t }) => t),
+      quotes: { break1: quote("broken shift allowance - 1 unpaid break"), break2: quote("broken shift allowance - 2 unpaid breaks"), sleepover: quote("sleepover allowance") }, km: km.sort((a, b) => a.from.localeCompare(b.from)),
       break1: money(/^Broken shift allowance - 1 unpaid break\t\$([\d.]+)/im), break2: money(/^Broken shift allowance - 2 unpaid breaks\t\$([\d.]+)/im),
       sleepover: money(/^Sleepover allowance\t\$([\d.]+)/im) };
   };
