@@ -2351,9 +2351,14 @@ function App() {
   // Import is the tab used nearly every time; the rest sit behind one "More" pill.
   const [navMoreOpen, setNavMoreOpen] = useState(false);
   const [remoteRunning, setRemoteRunning] = useState(false); // a run started from this phone
-  const [askRun, setAskRun] = useState(false); // opened from the Sunday reminder
+  const [askRun, setAskRun] = useState(0); // when an unanswered Sunday reminder came, 0 for none
   useEffect(() => {
-    const look = async () => { if (!document.hidden && await reminderTapped()) { setActiveTab("sec-import"); setAskRun(true); window.scrollTo(0, 0); } };
+    const look = async () => {
+      if (document.hidden) return;
+      const { tapped, due } = await reminderNotes();
+      if (due) setAskRun(due);
+      if (tapped) { setActiveTab("sec-import"); window.scrollTo(0, 0); }
+    };
     const worker = navigator.serviceWorker;
     look();
     document.addEventListener("visibilitychange", look);
@@ -4715,7 +4720,7 @@ function App() {
             </div>
             </div></div>
             {!canFetchJibble && nothingImported && <RemoteRun T={T} S={S} onRunning={setRemoteRunning} onCommitted={takeInCommit}
-              asked={askRun} onAsked={() => setAskRun(false)} week={formatWeekRange(jibbleWeekFrom, jibbleWeekTo)}
+              asked={askRun} onAsked={() => { setAskRun(0); reminderAnswered(); }} week={formatWeekRange(jibbleWeekFrom, jibbleWeekTo)}
               weekDone={sheetsForWeek(committedSheets, jibbleWeekFrom, jibbleWeekTo).length > 0} />}
             {jibble && !auto && <div role="status" style={{ marginTop: nothingImported ? 0 : 12, fontSize: 13, color: jibble.state === "failed" ? T.warn : T.textDim }}>{jibble.text}</div>}
             {/* Only a failed import says anything here: no filename and no "CSV
@@ -7321,14 +7326,24 @@ const reminderDb = async (query, opts = {}) => {
   if (!res.ok) throw new Error(`database said ${res.status}`);
   return res;
 };
-// True once after the reminder was tapped. sw.js leaves the note, and an old one doesn't count.
-async function reminderTapped() {
+/* Notes sw.js leaves. /due comes with the reminder and stays, like the 1 on the icon, until it
+   is answered or the next week's is due. /asked is a tap on it, and is used up here. */
+async function reminderNotes() {
   try {
-    const box = await caches.open("sb-reminder"), note = await box.match("/asked");
-    if (!note) return false;
-    const at = Number(await note.text());
-    return (await box.delete("/asked")) && Date.now() - at < 60 * 60 * 1000;
-  } catch (e) { return false; }
+    const box = await caches.open("sb-reminder");
+    const at = async (name) => { const note = await box.match(name); return note ? Number(await note.text()) : 0; };
+    const asked = await at("/asked"), tapped = Date.now() - asked < 60 * 60 * 1000;
+    if (asked) await box.delete("/asked");
+    let due = await at("/due");
+    if (due && Date.now() - due > 6 * 24 * 60 * 60 * 1000) { due = 0; await reminderAnswered(); }
+    return { tapped, due: due || (tapped ? asked : 0) };
+  } catch (e) { return { tapped: false, due: 0 }; }
+}
+async function reminderAnswered() {
+  try {
+    if (navigator.clearAppBadge) navigator.clearAppBadge().catch(() => {});
+    await (await caches.open("sb-reminder")).delete("/due");
+  } catch (e) { /* asked again next time, no more */ }
 }
 function Reminder({ T }) {
   const [row, setRow] = useState(null); // null until read
@@ -7419,7 +7434,10 @@ function RemoteRun({ T, S, onRunning, onCommitted, asked, onAsked, week, weekDon
   // Folds the page's top bar away during a run. A ref, as it is worked out after the early return below.
   const busy = useRef(false);
   busy.current = false;
-  useEffect(() => { onRunning(busy.current); if (asked && busy.current) onAsked(); }); // or it would ask again once this run ends
+  useEffect(() => { onRunning(busy.current); 
+    // Any run since the reminder came answers it, one started at the PC included.
+    if (asked && (busy.current || (status && status.startedAt > asked))) onAsked();
+  });
   useEffect(() => () => onRunning(false), []);
 
   useEffect(() => {
@@ -7573,7 +7591,7 @@ function RemoteRun({ T, S, onRunning, onCommitted, asked, onAsked, week, weekDon
   const steps = !!(status && status.steps && !(starting && waited < REMOTE_ASK_MS) && (!status.done || Date.now() - status.at < 30 * 60 * 1000));
   const bad = lost || !!(status && status.run && status.done && !status.ok);
   // Only once the PC's state is in, so it can't be offered over a run that is under way.
-  const offerRun = asked && !!status && !going && !starting;
+  const offerRun = !!asked && !!status && !going && !starting;
   return (
     <div style={col}>
       {!!seenAt && (

@@ -1482,7 +1482,9 @@ presses Run. He wants to approve every run, so don't make it start one.
 - **The signing key is the repo secret `PUSH_KEY`.** Never put it in the repo or database. The
   public half is in `index.html` and `remind.mjs`; changing the pair means turning the reminder
   on again on the phone.
-- A tap leaves a note in the `sb-reminder` cache, which the app picks up as it opens.
+- **A 1 on the app's icon stays until it is answered** (Liam asked, for one he misses): Run, Not
+  now, or any run since. `sw.js` leaves a `/due` note in the `sb-reminder` cache with it, so
+  opening the app by its icon asks too. A tap leaves `/asked`, which also brings up Import.
 - An iPhone allows this only from the Home Screen icon, hence `manifest.webmanifest`.
 - **To send a test:** change `.github/reminder/test.txt` and push, or press Run workflow. With
   "at 14:05" in the file it waits for that time first, treating today as a Sunday.
