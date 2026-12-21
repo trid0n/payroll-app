@@ -901,6 +901,8 @@ information, so unlike the phone's rows it isn't locked. The app reads the row a
 - **New holidays wait for his yes** (Liam asked; they were added by themselves at first), in the Public
   holidays block with the page's own row quoted. `officialSeen.holidays` is every date decided on, so one
   turned down or deleted isn't asked about again. Put off, one comes back two weeks before the day.
+- **A date that changes is asked about as one move** (`was` in `undecidedHolidays`; Liam asked), and a yes swaps
+  it, or both days would pay. Matched by `holidayKey`, as his list and the page word some names differently.
 - **A week containing an undecided holiday stops at the question gate** (`pendingHolidayQuestions`), on the
   PC and the phone. Keep that: without it the day is quietly paid as an ordinary one.
 - **The AFL Grand Final Friday has no date until the fixture is out**, so it comes back as `pending`
@@ -1530,7 +1532,7 @@ presses Run. He wants to approve every run, so don't make it start one.
 - The push is still empty: `sw.js` reads the words from the `approvals-sent` row, and shows each once.
   Anything else is the Sunday reminder.
 - `/approve` stays with the 1 until each thing is answered or put off; `/review` is a tap.
-- **To send a test:** change `.github/reminder/test-approval.txt` and push. The phone must have opened
+- **To send a test:** change `.github/reminder/test-approval.txt` and push. With "holiday" in it the wording is a real one's. The phone must have opened
   the app since `sw.js` last changed, or it shows the old words.
 
 ### Name matching (`matchNameToRoster`)

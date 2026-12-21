@@ -1897,18 +1897,28 @@ function officialRateCheck(guides, weekFrom, levels, allowances, kmSettings) {
   return { live, next, rows, under, skipped, key: `${live.from}|${km ? km.from : ""}` };
 }
 
-// Dates on the official page that are neither on the list nor already decided on.
+// The list came from more than one place, so "Anzac Day" and "Melbourne Cup Day" have to match the page's names.
+function holidayKey(name) {
+  return name.toLowerCase().replace("easter saturday", "saturday before easter sunday").replace(/\b(the|day)\b/g, "").replace(/[^a-z]/g, "");
+}
+/* Dates on the official page that are neither on the list nor already decided on. One is a move,
+   with the old date as `was`, when the list has that holiday on a date the page no longer gives. */
 function undecidedHolidays(official, seen, holidays) {
   const done = new Set([...(seen.holidays || []), ...holidays.map((h) => h.date)]);
-  return Object.entries(official.holidays || {}).flatMap(([year, y]) => y.dates.filter((h) => !done.has(h.date)).map((h) => ({ ...h, year, title: y.title, heads: y.heads })))
-    .sort((a, b) => a.date.localeCompare(b.date));
+  return Object.entries(official.holidays || {}).flatMap(([year, y]) => {
+    const gone = holidays.filter((h) => h.date.startsWith(`${year}-`) && !y.dates.some((d) => d.date === h.date));
+    return y.dates.filter((h) => !done.has(h.date)).map((h) => {
+      const at = gone.findIndex((g) => holidayKey(g.name) === holidayKey(h.name));
+      return { ...h, year, title: y.title, heads: y.heads, was: at < 0 ? "" : gone.splice(at, 1)[0].date };
+    });
+  }).sort((a, b) => a.date.localeCompare(b.date));
 }
 /* Those worth asking about, from the week being paid on; one further back is only asked about if
    that week is imported. `tags` gain a "!" two weeks out, so one that was put off comes back in time. */
 function holidaysToApprove(undecided, todayISO) {
-  const rows = undecided.filter((h) => h.date >= addDaysISO(lastCompletedWeekEnd(todayISO), -6));
-  const soon = addDaysISO(todayISO, 14);
-  return { rows, tags: rows.map((h) => `${h.date}${h.date <= soon ? "!" : ""}`) };
+  const from = addDaysISO(lastCompletedWeekEnd(todayISO), -6), soon = addDaysISO(todayISO, 14);
+  const rows = undecided.filter((h) => h.date >= from || h.was >= from);
+  return { rows, tags: rows.map((h) => `${h.was ? `${h.was}>` : ""}${h.date}${h.date <= soon || (h.was && h.was <= soon) ? "!" : ""}`) };
 }
 
 /* =========================================================================
@@ -2532,9 +2542,10 @@ function App() {
     return { ...officialSeen, holidays: [...new Set([...(officialSeen.holidays || []), ...dates])].filter((d) => d >= old).sort() };
   };
   const decideHolidays = (yes, no) => {
-    const add = waitingHolidays.filter((h) => yes.includes(h.date)).map((h) => ({ date: h.date, name: h.name }));
-    const next = [...holidays, ...add].sort((a, b) => a.date.localeCompare(b.date));
+    const taken = waitingHolidays.filter((h) => yes.includes(h.date)), moved = taken.map((h) => h.was).filter(Boolean);
+    const next = [...holidays.filter((h) => !moved.includes(h.date)), ...taken.map((h) => ({ date: h.date, name: h.name }))].sort((a, b) => a.date.localeCompare(b.date));
     const nextSeen = seenHolidays([...yes, ...no]);
+    nextSeen.holidays = nextSeen.holidays.filter((d) => !moved.includes(d)); // so it is asked about if it moves back
     setHolidays(next); setOfficialSeen(nextSeen); setHolidaysUndo(null);
     persist({ holidays: next, officialSeen: nextSeen });
   };
@@ -3260,7 +3271,8 @@ function App() {
   );
   /* Third kind: a day somebody worked that is officially a public holiday but was never
      approved. It would be paid as an ordinary day, so it can't be put off past this. */
-  const pendingHolidayQuestions = waitingHolidays.filter((h) => shifts.some((s) => fixedHoursFor(s.name) === null && s.dateISO && h.date >= s.dateISO && h.date <= (s.endDateISO || addDaysISO(s.dateISO, midnightsCrossed(s)))));
+  const pendingHolidayQuestions = waitingHolidays.filter((h) => shifts.some((s) => fixedHoursFor(s.name) === null && s.dateISO && [h.date, h.was].some((d) => d >= s.dateISO && d <= (s.endDateISO || addDaysISO(s.dateISO, midnightsCrossed(s))))));
+  const holidayDay = (iso) => formatDateSmart(iso, dayNameFromISO(iso));
   const holidayReviewOpen = pendingHolidayQuestions.length > 0;
   const kmReviewOpen = shifts.length > 0 && pendingKmQuestions.length > 0;
   const overnightReviewOpen = shifts.length > 0 && pendingOvernightQuestions.length > 0;
@@ -3884,7 +3896,7 @@ function App() {
     if (auto.state === "asking") return { id: "again", text: auto.text, options: [{ label: "OK, carry on", value: "yes" }, { label: "Stop", value: "no" }] };
     const who = unmatchedCsvPeople[0];
     if (who) return { id: `name::${who.key}`, text: `"${who.name}" in Jibble isn't on the roster. Who is it?`, options: [...roster.map((r) => ({ label: r.name, value: r.id })), { label: "Leave out, every week", value: IGNORED_NAME }] };
-    const items = pendingHolidayQuestions.map((h) => ({ id: `holiday::${h.date}`, text: `${formatDateSmart(h.date, dayNameFromISO(h.date))} is a public holiday on Business Victoria's list (${h.name}), but not on yours yet. Pay it as a public holiday?` })).concat(pendingOvernightQuestions.map((night) => {
+    const items = pendingHolidayQuestions.map((h) => ({ id: `holiday::${h.date}`, text: h.was ? `Business Victoria has moved ${h.name} from ${holidayDay(h.was)} to ${holidayDay(h.date)}. Change it on your list too?` : `${formatDateSmart(h.date, dayNameFromISO(h.date))} is a public holiday on Business Victoria's list (${h.name}), but not on yours yet. Pay it as a public holiday?` })).concat(pendingOvernightQuestions.map((night) => {
       const s = night.shift, nights = midnightsCrossed(s);
       const said = (s.notes || []).find((n) => n && n.trim());
       const end = nights > 1 && s.endDateISO ? `${formatDateSmart(s.endDateISO, dayNameFromISO(s.endDateISO))} ` : "";
@@ -4813,7 +4825,7 @@ function App() {
         {newHolidays.rows.length > 0 && !holidaysLater && activeTab !== "sec-rates" && !remoteRunning && (
           <div className="sb-card" style={{ ...S.cardStyle, border: `1px solid ${T.accent}66`, display: "flex", alignItems: "center", justifyContent: "center", gap: 16, flexWrap: "wrap" }}>
             <div style={{ fontSize: 13.5, color: T.text }}>
-              <strong>{newHolidays.rows.length === 1 ? `New public holiday: ${newHolidays.rows[0].name}, ${formatDateSmart(newHolidays.rows[0].date, dayNameFromISO(newHolidays.rows[0].date))} ${newHolidays.rows[0].date.slice(0, 4)}.` : `${newHolidays.rows.length} new public holidays to approve.`}</strong>{" "}
+              <strong>{newHolidays.rows.length === 1 && newHolidays.rows[0].was ? `${newHolidays.rows[0].name} has moved to ${formatDateSmart(newHolidays.rows[0].date, dayNameFromISO(newHolidays.rows[0].date))} ${newHolidays.rows[0].date.slice(0, 4)}.` : newHolidays.rows.length === 1 ? `New public holiday: ${newHolidays.rows[0].name}, ${formatDateSmart(newHolidays.rows[0].date, dayNameFromISO(newHolidays.rows[0].date))} ${newHolidays.rows[0].date.slice(0, 4)}.` : `${newHolidays.rows.length} ${newHolidays.rows.some((h) => h.was) ? "" : "new "}public holidays to approve.`}</strong>{" "}
               <span style={{ color: T.textDim }}>Not used until you say so.</span>
             </div>
             <button className="sb-btn-hover" style={S.btnPrimary} onClick={() => goToHolidays(newHolidays.rows[0].date.slice(0, 4))}>Review</button>
@@ -5034,16 +5046,16 @@ function App() {
               {holidayReviewOpen && (
                 <div style={{ marginBottom: overnightReviewOpen || kmReviewOpen ? 28 : 0 }}>
                   <div style={{ fontWeight: 700, fontSize: 13, color: T.text, marginBottom: 4 }}>
-                    {pendingHolidayQuestions.length === 1 ? "A public holiday in this week isn't" : `${pendingHolidayQuestions.length} public holidays in this week aren't`} on your list yet
+                    {pendingHolidayQuestions.some((h) => h.was) ? "Public holidays have changed for this week" : <>{pendingHolidayQuestions.length === 1 ? "A public holiday in this week isn't" : `${pendingHolidayQuestions.length} public holidays in this week aren't`} on your list yet</>}
                   </div>
                   <div style={{ display: "flex", flexDirection: "column", gap: 16, marginTop: 14 }}>
                     {pendingHolidayQuestions.map((h) => (
                       <div key={h.date} style={{ width: KM_QUESTION_WIDTH, maxWidth: "100%", margin: "0 auto" }}>
-                        <div style={{ fontSize: 14, fontWeight: 700, color: T.text }}>{h.name}, {formatDateSmart(h.date, dayNameFromISO(h.date))}</div>
+                        <div style={{ fontSize: 14, fontWeight: 700, color: T.text }}>{h.name}, {h.was ? `moved from ${holidayDay(h.was)} to ` : ""}{holidayDay(h.date)}</div>
                         <div style={{ fontSize: 12, margin: "2px 0 8px" }}><a href={h.url} target="_blank" rel="noopener noreferrer" style={{ color: T.accent, fontWeight: 600, textDecoration: "underline", textUnderlineOffset: 2 }}>Source: Business Victoria</a></div>
                         {h.excerpt && <GuideExcerpt x={h.excerpt} />}
                         <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 8, flexWrap: "wrap", fontSize: 13, color: T.text }}>
-                          Pay it as a public holiday?
+                          {h.was ? "Change it on your list?" : "Pay it as a public holiday?"}
                           <button className="sb-focuschip" style={{ ...focusChip, color: T.good }} onClick={() => decideHolidays([h.date], [])}>Yes</button>
                           <button className="sb-focuschip" style={focusChip} onClick={() => decideHolidays([], [h.date])}>No</button>
                         </div>
@@ -7986,11 +7998,13 @@ function NewHolidays({ rows, onDecide, onLater, T, S }) {
   const yes = rows.filter((h) => !off[h.date]).map((h) => h.date), no = rows.filter((h) => off[h.date]).map((h) => h.date);
   const cell = { padding: "9px 6px", borderTop: `1px solid ${T.divider}` };
   const head = { padding: 6, fontWeight: 600 };
+  const one = rows.length === 1, moves = rows.filter((h) => h.was).length;
+  const title = !moves ? (one ? "New public holiday" : `${rows.length} new public holidays`) : moves < rows.length ? `${rows.length} public holidays to approve` : one ? "A public holiday has changed date" : `${rows.length} public holidays have changed date`;
   return (
     <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 12, marginBottom: 26 }}>
-      <div style={{ fontSize: 14, fontWeight: 700, color: T.text }}>{rows.length === 1 ? "New public holiday" : `${rows.length} new public holidays`}</div>
+      <div style={{ fontSize: 14, fontWeight: 700, color: T.text }}>{title}</div>
       <table style={{ width: "100%", maxWidth: 560, borderCollapse: "collapse", fontSize: 13.5, color: T.text }}>
-        <thead><tr style={{ color: T.textDim, fontSize: 11.5 }}><th style={head}>Add</th><th style={head}>Holiday</th><th style={head}>Date</th></tr></thead>
+        <thead><tr style={{ color: T.textDim, fontSize: 11.5 }}><th style={head}>{moves ? "Update" : "Add"}</th><th style={head}>Holiday</th><th style={head}>Date</th></tr></thead>
         <tbody>
           {rows.map((h) => (
             <React.Fragment key={h.date}>
@@ -7999,7 +8013,8 @@ function NewHolidays({ rows, onDecide, onLater, T, S }) {
                 <td style={cell}><label htmlFor={`hol-${h.date}`} style={{ cursor: "pointer", fontWeight: 700 }}>{h.name}</label>
                   <div style={{ fontSize: 12, marginTop: 2 }}><a href={h.url} target="_blank" rel="noopener noreferrer" style={{ color: T.accent, fontWeight: 600, textDecoration: "underline", textUnderlineOffset: 2 }}>Source: Business Victoria</a>
                     {h.excerpt && <> · <button type="button" aria-expanded={open(h)} onClick={() => { const next = !open(h); setShown((s) => ({ ...s, [h.date]: next })); }} style={{ ...S.btnGhost, fontSize: 12, fontFamily: "inherit" }}>{open(h) ? "Hide it" : "Show it"}</button></>}</div></td>
-                <td style={{ ...cell, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>{formatDateSmart(h.date, dayNameFromISO(h.date))} {h.date.slice(0, 4)}</td>
+                <td style={{ ...cell, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>{formatDateSmart(h.date, dayNameFromISO(h.date))} {h.date.slice(0, 4)}
+                  {h.was && <div style={{ fontSize: 12, color: T.warn, marginTop: 2 }}>was {formatDateSmart(h.was, dayNameFromISO(h.was))}</div>}</td>
               </tr>
               {h.excerpt && <tr><td colSpan={3} style={{ padding: 0 }}><CollapseBody open={open(h)} topGap={0}><div><GuideExcerpt x={h.excerpt} /></div></CollapseBody></td></tr>}
             </React.Fragment>
@@ -8007,8 +8022,8 @@ function NewHolidays({ rows, onDecide, onLater, T, S }) {
         </tbody>
       </table>
       <div style={{ display: "flex", gap: 10, justifyContent: "center", flexWrap: "wrap" }}>
-        <button className="sb-btn-hover" style={{ ...S.btnPrimary, opacity: yes.length ? 1 : 0.5 }} disabled={!yes.length} onClick={() => onDecide(yes, no)}>Add {yes.length} holiday{yes.length === 1 ? "" : "s"}</button>
-        <button className="sb-btn-hover" style={S.btnSecondary} onClick={() => onDecide([], [...yes, ...no])}>Don't add {rows.length === 1 ? "it" : "any"}</button>
+        <button className="sb-btn-hover" style={{ ...S.btnPrimary, opacity: yes.length ? 1 : 0.5 }} disabled={!yes.length} onClick={() => onDecide(yes, no)}>{moves && one ? "Change the date" : `${moves ? "Update" : "Add"} ${yes.length} holiday${yes.length === 1 ? "" : "s"}`}</button>
+        <button className="sb-btn-hover" style={S.btnSecondary} onClick={() => onDecide([], [...yes, ...no])}>{!moves ? `Don't add ${one ? "it" : "any"}` : one ? "Keep the old date" : "Leave them as they are"}</button>
         <button className="sb-btn-hover" style={S.btnSecondary} onClick={onLater}>Review later</button>
       </div>
       {no.length > 0 && yes.length > 0 && <div style={{ fontSize: 12.5, color: T.textDim }}>You won't be asked about the unticked {no.length === 1 ? "one" : "ones"} again.</div>}
