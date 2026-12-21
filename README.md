@@ -28,8 +28,11 @@ The offline double-click-and-open version it grew out of is kept in `archive/`.
 
 ## Filling Payroller automatically
 
+**New to this? Start with the [setup guide](https://payroll-app-trid0n1.vercel.app/guide.html)**, which
+also has the extension to download.
+
 The `extension` folder is a small Chrome extension that types the checked week
-into Payroller. To install it, once per computer:
+into Payroller. To install it from this project instead, once per computer:
 
 1. In Chrome, open `chrome://extensions` and turn on **Developer mode**.
 2. Click **Load unpacked** and choose this project's `extension` folder.
@@ -75,6 +78,10 @@ and the run carries on. The extension gets as far as the email (Chrome briefly s
 debugging" bar); the password page has a bot check, so that part is yours. If it then wants a 6-digit code, copy
 it on the phone and press **Paste from clipboard** in the app, or paste it into the box. Either sends it. If you lose the
 phone, press **New code** on the Options page.
+
+**Public holidays and pay rates:** once a day the extension checks Business Victoria's holidays and
+Fair Work's pay guide. New holidays are added for you. If a rate differs, the app shows a banner:
+press **Review** and choose what to change.
 
 **Having the sign-in code fetched from the email:** this is a second, smaller extension for the
 Chrome profile that gets Payroller's code emails.

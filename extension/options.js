@@ -1,7 +1,17 @@
 const $ = (id) => document.getElementById(id);
+// In blocks of four, which is how it is read out and typed.
+const draw = (id, code) => $(id).replaceChildren(...((code || "").match(/.{1,4}/g) || []).map((part) => Object.assign(document.createElement("span"), { textContent: part })));
+for (const b of document.querySelectorAll("[data-copy]")) b.onclick = async () => {
+  const code = [...$(b.dataset.copy).children].map((s) => s.textContent).join("-");
+  let ok = true;
+  try { await navigator.clipboard.writeText(code); } catch (e) { ok = false; }
+  b.textContent = ok ? "Copied" : "Couldn't copy it"; b.classList.toggle("done", ok);
+  clearTimeout(b.timer);
+  b.timer = setTimeout(() => { b.textContent = "Copy code"; b.classList.remove("done"); }, 1800);
+};
 const show = ({ code, error } = {}) => {
   $("on").hidden = !code; $("off").hidden = !!code;
-  $("code").textContent = (code || "").replace(/(.{4})(?=.)/g, "$1-");
+  draw("code", code);
   $("msg").textContent = error || "";
 };
 const send = async (type) => show(await chrome.runtime.sendMessage({ type }) || { error: "That didn't work. Try again." });
@@ -18,7 +28,7 @@ const check = async () => {
 const sendMail = async (type) => {
   const { code } = await chrome.runtime.sendMessage({ type }) || {};
   $("mailon").hidden = !code; $("mailoff").hidden = !!code;
-  $("mailcode").textContent = (code || "").replace(/(.{4})(?=.)/g, "$1-");
+  draw("mailcode", code);
   if (code) check();
 };
 $("mailmake").onclick = () => sendMail("pair-mail-new");

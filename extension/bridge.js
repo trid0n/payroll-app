@@ -8,6 +8,7 @@ const HOME = `chrome-extension://${chrome.runtime.id}`;
 if (window !== window.top && location.ancestorOrigins[0] !== HOME) return;
 document.documentElement.dataset.sbFiller = "1";
 document.documentElement.dataset.sbJibble = "1";
+document.documentElement.dataset.sbVersion = chrome.runtime.getManifest().version;
 
 const toPage = (msg) => window.postMessage({ source: "sb-filler", ...msg }, location.origin);
 
@@ -56,6 +57,7 @@ window.addEventListener("message", async (ev) => {
     try { await chrome.runtime.sendMessage({ type: "jibble-start", from: d.from, to: d.to }); }
     catch (e) { toPage({ type: "jibble", state: "failed", text: "The extension was updated. Reload this page, then try again." }); }
   }
+  if (d.type === "officialLook") toPage({ type: "official", ok: !!(await chrome.runtime.sendMessage({ type: "official-look" }).catch(() => false)) });
   if (d.type !== "week") return;
   let ok = false;
   try {

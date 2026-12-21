@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Payroll setup guide</title>
+<link rel="icon" href="/favicon.png">
+<style>
+  :root { color-scheme: light dark; --page: #F7F9FC; --head: #1B3A63; --card: #fff; --line: #DCE3EE; --text: #1A2433; --dim: #5B6B82; --accent: #2A5FA8; --on: #fff; --soft: #EAF1FB }
+  @media (prefers-color-scheme: dark) { :root { --page: #070A10; --head: #0A0F1A; --card: #141B29; --line: #2C394E; --text: #EEF1F7; --dim: #A6B4C7; --accent: #5B9BFF; --on: #070A10; --soft: #1B2A44 } }
+  * { box-sizing: border-box } html { scroll-behavior: smooth }
+  body { margin: 0; font: 16px/1.55 ui-sans-serif, system-ui, sans-serif; color: var(--text); background: var(--page) }
+  header { background: var(--head); color: #ECF1FA; text-align: center; padding: calc(20px + env(safe-area-inset-top)) 20px 34px }
+  header a { color: #9CC4EC; float: left; font-size: 14px; font-weight: 600; text-decoration: none }
+  h1, h2 { font-family: ui-serif, Georgia, serif; font-weight: 600; line-height: 1.2 }
+  h1 { clear: both; font-size: 30px; margin: 0; padding-top: 14px } header p { margin: 8px auto 0; max-width: 30em; color: #C9D8EC }
+  main { max-width: 720px; margin: 0 auto; padding: 28px 18px 80px; display: grid; gap: 22px }
+  nav { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px }
+  nav a { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; color: var(--text); text-decoration: none; font-weight: 600; font-size: 15px }
+  nav a span { display: block; color: var(--dim); font-weight: 400; font-size: 13px } nav a:hover { border-color: var(--accent) }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 26px; scroll-margin-top: 14px }
+  h2 { font-size: 22px; margin: 0 0 4px } .why { color: var(--dim); margin: 0 0 18px }
+  ol { list-style: none; counter-reset: n; margin: 0; padding: 0; display: grid; gap: 18px }
+  ol > li { counter-increment: n; position: relative; padding-left: 44px }
+  ol > li::before { content: counter(n); position: absolute; left: 0; top: -2px; width: 29px; height: 29px; border-radius: 50%; background: var(--soft); color: var(--accent); font-weight: 700; font-size: 14.5px; display: grid; place-items: center }
+  li b:first-child { display: block } li p { margin: 2px 0 0; color: var(--dim) } li p b:first-child { display: inline } p b { color: var(--text) }
+  main a { color: var(--accent) }
+  .btn { display: inline-block; font: 600 15px/1.2 inherit; font-family: inherit; background: var(--accent); color: var(--on); border: 0; border-radius: 10px; padding: 12px 20px; margin-top: 10px; cursor: pointer }
+  .btn.s { background: var(--soft); color: var(--accent) } .btn:hover { filter: brightness(1.08) }
+  .btn:focus-visible, a:focus-visible, summary:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px }
+  .note { font-size: 14px; color: var(--dim); margin: 8px 0 0 } code { font: 600 14px ui-monospace, Consolas, monospace; background: var(--soft); border-radius: 6px; padding: 2px 7px }
+  details { border-top: 1px solid var(--line); padding: 13px 0 } details:last-child { padding-bottom: 0 } summary { cursor: pointer; font-weight: 600 } details p, details ol { margin: 10px 0 0 }
+  .never { margin: 20px 0 0; padding-top: 16px; border-top: 1px solid var(--line); color: var(--dim) }
+  @media (max-width: 480px) { section { padding: 20px 18px } h1 { font-size: 26px } }
+</style>
+</head>
+<body>
+<header>
+  <a href="/">← Back to the app</a>
+  <h1>Payroll setup guide</h1>
+  <p>Press one button and the week's hours go from Jibble into Payroller, checked and saved.</p>
+</header>
+<main>
+  <nav aria-label="Sections">
+    <a href="#pc">1. Set up the PC<span>Once, about 10 minutes</span></a>
+    <a href="#phone">2. Set up the phone<span>Once, about 5 minutes</span></a>
+    <a href="#weekly">3. Run payroll<span>Every Sunday</span></a>
+    <a href="#help">Something's wrong<span>Common fixes</span></a>
+  </nav>
+
+  <section id="pc">
+    <h2>1. Set up the PC</h2>
+    <p class="why">This is the computer that does the work. The phone only tells it when to start.</p>
+    <ol>
+      <li><b>Sign in to both sites in Chrome</b>
+        <p>Open <a href="https://web.jibble.io" target="_blank" rel="noopener">Jibble</a> and <a href="https://app.payroller.com.au" target="_blank" rel="noopener">Payroller</a>. Let Chrome save the passwords.</p></li>
+      <li><b>Download the extension</b>
+        <button class="btn" data-zip="extension">Download the extension</button>
+        <p class="note" role="status"></p></li>
+      <li><b>Unzip it somewhere permanent</b>
+        <p>Right-click the download and choose <b>Extract All</b>. Press <b>Browse</b>, choose <b>Documents</b>, then <b>Extract</b>. Chrome runs it from the <b>Payroll extension</b> folder this makes, so don't delete or move it.</p></li>
+      <li><b>Add it to Chrome</b>
+        <p>Type <code>chrome://extensions</code> in the address bar. Turn on <b>Developer mode</b> (top right), press <b>Load unpacked</b>, and choose that <b>Payroll extension</b> folder.</p></li>
+      <li><b>Pin the bird</b>
+        <p>Press the puzzle piece beside the address bar, then the pin next to <b>Support Beyond</b>.</p></li>
+      <li><b>Let Chrome keep running</b>
+        <p>Type <code>chrome://settings/system</code> and turn on <b>Continue running background apps when Google Chrome is closed</b>.</p></li>
+      <li><b>Stop the PC going to sleep</b>
+        <p>In Windows Settings, open <b>System</b>, then <b>Power</b>, and set sleep to <b>Never</b>. The screen can still turn off.</p></li>
+    </ol>
+  </section>
+
+  <section id="phone">
+    <h2>2. Set up the phone</h2>
+    <p class="why">These steps are for an iPhone.</p>
+    <ol>
+      <li><b>Put the app on the Home Screen</b>
+        <p>Open <a href="/">the app</a> in Safari. Tap <b>Share</b>, then <b>Add to Home Screen</b>. From now on, open it from that icon.</p></li>
+      <li><b>Get a code from the PC</b>
+        <p>On the PC, right-click the bird, choose <b>Options</b>, then <b>Pair a phone</b>.</p></li>
+      <li><b>Enter it on the phone</b>
+        <p>In the app, tap <b>Run payroll on the home PC</b> and enter the code. A dot shows when the PC is on.</p></li>
+      <li><b>Turn on the Sunday reminder</b>
+        <p>It's under the Run payroll button. Choose the time that suits you.</p></li>
+    </ol>
+  </section>
+
+  <section id="weekly">
+    <h2>3. Run payroll</h2>
+    <p class="why">It always does the Saturday to Friday week that just finished.</p>
+    <ol>
+      <li><b>Press Run payroll</b>
+        <p>On the phone, tap <b>Run payroll on the home PC</b>. At the PC, press the bird.</p></li>
+      <li><b>Answer its questions</b>
+        <p>It may ask if a number in a note is km's, or if someone stayed overnight. If Payroller already has the week, it asks before changing it.</p></li>
+      <li><b>Sign in if it asks</b>
+        <p>Do this on the PC, or tap <b>Open remote desktop</b> on the phone. It carries on by itself.</p></li>
+      <li><b>Wait for "Saved in Payroller"</b>
+        <p>If anything looks wrong it stops without saving and tells you why.</p></li>
+      <li><b>Finish in Payroller</b>
+        <p>Check the pay run, then send the payslips and report STP yourself.</p></li>
+    </ol>
+    <p class="never">It never sends payslips, reports to the tax office or pays anyone.</p>
+  </section>
+
+  <section id="rates">
+    <h2>Pay rates and public holidays</h2>
+    <p class="why" style="margin-bottom:0">The PC checks the official pages once a day. New public holidays are added for you. If Fair Work's pay rates change, the app shows you the difference and you choose what to update.</p>
+  </section>
+
+  <section id="update">
+    <h2>Update the extension</h2>
+    <p class="why">The app tells you when there's a new version.</p>
+    <ol>
+      <li><b>Download it</b>
+        <button class="btn" data-zip="extension">Download the latest version</button>
+        <p class="note" role="status"></p></li>
+      <li><b>Replace the old files</b>
+        <p>Extract it to <b>Documents</b> the same way as before, and choose <b>Replace the files</b>.</p></li>
+      <li><b>Reload it</b>
+        <p>In <code>chrome://extensions</code>, press the round arrow on the Support Beyond card. Don't do this while payroll is running.</p></li>
+    </ol>
+    <p class="note" style="margin-top:16px">Your phone stays paired.</p>
+  </section>
+
+  <section id="help">
+    <h2>Something's wrong</h2>
+    <details><summary>The phone says the PC is off</summary><p>Check the PC is on and awake, signed in to Windows, online, and that Chrome is running.</p></details>
+    <details><summary>Jibble or Payroller wants a sign-in</summary><p>Sign in on the PC. If you're away from it, set up <a href="https://remotedesktop.google.com/access" target="_blank" rel="noopener">Chrome Remote Desktop</a> beforehand so you can reach it from the phone.</p></details>
+    <details><summary>It stopped part-way</summary><p>Read the message, fix what it names, then press <b>Run payroll</b> again. Running a week twice updates it; nobody's hours are doubled.</p></details>
+    <details><summary>Someone has no clock-out, or the hours look wrong</summary><p>Correct it in Jibble, then run payroll again.</p></details>
+    <details><summary>Someone new has started</summary><p>Add them in Payroller. Then in the app press the cog, open <b>Edit Rates</b>, and add them with the same name and their level.</p></details>
+    <details><summary>Payroller won't load or sign in, but works on mobile data</summary><p>Your home internet may have been blocked for a while. Turn the router off at the wall for 10 minutes, then try again.</p></details>
+    <details><summary>I lost the phone</summary><p>On the PC, right-click the bird, choose <b>Options</b>, then <b>New code</b>. The old phone stops working straight away.</p></details>
+    <details><summary>Optional: fetch the sign-in code from email automatically</summary>
+      <p>Only needed if Payroller's 6-digit codes go to a Gmail in a different Chrome profile on the same PC.</p>
+      <ol>
+        <li><b>Download the second extension</b><button class="btn s" data-zip="mail-extension">Download</button><p class="note" role="status"></p></li>
+        <li><b>Add it in the other profile</b><p>Unzip it and use <b>Load unpacked</b>, the same way as the first.</p></li>
+        <li><b>Connect the two</b><p>In the main profile, right-click the bird, choose <b>Options</b>, then <b>Connect the email profile</b>. Enter that code in the other profile.</p></li>
+      </ol></details>
+  </section>
+</main>
+<script>
+/* The download is put together here from the files the site is serving, so it is always the
+   newest version and there is nothing to rebuild. A new file in either folder must be added
+   to its list, or Chrome will refuse the download. */
+const FOLDERS = {
+  'extension': { name: 'Payroll extension', files: ['manifest.json', 'background.js', 'bridge.js', 'code.js', 'icon.png', 'jibble-hook.js', 'jibble.js', 'live.html', 'live.js', 'official.js', 'options.html', 'options.js', 'payroller.js', 'remote.js'] },
+  'mail-extension': { name: 'Payroll sign-in codes', files: ['manifest.json', 'background.js', 'icon.png', 'options.html', 'options.js', 'remote.js'] },
+};
+const table = Uint32Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xEDB88320 ^ (n >>> 1) : n >>> 1; return n; });
+const crc32 = (d) => { let c = -1; for (const b of d) c = table[(c ^ b) & 255] ^ (c >>> 8); return ~c >>> 0; };
+const zip = (files) => {
+  const le = (n, size) => Array.from({ length: size }, (_, i) => (n >>> (8 * i)) & 255);
+  const now = new Date(), stamp = [...le(now.getHours() << 11 | now.getMinutes() << 5, 2), ...le((now.getFullYear() - 1980) << 9 | (now.getMonth() + 1) << 5 | now.getDate(), 2)];
+  const body = [], index = [];
+  let at = 0, indexSize = 0;
+  for (const { name, data } of files) {
+    const n = new TextEncoder().encode(name), about = [...le(20, 2), ...le(0x800, 2), 0, 0, ...stamp, ...le(crc32(data), 4), ...le(data.length, 4), ...le(data.length, 4), ...le(n.length, 2), 0, 0];
+    body.push(Uint8Array.from([80, 75, 3, 4, ...about]), n, data);
+    index.push(Uint8Array.from([80, 75, 1, 2, ...le(20, 2), ...about, ...le(0, 10), ...le(at, 4)]), n);
+    at += 30 + n.length + data.length; indexSize += 46 + n.length;
+  }
+  return new Blob([...body, ...index, Uint8Array.from([80, 75, 5, 6, 0, 0, 0, 0, ...le(files.length, 2), ...le(files.length, 2), ...le(indexSize, 4), ...le(at, 4), 0, 0])], { type: 'application/zip' });
+};
+for (const b of document.querySelectorAll('[data-zip]')) b.onclick = async () => {
+  const { name, files } = FOLDERS[b.dataset.zip], say = b.parentElement.querySelector('.note');
+  b.disabled = true; say.textContent = 'Getting the files…';
+  try {
+    const got = await Promise.all(files.map(async (f) => {
+      const res = await fetch(`/${b.dataset.zip}/${f}`, { cache: 'no-store' });
+      if (!res.ok) throw new Error(f);
+      return { name: `${name}/${f}`, data: new Uint8Array(await res.arrayBuffer()) };
+    }));
+    const { version } = JSON.parse(new TextDecoder().decode(got[0].data));
+    const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(zip(got)), download: `${name} ${version}.zip` });
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    say.textContent = `Version ${version} is in your Downloads folder.`;
+  } catch (e) { say.textContent = 'That didn\'t download. Check the internet, then try again.'; }
+  b.disabled = false;
+};
+</script>
+</body>
+</html>

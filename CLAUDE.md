@@ -117,7 +117,9 @@ index.html                     the whole app. Edit this. Served as-is.
   ├─ <head>                    splash CSS + pre-paint theme
   ├─ script #1                 THE ONLINE LAYER (config, db, window.storage, stash, compile)
   └─ script #app-source        the React app, ~3,100 lines of JSX
+guide.html                     setup guide, and where the extension is downloaded from
 extension/                     Chrome extension that fills Payroller. See "The Payroller filler"
+  ├─ official.js               reads public holidays and Fair Work's rates once a day
   ├─ remote.js                 also loaded by the app on a phone
   └─ live.html / live.js       unseen page: the app during a run, and Watch live
 mail-extension/                reads Payroller's sign-in code from Gmail, in another Chrome profile
@@ -890,7 +892,47 @@ re-importing the week you were in the middle of committing. Liam saw it as an
 error flashing up on commit. There is nothing to catch this but the ordering:
 `persist` swallows its own failures, so moving the reset earlier costs nothing.
 
+### Holidays and pay rates from the official pages (`extension/official.js`)
+
+Once a day the extension reads Business Victoria's page for this year and next, and Fair Work's
+SCHADS pay guide, and writes what it found to `payroll_config`, row `official`. It is public
+information, so unlike the phone's rows it isn't locked. The app reads the row as it loads.
+
+- **Holidays are added by themselves** (Liam asked), with no undo step. It only ever adds.
+  `officialSeen.holidays` remembers what was added, so a date deleted on purpose stays gone.
+- **The AFL Grand Final Friday has no date until the fixture is out**, so it comes back as `pending`
+  and is looked for again every day. From August the app shows a banner if it is still missing.
+- **Rates always wait for his yes**, in the Award update tab. Below Fair Work's starts ticked, above
+  starts unticked, as paying more is allowed. `officialSeen.rates` keeps the banner from asking
+  twice about the same guide. Only labels of exactly "Level 2.1" are compared; "Custom (1.3)" is just
+  checked against the minimum for 1.3.
+- **This replaced the PDFs he is sent.** The guide is one Word file with every level in it, at
+  `calculate.fairwork.gov.au/payguides/pact/MA000100/<yyyymm>01`. A date with no guide answers 200
+  and empty. `readGuide` takes the "Social and community services employee - Casual" tables, which
+  matched his rates to the cent. Pasting a PDF's text is still there as a fallback.
+- A guide applies from the first full Saturday to Friday week on or after its date, so
+  `officialRateCheck` compares against the week being paid, not today.
+- The km rate can change part-way through a guide ($1.05 to 28 Feb 2027, then $1.01). Taking a new
+  one moves `overExempt` and the taxable part under the threshold; the $0.91 is the tax office's.
+- A page that doesn't read as expected is refused and the last good answer kept. The holiday page
+  names each weekday, which is checked against the date.
+- **Business Victoria answers 403 to a headless browser** and to plain curl. Test in a normal window.
+
+### The setup guide and the extension download (`guide.html`)
+
+For somebody new taking this over, at Liam's request: simple before complete. **When a step in the
+app or extension changes, change it here too.**
+
+- The download is zipped in the browser from the files the site is serving, so it is always the
+  latest. **A new file in `extension/` or `mail-extension/` must be added to `FOLDERS` in there**, or
+  the download won't install.
+- Raise the version in `manifest.json` with every change. The app compares it with the one
+  installed (`data-sb-version`) and says when there is an update. Chrome can't update an extension
+  loaded from a folder by itself; only the Chrome Web Store does that.
+
 ### The holiday list running out (`holidayYearPrompt`)
+
+This is now the fallback, for when the daily check has stopped working.
 
 Once the last date on the holiday list has gone past, a banner sits above every
 tab until a new year's dates are loaded, with a button that switches to the

@@ -422,6 +422,17 @@ window.storage = {
     store.writeChain = run.catch(function () {});
     return run;
   },
+  // What the extension last read off the official pages: { holidays, rates, checkedAt }. Never
+  // worth holding the app up for, so a slow or failed read is just nothing new.
+  async official() {
+    try {
+      const res = await Promise.race([
+        sb.from('payroll_config').select('data').eq('id', 'official').maybeSingle(),
+        new Promise(function (done) { setTimeout(function () { done({}); }, 5000); }),
+      ]);
+      return (res.data && res.data.data) || null;
+    } catch (e) { return null; }
+  },
   async delete(key) {
     let res = await sb.from('committed_sheets').delete().neq('id', '');
     if (res.error) throw res.error;
@@ -1855,6 +1866,32 @@ function parseAwardText(text) {
   return { rates, brokenShift, levelLabel, levelKeyGuess, found };
 }
 
+/* Fair Work's own rates, as read by the extension, against the app's. `weekFrom` is the
+   Saturday of the week being paid: a guide applies from the first full week on or after
+   its date, so one that is out early waits. Levels are matched by a label of exactly
+   "Level 2.1", which leaves negotiated ones like "Custom (1.3)" alone. */
+function officialRateCheck(guides, weekFrom, levels, allowances, kmSettings) {
+  const live = (guides || []).filter((g) => g.from <= weekFrom).pop();
+  const next = (guides || []).find((g) => g.from > weekFrom) || null;
+  if (!live) return { next, live: null, rows: [] };
+  const rows = [], under = [], skipped = [];
+  const cents = (n) => Math.round(Number(n) * 100);
+  const compare = (row) => { if (row.theirs && cents(row.ours) !== cents(row.theirs)) rows.push({ ...row, up: cents(row.ours || 0) < cents(row.theirs) }); };
+  for (const [key, level] of Object.entries(levels)) {
+    const exact = /^level\s*(\d+\.\d+)$/i.exec(level.label.trim());
+    const rates = exact && live.levels[exact[1]];
+    if (rates) { for (const f of RATE_FIELDS) compare({ id: `${key}.${f}`, kind: "level", key, field: f, group: level.label, label: RATE_FIELD_LABELS[f], ours: level[f], theirs: rates[f] }); continue; }
+    skipped.push(level.label);
+    const like = /(\d+\.\d+)/.exec(level.label), least = like && live.levels[like[1]];
+    if (least) for (const f of RATE_FIELDS) if (cents(level[f]) < cents(least[f])) under.push(`${level.label} ${RATE_FIELD_LABELS[f]} (${money(least[f])})`);
+  }
+  const allowance = (field, label) => compare({ id: field, kind: "allowance", field, group: label, label: "allowance", ours: allowances[field], theirs: live[field] });
+  allowance("break1", "1 unpaid break"); allowance("break2", "2 unpaid breaks"); allowance("sleepover", "Sleepover");
+  const km = (live.km || []).filter((k) => k.from <= weekFrom).pop();
+  if (km) compare({ id: "km", kind: "km", group: "Km's", label: "per km", ours: kmSettings.overExempt, theirs: km.rate });
+  return { live, next, rows, under, skipped, key: `${live.from}|${km ? km.from : ""}` };
+}
+
 /* =========================================================================
    PUBLIC HOLIDAY BULK-PASTE PARSER
    ========================================================================= */
@@ -2332,6 +2369,7 @@ function App() {
   // Restoring is now a deliberate act, and not one the UI offers: window.importBackup().
   const [newHolidayDate, setNewHolidayDate] = useState("");
   const [newHolidayName, setNewHolidayName] = useState("");
+  const [holidayYear, setHolidayYear] = useState(() => String(new Date().getFullYear()));
   const [holidayImportText, setHolidayImportText] = useState("");
   const [holidayImportYear, setHolidayImportYear] = useState(() => new Date().getFullYear());
   const [holidayImportPreview, setHolidayImportPreview] = useState(null);
@@ -2401,11 +2439,17 @@ function App() {
   };
   const fileInputRef = useRef(null);
 
+  const [pasteOpen, setPasteOpen] = useState(false);
   const [awardText, setAwardText] = useState("");
   const [awardParsed, setAwardParsed] = useState(null);
   const [awardTargetLevel, setAwardTargetLevel] = useState("");
   const [bumpSummary, setBumpSummary] = useState(null);
   const [brokenShiftSummary, setBrokenShiftSummary] = useState(null);
+
+  const [official, setOfficial] = useState(null);
+  // Holiday dates already added once, so one deleted on purpose isn't put back, and which
+  // guide's rates have been answered.
+  const [officialSeen, setOfficialSeen] = useState({});
 
   const applyConfig = (cfg) => {
     if (cfg.levels) setLevels(cfg.levels);
@@ -2418,6 +2462,7 @@ function App() {
     if (cfg.committedSheets) setCommittedSheets(cfg.committedSheets);
     if (cfg.themeMode) setThemeMode(cfg.themeMode);
     if (cfg.lastBackupAt) setLastBackupAt(cfg.lastBackupAt);
+    if (cfg.officialSeen) setOfficialSeen(cfg.officialSeen);
   };
   // After the PC commits a week. Undo goes too: each step is a whole copy of the old figures.
   const takeInCommit = async () => {
@@ -2431,7 +2476,9 @@ function App() {
   useEffect(() => {
     (async () => {
       try {
-        const res = await window.storage.get(STORAGE_KEY, false);
+        // Together, so a run never prices a week before the new holidays are in.
+        const [res, found] = await Promise.all([window.storage.get(STORAGE_KEY, false), window.storage.official()]);
+        setOfficial(found);
         if (res && res.value) {
           applyConfig(JSON.parse(res.value));
         }
@@ -2444,11 +2491,11 @@ function App() {
   const MAX_UNDO = 30;
 
   const persist = useCallback(
-    async (next) => {
+    async (next, quiet) => {
       const keys = Object.keys(next);
       const isTrivial = keys.length > 0 && keys.every((k) => k === "themeMode" || k === "lastBackupAt");
-      if (!isTrivial) {
-        const snapshot = { levels, levelOrder, roster, aliases, holidays, kmSettings, allowances, committedSheets };
+      if (!isTrivial && !quiet) {
+        const snapshot = { levels, levelOrder, roster, aliases, holidays, kmSettings, allowances, committedSheets, officialSeen };
         setUndoStack((prev) => [...prev.slice(-(MAX_UNDO - 1)), snapshot]);
       }
       try {
@@ -2456,14 +2503,73 @@ function App() {
           levels: next.levels ?? levels, levelOrder: next.levelOrder ?? levelOrder, roster: next.roster ?? roster, aliases: next.aliases ?? aliases,
           holidays: next.holidays ?? holidays, kmSettings: next.kmSettings ?? kmSettings,
           allowances: next.allowances ?? allowances, committedSheets: next.committedSheets ?? committedSheets,
-          themeMode: next.themeMode ?? themeMode, lastBackupAt: next.lastBackupAt ?? lastBackupAt,
+          themeMode: next.themeMode ?? themeMode, lastBackupAt: next.lastBackupAt ?? lastBackupAt, officialSeen: next.officialSeen ?? officialSeen,
         }), false);
         setSaveErr("");
         return true;
       } catch (e) { setSaveErr("Couldn't save your settings — they'll still work for this session."); return false; }
     },
-    [levels, levelOrder, roster, aliases, holidays, kmSettings, allowances, committedSheets, themeMode, lastBackupAt]
+    [levels, levelOrder, roster, aliases, holidays, kmSettings, allowances, committedSheets, themeMode, lastBackupAt, officialSeen]
   );
+
+  /* The official public holidays, added by themselves. Only ever adds: a date you typed in
+     stays, and one you deleted stays gone. No undo step, or Ctrl+Z on opening the app would
+     take the new year straight back out. */
+  useEffect(() => {
+    if (!storageReady || !official) return;
+    const seen = new Set(officialSeen.holidays || []), have = new Set(holidays.map((h) => h.date));
+    const all = Object.values(official.holidays || {}).flatMap((y) => y.dates);
+    const fresh = all.filter((h) => !seen.has(h.date));
+    if (!fresh.length) return;
+    const next = [...holidays, ...fresh.filter((h) => !have.has(h.date))].sort((a, b) => a.date.localeCompare(b.date));
+    // Last year's can go, or this would grow for ever.
+    const nextSeen = { ...officialSeen, holidays: all.map((h) => h.date) };
+    setHolidays(next); setOfficialSeen(nextSeen);
+    persist({ holidays: next, officialSeen: nextSeen }, true);
+  }, [storageReady, official]);
+
+  const rateCheck = useMemo(() => {
+    const now = new Date(), pad = (n) => String(n).padStart(2, "0");
+    const weekFrom = addDaysISO(lastCompletedWeekEnd(`${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`), -6);
+    return officialRateCheck(official && official.rates, weekFrom, levels, allowances, kmSettings);
+  }, [official, levels, allowances, kmSettings]);
+  const rateNews = storageReady && rateCheck.rows.length > 0 && officialSeen.rates !== rateCheck.key;
+  const applyOfficialRates = (rows) => {
+    const nextLevels = { ...levels }, nextAllowances = { ...allowances }, nextKm = { ...kmSettings };
+    for (const r of rows) {
+      if (r.kind === "level") nextLevels[r.key] = { ...nextLevels[r.key], [r.field]: r.theirs };
+      if (r.kind === "allowance") nextAllowances[r.field] = r.theirs;
+      // Under the threshold it is one rate in two parts, and the tax-free part is the tax office's figure.
+      if (r.kind === "km") { nextKm.overExempt = r.theirs; nextKm.underTaxable = Math.max(0, Math.round((r.theirs - nextKm.underExempt) * 100) / 100); }
+    }
+    const nextSeen = { ...officialSeen, rates: rateCheck.key };
+    setLevels(nextLevels); setAllowances(nextAllowances); setKmSettings(nextKm); setOfficialSeen(nextSeen);
+    persist({ levels: nextLevels, allowances: nextAllowances, kmSettings: nextKm, officialSeen: nextSeen });
+  };
+  /* Chrome can't update an extension loaded from a folder, so the app says when the one on
+     this PC is behind the one on the site. Versions before 4.8 don't give a number. */
+  const [newerExtension, setNewerExtension] = useState("");
+  useEffect(() => {
+    const { sbFiller, sbVersion = "0" } = document.documentElement.dataset;
+    if (!sbFiller || window !== window.top) return;
+    fetch("/extension/manifest.json", { cache: "no-store" }).then((r) => r.json()).then(({ version }) => {
+      if (version.localeCompare(sbVersion, undefined, { numeric: true }) > 0) setNewerExtension(version);
+    }).catch(() => {});
+  }, []);
+  const [looking, setLooking] = useState("");
+  const lookNow = () => {
+    setLooking("Checking…");
+    let timer;
+    const done = async (ev) => {
+      if (ev && (ev.source !== window || !ev.data || ev.data.source !== "sb-filler" || ev.data.type !== "official")) return;
+      window.removeEventListener("message", done); clearTimeout(timer);
+      if (ev && ev.data.ok) { setOfficial(await window.storage.official()); setLooking(""); }
+      else setLooking("Couldn't check. Try again later.");
+    };
+    window.addEventListener("message", done);
+    timer = setTimeout(() => done(null), 90000);
+    window.postMessage({ source: "sb-timesheet", type: "officialLook" }, location.origin);
+  };
 
   const undo = useCallback(() => {
     setUndoStack((prev) => {
@@ -2478,6 +2584,7 @@ function App() {
       setKmSettings(snapshot.kmSettings);
       setAllowances(snapshot.allowances);
       setCommittedSheets(snapshot.committedSheets);
+      setOfficialSeen(snapshot.officialSeen || {});
       window.storage.set(STORAGE_KEY, JSON.stringify({ ...snapshot, themeMode, lastBackupAt }), false).catch(() => {});
       setUndoMsg("Undone ✓");
       setTimeout(() => setUndoMsg(""), 2500);
@@ -2731,8 +2838,11 @@ function App() {
   };
   const applyHolidayImport = () => {
     if (!holidayImportPreview || !holidayImportPreview.length) return;
-    const next = holidayImportPreview.map((h) => ({ date: h.date, name: h.name })).sort((a, b) => a.date.localeCompare(b.date));
-    commitHolidays(next, `Holiday list replaced with ${next.length} date${next.length === 1 ? "" : "s"}.`);
+    const pasted = holidayImportPreview.map((h) => ({ date: h.date, name: h.name }));
+    const years = new Set(pasted.map((h) => h.date.slice(0, 4)));
+    commitHolidays([...holidays.filter((h) => !years.has(h.date.slice(0, 4))), ...pasted].sort((a, b) => a.date.localeCompare(b.date)),
+      `${[...years].join(" and ")} replaced with ${pasted.length} date${pasted.length === 1 ? "" : "s"}.`);
+    setHolidayYear([...years].sort()[0]);
     setHolidayImportText(""); setHolidayImportPreview(null);
   };
 
@@ -4057,10 +4167,22 @@ function App() {
 
   const holidaysByMonth = useMemo(() => {
     const byMonth = Array.from({ length: 12 }, () => []);
-    for (const h of holidays) { const m = parseInt(h.date.split("-")[1], 10) - 1; if (m >= 0 && m < 12) byMonth[m].push(h); }
+    for (const h of holidays) { if (h.date.slice(0, 4) !== holidayYear) continue; const m = parseInt(h.date.split("-")[1], 10) - 1; if (m >= 0 && m < 12) byMonth[m].push(h); }
     byMonth.forEach((arr) => arr.sort((a, b) => a.date.localeCompare(b.date)));
     return byMonth;
-  }, [holidays]);
+  }, [holidays, holidayYear]);
+  const holidayYears = useMemo(() => [...new Set([...holidays.map((h) => h.date.slice(0, 4)), holidayYear])].sort(), [holidays, holidayYear]);
+  // Holidays the official page lists without a date yet. Only ever the Grand Final Friday so far.
+  const holidayPending = useMemo(() => {
+    const out = {};
+    for (const [year, y] of Object.entries((official && official.holidays) || {})) {
+      const left = (y.pending || []).filter((n) => !(/grand final/i.test(n) && holidays.some((h) => h.date.startsWith(year) && /grand final/i.test(h.name))));
+      if (left.length) out[year] = left;
+    }
+    return out;
+  }, [official, holidays]);
+  // By late August it is a few weeks off, and unlike the rest of the year it can't wait.
+  const pendingNow = new Date().getMonth() >= 7 ? holidayPending[new Date().getFullYear()] : null;
 
   /* Once the last holiday on the list has gone past, the list has run out — and
      a run-out list is invisible: every week simply prices as if there were no
@@ -4097,6 +4219,7 @@ function App() {
     const year = holidayYearPrompt ? holidayYearPrompt.year : new Date().getFullYear();
     setActiveTab("sec-rates");
     setHolidayImportYear(year);
+    setHolidayYear(String(year));
     setHolidayLoaderOpen(true);
     window.setTimeout(() => {
       const el = document.getElementById("public-holidays");
@@ -4563,6 +4686,7 @@ function App() {
                 <button key={n.id} onClick={() => setActiveTab(n.id)} className="sb-navpill" tabIndex={navMoreOpen ? 0 : -1}
                   style={navPill(activeTab === n.id)}>{n.label}</button>
               ))}
+              <a href="/guide.html" className="sb-navpill" tabIndex={navMoreOpen ? 0 : -1} style={{ ...navPill(false), textDecoration: "none" }}>Setup guide</a>
             </div>
           </div>
         </div>
@@ -4605,6 +4729,33 @@ function App() {
             <button className="sb-btn-hover" style={S.btnPrimary} onClick={goLoadHolidays}>
               Load {holidayYearPrompt.year}'s holidays
             </button>
+          </div>
+        )}
+
+        {pendingNow && (
+          <div className="sb-card" style={{ ...S.cardStyle, border: `1px solid ${T.warn}66`, background: T.warnSoft, display: "flex", alignItems: "center", justifyContent: "center", gap: 16, flexWrap: "wrap" }}>
+            <div style={{ fontSize: 13, color: T.text, maxWidth: 620 }}>
+              <strong style={{ color: T.warn }}>{pendingNow.join(", ")} has no official date yet.</strong>{" "}
+              It is added by itself once announced. If you know it already, add it now.
+            </div>
+            <button className="sb-btn-hover" style={S.btnPrimary} onClick={() => { setActiveTab("sec-rates"); setHolidayYear(String(new Date().getFullYear())); setTimeout(() => document.getElementById("public-holidays")?.scrollIntoView({ behavior: "smooth" }), 60); }}>Add the date</button>
+          </div>
+        )}
+
+        {rateNews && activeTab !== "sec-award" && !remoteRunning && (
+          <div className="sb-card" style={{ ...S.cardStyle, border: `1px solid ${T.accent}66`, display: "flex", alignItems: "center", justifyContent: "center", gap: 16, flexWrap: "wrap" }}>
+            <div style={{ fontSize: 13.5, color: T.text }}>
+              <strong>{rateCheck.rows.length === 1 ? "1 pay rate differs" : `${rateCheck.rows.length} pay rates differ`} from Fair Work's.</strong>{" "}
+              <span style={{ color: T.textDim }}>Nothing changes until you say so.</span>
+            </div>
+            <button className="sb-btn-hover" style={S.btnPrimary} onClick={() => setActiveTab("sec-award")}>Review</button>
+          </div>
+        )}
+
+        {newerExtension && !remoteRunning && (
+          <div className="sb-card" style={{ ...S.cardStyle, display: "flex", alignItems: "center", justifyContent: "center", gap: 16, flexWrap: "wrap" }}>
+            <div style={{ fontSize: 13.5, color: T.text }}><strong>The Chrome extension has an update</strong> <span style={{ color: T.textDim }}>(version {newerExtension})</span></div>
+            <a className="sb-btn-hover" style={{ ...S.btnSecondary, textDecoration: "none" }} href="/guide.html#update" target="_blank" rel="noopener">How to update</a>
           </div>
         )}
 
@@ -6111,6 +6262,20 @@ function App() {
               </div>
             )}
 
+            <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 10, marginBottom: 14 }}>
+              {holidayYears.length > 1 && (
+                <div role="group" aria-label="Year" style={{ display: "flex", gap: 6 }}>
+                  {holidayYears.map((y) => (
+                    <button key={y} type="button" aria-pressed={y === holidayYear} onClick={() => setHolidayYear(y)} className="sb-btn-hover"
+                      style={{ padding: "5px 16px", borderRadius: 999, fontSize: 12.5, fontWeight: 600, fontFamily: "inherit", cursor: "pointer", border: `1px solid ${y === holidayYear ? T.accent : T.cardBorder}`,
+                               background: y === holidayYear ? T.accent : "transparent", color: y === holidayYear ? T.accentContrastText : T.textDim }}>{y}</button>
+                  ))}
+                </div>
+              )}
+              {holidayPending[holidayYear] && <div style={{ fontSize: 12.5, color: T.warn, fontWeight: 600 }}>{holidayPending[holidayYear].join(", ")}: not announced yet. It is added by itself once it is.</div>}
+              <OfficialChecked official={official} about="holiday" looking={looking} onLook={lookNow} T={T} S={S} />
+            </div>
+
             {/* One panel with the months flowing down balanced columns, not a box
                 per month. Boxes in a row all stretch to the busiest month, so a
                 one-holiday month sat in a box sized for April's five; here a
@@ -6150,13 +6315,13 @@ function App() {
                          border: `1px solid ${T.accent}`, background: holidayLoaderOpen ? T.accent : T.accentSoft,
                          color: holidayLoaderOpen ? T.accentContrastText : T.accent, fontFamily: "inherit",
                          transition: "background 0.2s ease, color 0.2s ease, filter 0.15s ease, transform 0.08s ease" }}>
-                Load new holidays process
+                Load a year by hand
               </button>
               <CollapseBody open={holidayLoaderOpen} topGap={0}>
               <div>
               <p style={{ fontSize: 12.5, color: T.textDim, marginTop: 8 }}>
                 Open the <a href={VIC_HOLIDAYS_URL} target="_blank" rel="noopener noreferrer">Business Victoria public holidays page</a> for the year you need, select and copy the table, then paste it below.
-                This <strong>replaces your whole holiday list</strong> — the right move at the start of a new year. For a single one-off date, use "Add holiday" above instead.
+                This <strong>replaces that whole year</strong>. It is only needed if the automatic check stops working. For a single one-off date, use "Add holiday" above instead.
               </p>
               <div style={{ display: "flex", gap: 8, alignItems: "flex-end", justifyContent: "center", marginBottom: 8, flexWrap: "wrap" }}>
                 <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 3, fontSize: 11, color: T.textDim }}>
@@ -6175,7 +6340,7 @@ function App() {
                   ) : (
                     <>
                       <div style={{ fontSize: 12.5, color: T.textDim, marginBottom: 6 }}>
-                        Found {holidayImportPreview.length} date{holidayImportPreview.length === 1 ? "" : "s"} — this is exactly what your holiday list will become. Dates already on your current list are marked, everything else is new:
+                        Found {holidayImportPreview.length} date{holidayImportPreview.length === 1 ? "" : "s"} — this is exactly what that year will become. Dates already on your list are marked, everything else is new:
                       </div>
                       <ul style={{ margin: 0, paddingLeft: 18, fontSize: 12.5, color: T.text, maxHeight: 180, overflowY: "auto" }}>
                         {holidayImportPreview.map((h, i) => (
@@ -6185,7 +6350,7 @@ function App() {
                           </li>
                         ))}
                       </ul>
-                      <button className="sb-btn-hover" style={{ ...S.btnPrimary, marginTop: 10 }} onClick={applyHolidayImport}>Replace holiday list with these {holidayImportPreview.length}</button>
+                      <button className="sb-btn-hover" style={{ ...S.btnPrimary, marginTop: 10 }} onClick={applyHolidayImport}>Use these {holidayImportPreview.length}</button>
                     </>
                   )}
                 </div>
@@ -6201,8 +6366,11 @@ function App() {
         {/* Award rate update */}
         {activeTab === "sec-award" && (
         <section id="sec-award" className="sb-card" style={S.cardStyle}>
-          <SectionHeader id="sec-award" title="Update rates from a Fair Work pay summary" icon={Landmark} T={T} discreet hint="Usually only once a financial year" />
-          <CollapseBody open>
+          <SectionHeader id="sec-award" title="Check rates against Fair Work" icon={Landmark} T={T} />
+          <OfficialRates check={rateCheck} official={official} looking={looking} onLook={lookNow} onApply={applyOfficialRates} T={T} S={S} />
+          <button type="button" className="sb-btn-hover" aria-expanded={pasteOpen} style={{ ...S.btnGhost, marginTop: 22 }} onClick={() => setPasteOpen((o) => !o)}>Use a PDF instead</button>
+          <CollapseBody open={pasteOpen} topGap={0}>
+          <div>
           <p style={{ fontSize: 13, color: T.textDim, marginTop: 6 }}>
             Can't read a PDF's binary content directly — open it, select all the text, copy it, and paste it below.
             Rate fields and the broken shift allowance are both checked: anything you're paying <em>below</em> the new
@@ -6309,6 +6477,7 @@ function App() {
               )}
             </div>
           )}
+          </div>
           </CollapseBody>
         </section>
         )}
@@ -7563,12 +7732,21 @@ function RemoteRun({ T, S, onRunning, onCommitted, asked, onAsked, week, weekDon
     <div style={col}>
       {!pairingOpen && <button className="sb-btn-hover" style={S.btnSecondary} onClick={() => setPairingOpen(true)}>Run payroll on the home PC</button>}
       {pairingOpen && (
-        <form style={col} onSubmit={(e) => { e.preventDefault(); pair(); }}>
-          <div style={{ ...line, color: T.textDim }}>On the PC, right-click the bird in Chrome, choose Options, then Pair a phone. Type the code it shows:</div>
-          <input style={box} value={typed} onChange={(e) => setTyped(e.target.value)} aria-label="Pairing code" autoCapitalize="characters" autoComplete="off" autoCorrect="off" spellCheck={false} />
-          <button type="submit" className="sb-btn-hover" style={S.btnPrimary}>Pair</button>
+        <form style={{ ...col, gap: 14, maxWidth: 360, boxSizing: "border-box", padding: "20px 18px 18px", border: `1px solid ${T.cardBorder}`, borderRadius: 14 }} onSubmit={(e) => { e.preventDefault(); pair(); }}>
+          <div style={{ fontFamily: "ui-serif, Georgia, serif", fontSize: 19, fontWeight: 600, color: T.text }}>Connect to the home PC</div>
+          <ol style={{ margin: 0, paddingLeft: 20, textAlign: "left", fontSize: 14, lineHeight: 1.5, color: T.textDim, display: "grid", gap: 4 }}>
+            <li>On the PC, right-click the bird in Chrome</li>
+            <li>Choose <strong style={{ color: T.text }}>Options</strong>, then <strong style={{ color: T.text }}>Pair a phone</strong></li>
+            <li>Enter the code it shows</li>
+          </ol>
+          {/* Grouped in fours as it is typed, the way the PC shows it. */}
+          <input style={{ ...box, maxWidth: "none", padding: "12px 6px", fontFamily: "ui-monospace, Consolas, monospace", fontWeight: 700 }} placeholder="XXXX-XXXX-XXXX-XXXX-XXXX"
+            value={typed} onChange={(e) => setTyped((e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 20).match(/.{1,4}/g) || []).join("-"))}
+            aria-label="Pairing code" autoCapitalize="characters" autoComplete="off" autoCorrect="off" spellCheck={false} />
+          <button type="submit" className="sb-btn-hover" disabled={typed.length < 24} style={{ ...S.btnPrimary, width: "100%", justifyContent: "center", opacity: typed.length < 24 ? 0.5 : 1 }}>Connect</button>
         </form>
       )}
+      <a href="/guide.html" style={{ fontSize: 12.5, fontWeight: 600, color: T.accent, textDecoration: "none" }}>First time? Setup guide</a>
       {problem}
     </div>
   );
@@ -7684,6 +7862,68 @@ function RemoteRun({ T, S, onRunning, onCommitted, asked, onAsked, week, weekDon
       )}
       {!going && !starting && <Reminder T={T} />}
       {!going && <button className="sb-linkbtn" onClick={forget} style={{ all: "unset", cursor: "pointer", color: T.textFaint, fontSize: 12 }}>Forget this PC</button>}
+    </div>
+  );
+}
+
+// When the official pages were last read, and a way to read them now where the extension is.
+function OfficialChecked({ official, about, looking, onLook, T, S }) {
+  const hasExtension = !!document.documentElement.dataset.sbVersion;
+  const day = (ms) => new Date(ms).toLocaleDateString("en-AU", { day: "numeric", month: "short", year: "numeric" });
+  const wrong = ((official && official.problems) || []).filter((p) => p.toLowerCase().includes(about));
+  const quiet = official && Date.now() - official.checkedAt > 14 * 24 * 60 * 60 * 1000;
+  return (
+    <div role="status" style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 10, flexWrap: "wrap", fontSize: 12.5, color: wrong.length || quiet ? T.warn : T.textDim }}>
+      <span>{looking || (!official ? "Not checked yet. The extension on the PC checks once a day."
+        : wrong.length ? `The last check had a problem. ${wrong.join(". ")}.`
+        : `Checked against the official page ${day(official.checkedAt)}${quiet ? ". The PC hasn't checked since." : ""}`)}</span>
+      {hasExtension && looking !== "Checking…" && <button type="button" className="sb-btn-hover" style={S.btnGhost} onClick={onLook}>Check now</button>}
+    </div>
+  );
+}
+
+/* Fair Work's rates beside the app's. A rate below theirs starts ticked, as it is an
+   underpayment; one above starts unticked, as paying more is allowed and may be on purpose. */
+function OfficialRates({ check, official, looking, onLook, onApply, T, S }) {
+  const [picked, setPicked] = useState({}); // row id -> true or false, where changed from that
+  const [done, setDone] = useState("");
+  const { live, next, rows } = check;
+  const day = (iso) => { const [y, m, d] = iso.split("-").map(Number); return `${d} ${MONTH_NAMES[m - 1]} ${y}`; };
+  const on = (r) => picked[r.id] ?? r.up;
+  const chosen = rows.filter(on);
+  const finish = (list) => { onApply(list); setPicked({}); setDone(list.length ? `${list.length} rate${list.length === 1 ? "" : "s"} updated. Undo at the top puts ${list.length === 1 ? "it" : "them"} back.` : "Kept as they were."); };
+  const cell = { textAlign: "left", padding: "9px 6px", borderTop: `1px solid ${T.divider}`, fontVariantNumeric: "tabular-nums" };
+  return (
+    <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 12, marginTop: 14 }}>
+      {live && <div style={{ fontSize: 14, color: T.text }}>Fair Work's casual rates from <strong>{day(live.from)}</strong></div>}
+      <OfficialChecked official={official} about="pay rates" looking={looking} onLook={onLook} T={T} S={S} />
+      {done && <div role="status" style={{ fontSize: 13.5, color: T.good, fontWeight: 600 }}>{done}</div>}
+      {live && !rows.length && <div style={{ fontSize: 14, color: T.good, fontWeight: 600 }}>Every rate matches.</div>}
+      {rows.length > 0 && (
+        <>
+          <table style={{ width: "100%", maxWidth: 560, borderCollapse: "collapse", fontSize: 13.5, color: T.text, textAlign: "left" }}>
+            <thead><tr style={{ color: T.textDim, fontSize: 11.5 }}><th style={{ padding: 6, fontWeight: 600 }}>Change</th><th style={{ padding: 6, fontWeight: 600, textAlign: "left" }}>Rate</th><th style={{ padding: 6, fontWeight: 600, textAlign: "right" }}>Yours</th><th style={{ padding: 6, fontWeight: 600, textAlign: "right" }}>Fair Work</th></tr></thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.id}>
+                  <td style={{ ...cell, width: 52 }}><input type="checkbox" id={`rate-${r.id}`} checked={on(r)} onChange={(e) => { const yes = e.target.checked; setPicked((p) => ({ ...p, [r.id]: yes })); }} style={{ width: 18, height: 18, accentColor: T.accent, cursor: "pointer" }} /></td>
+                  <td style={cell}><label htmlFor={`rate-${r.id}`} style={{ cursor: "pointer" }}><strong>{r.group}</strong> {r.label}
+                    <div style={{ fontSize: 12, color: r.up ? T.warn : T.textDim }}>{r.up ? "Yours is lower" : "Yours is higher, which is allowed"}</div></label></td>
+                  <td style={{ ...cell, textAlign: "right" }}>{money(r.ours)}</td>
+                  <td style={{ ...cell, textAlign: "right", fontWeight: 700 }}>{money(r.theirs)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <div style={{ display: "flex", gap: 10, justifyContent: "center", flexWrap: "wrap" }}>
+            <button className="sb-btn-hover" style={{ ...S.btnPrimary, opacity: chosen.length ? 1 : 0.5 }} disabled={!chosen.length} onClick={() => finish(chosen)}>Update {chosen.length} rate{chosen.length === 1 ? "" : "s"}</button>
+            <button className="sb-btn-hover" style={S.btnSecondary} onClick={() => finish([])}>Keep mine</button>
+          </div>
+        </>
+      )}
+      {live && check.under.length > 0 && <div style={{ fontSize: 13, color: T.warn, fontWeight: 600, maxWidth: 560 }}>Below Fair Work's minimum for that level: {check.under.join(", ")}. Change it in Edit Rates.</div>}
+      {live && check.skipped.length > 0 && <div style={{ fontSize: 12.5, color: T.textDim, maxWidth: 560 }}>{check.skipped.join(" and ")} {check.skipped.length === 1 ? "is your own rate, so it isn't" : "are your own rates, so they aren't"} changed here.</div>}
+      {next && <div style={{ fontSize: 12.5, color: T.textDim }}>New rates start {day(next.from)}. You'll be asked about them in the first full week after that.</div>}
     </div>
   );
 }

@@ -1,36 +1,63 @@
 <!DOCTYPE html>
 <html lang="en">
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Pair a phone</title>
 <style>
-  body { font: 14px/1.5 system-ui, sans-serif; color: #111827; background: #fff; max-width: 460px; margin: 24px; }
-  h1 { font-size: 18px; margin: 0 0 8px } p { margin: 8px 0 }
-  .code { font: 700 22px/1.4 Consolas, monospace; letter-spacing: 1px; margin: 14px 0; user-select: all }
-  button { font: inherit; font-weight: 600; border-radius: 9px; border: 1px solid #2a5fa8; background: #2a5fa8; color: #fff; padding: 8px 14px; margin-right: 8px; cursor: pointer }
-  button.s { background: #fff; color: #2a5fa8 } [hidden] { display: none }
+  :root { color-scheme: light dark; --page: #F7F9FC; --card: #fff; --line: #DCE3EE; --text: #1A2433; --dim: #5B6B82; --accent: #2A5FA8; --soft: #EAF1FB; --good: #1E7A4A; --warn: #B5502E }
+  @media (prefers-color-scheme: dark) { :root { --page: #070A10; --card: #141B29; --line: #2C394E; --text: #EEF1F7; --dim: #A6B4C7; --accent: #5B9BFF; --soft: #1B2A44; --good: #4FC08A; --warn: #F0A177 } }
+  * { box-sizing: border-box } [hidden] { display: none !important }
+  body { font: 14.5px/1.5 ui-sans-serif, system-ui, sans-serif; color: var(--text); background: var(--page); margin: 0; padding: 40px 20px; display: grid; justify-items: center; gap: 18px }
+  header { text-align: center } header img { width: 64px; height: 64px; object-fit: contain }
+  h1 { font: 600 24px/1.25 ui-serif, Georgia, serif; margin: 6px 0 0 }
+  section { width: 100%; max-width: 480px; background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 22px 24px }
+  h2 { font: 600 17px/1.3 ui-serif, Georgia, serif; margin: 0 0 6px } p { margin: 0 0 14px; color: var(--dim) }
+  ol { margin: 0; padding-left: 20px } li { margin: 6px 0; padding-left: 4px } li::marker { color: var(--accent); font-weight: 700 }
+  .code { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 18px 0 12px }
+  .code span { font: 700 19px/1 Consolas, ui-monospace, monospace; letter-spacing: 2px; background: var(--soft); border-radius: 9px; padding: 12px 8px 12px 10px }
+  .row { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 14px }
+  button { font: inherit; font-weight: 600; border-radius: 9px; border: 1px solid var(--accent); background: var(--accent); color: #fff; padding: 9px 18px; cursor: pointer }
+  button.s { background: transparent; border-color: var(--line); color: var(--accent) } button:hover { filter: brightness(1.08) }
+  button:focus-visible, a:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px }
+  .copy { min-width: 150px } .copy.done { background: var(--good); border-color: var(--good) }
+  .small { font-size: 13px; text-align: center; margin: 14px 0 0 } #msg { color: var(--warn); font-weight: 600 } #msg:empty { display: none }
+  a { color: var(--accent); font-weight: 600 }
+  @media (prefers-color-scheme: dark) { button:not(.s) { color: #070A10 } }
 </style>
-<h1>Run payroll from your phone</h1>
-<div id="off" hidden>
-  <p>Pairing lets one phone start the run on this PC and answer its questions.</p>
-  <button id="make">Pair a phone</button>
-</div>
-<div id="on" hidden>
-  <p>On the phone, open the timesheet app, press <b>Run payroll on the home PC</b> and type this code:</p>
-  <div class="code" id="code"></div>
-  <p>Keep it to yourself: whoever has it can start your payroll.</p>
-  <button class="s" id="again">New code</button><button class="s" id="stop">Turn off</button>
-</div>
-<p id="msg" role="status"></p>
-<h1 style="margin-top:32px">Sign-in codes</h1>
-<div id="mailoff" hidden>
-  <p>Payroller emails a 6-digit code at sign-in. A small second extension, in the Chrome profile that gets those emails, can fetch it for a run.</p>
-  <button id="mailmake">Connect the email profile</button>
-</div>
-<div id="mailon" hidden>
-  <p>In the other profile, open the <b>Payroller sign-in codes</b> extension and type this code:</p>
-  <div class="code" id="mailcode"></div>
-  <p id="mailthere" role="status"></p>
-  <button class="s" id="mailcheck">Check again</button><button class="s" id="mailstop">Turn off</button>
-</div>
+<header><img src="icon.png" alt=""><h1>Connect your devices</h1></header>
+<section>
+  <h2>Your phone</h2>
+  <div id="off" hidden>
+    <p>Pair one phone and it can start payroll on this PC from anywhere.</p>
+    <div class="row"><button id="make">Pair a phone</button></div>
+  </div>
+  <div id="on" hidden>
+    <ol>
+      <li>On the phone, open the timesheet app from its Home Screen icon.</li>
+      <li>Press <b>Run payroll on the home PC</b>.</li>
+      <li>Enter this code:</li>
+    </ol>
+    <div class="code" id="code"></div>
+    <div class="row"><button class="copy" data-copy="code">Copy code</button></div>
+    <p class="small">Keep it private. Anyone with this code can start your payroll.</p>
+    <div class="row"><button class="s" id="again">New code</button><button class="s" id="stop">Turn off</button></div>
+  </div>
+  <p class="small" id="msg" role="status"></p>
+</section>
+<section>
+  <h2>Sign-in codes <span style="color:var(--dim);font-weight:400">(optional)</span></h2>
+  <div id="mailoff" hidden>
+    <p>Payroller emails a 6-digit code when you sign in. A second, small extension can fetch it for you, in the Chrome profile that gets those emails.</p>
+    <div class="row"><button class="s" id="mailmake">Connect the email profile</button></div>
+  </div>
+  <div id="mailon" hidden>
+    <p>In the other profile, open the <b>Payroller sign-in codes</b> extension and enter this code:</p>
+    <div class="code" id="mailcode"></div>
+    <div class="row"><button class="copy" data-copy="mailcode">Copy code</button></div>
+    <p class="small" id="mailthere" role="status"></p>
+    <div class="row"><button class="s" id="mailcheck">Check again</button><button class="s" id="mailstop">Turn off</button></div>
+  </div>
+</section>
+<p class="small" style="margin:0"><a href="https://payroll-app-trid0n1.vercel.app/guide.html" target="_blank">Setup guide</a></p>
 <script src="options.js"></script>
 </html>

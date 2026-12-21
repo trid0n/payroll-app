@@ -55,6 +55,12 @@ globalThis.sbRemote = (() => {
     });
   };
   const read = async (row) => (await (await call(`?id=eq.${row}&select=data,updated_at`)).json())[0] || null;
+  // For what is public anyway, so not locked.
+  const putOpen = async (row, value) => {
+    await call("?on_conflict=id", {
+      method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify({ id: row, data: value }),
+    });
+  };
   const get = async (code, row) => { const r = await read(row); return r && unseal(code, row, r.data); };
   // Read once, then gone: a sign-in code shouldn't lie around, locked or not.
   const take = async (code, row) => {
@@ -109,5 +115,5 @@ globalThis.sbRemote = (() => {
       close: () => { shut = true; joined = false; clearInterval(beat); clearTimeout(retry); if (ws) ws.close(); },
     };
   };
-  return { link, newCode, tidy, put, get, take, drop, gathered, ICE, ASK: "remote-ask", STATUS: "remote-status", ALIVE: "remote-alive", WATCH: "remote-watch", VIDEO: "remote-video", MAIL_ASK: "remote-mail-ask", MAIL: "remote-mail" };
+  return { link, newCode, tidy, put, putOpen, read, get, take, drop, gathered, ICE, ASK: "remote-ask", STATUS: "remote-status", ALIVE: "remote-alive", WATCH: "remote-watch", VIDEO: "remote-video", MAIL_ASK: "remote-mail-ask", MAIL: "remote-mail" };
 })();

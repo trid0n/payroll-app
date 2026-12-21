@@ -1,4 +1,4 @@
-importScripts("remote.js");
+importScripts("remote.js", "official.js");
 
 /* Three jobs. The toolbar button runs the whole week, from Jibble to Payroller. And it
    carries a week from Jibble to the timesheet app: opens Jibble in its own tab,
@@ -328,7 +328,25 @@ const beat = async () => {
   const pair = await getPair();
   if (pair) await sbRemote.put(pair.code, sbRemote.ALIVE, { at: Date.now(), line: !!line?.up() });
 };
-chrome.alarms.onAlarm.addListener(({ name }) => { if (name.startsWith("app-")) { appAlarm(name); return; } holdLine(); beat().catch(() => {}); poll(); });
+chrome.alarms.onAlarm.addListener(({ name }) => { if (name.startsWith("app-")) { appAlarm(name); return; } holdLine(); beat().catch(() => {}); poll(); lookUp(); });
+
+/* Public holidays and Fair Work's rates, once a day (official.js). Never during a run. If a
+   look fails it tries again in an hour; the app keeps what it already has. */
+let looking = null;
+const lookUp = async (asked) => {
+  if (looking) return looking;
+  const { lookedAt = 0 } = await chrome.storage.local.get("lookedAt");
+  if (looking || (!asked && Date.now() < lookedAt) || await getRun()) return looking;
+  return looking = (async () => {
+    await chrome.storage.local.set({ lookedAt: Date.now() + 60 * 60 * 1000 });
+    try {
+      const found = await sbOfficial.look((await sbRemote.read("official"))?.data);
+      await sbRemote.putOpen("official", found);
+      if (!found.problems.length) await chrome.storage.local.set({ lookedAt: Date.now() + 24 * 60 * 60 * 1000 });
+      return true;
+    } catch (e) { return false; } finally { looking = null; }
+  })();
+};
 
 /* ---------- the sign-in code, from the email ----------
    The codes go to a Gmail in another Chrome profile, which nothing here can see. So
@@ -701,6 +719,7 @@ const handle = async (msg, tab, own) => {
     return true;
   }
   if (msg.type === "app-claim") return claim();
+  if (msg.type === "official-look") return !!(await lookUp(true));
   if (msg.type.startsWith("run-")) return inTurn(() => handleRun(msg, tab));
   if (msg.type === "jibble-start") return start(msg.from, msg.to, tab.id);
   const job = await getJob();
