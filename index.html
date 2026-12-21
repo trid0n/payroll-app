@@ -2519,30 +2519,60 @@ function App() {
     [levels, levelOrder, roster, aliases, holidays, kmSettings, allowances, committedSheets, themeMode, lastBackupAt, officialSeen]
   );
 
-  /* The official public holidays, added by themselves. Only ever adds: a date you typed in
-     stays, and one you deleted stays gone. No undo step, or Ctrl+Z on opening the app would
-     take the new year straight back out. */
-  useEffect(() => {
-    if (!storageReady || !official) return;
-    const seen = new Set(officialSeen.holidays || []), have = new Set(holidays.map((h) => h.date));
-    const all = Object.values(official.holidays || {}).flatMap((y) => y.dates);
-    const fresh = all.filter((h) => !seen.has(h.date));
-    if (!fresh.length) return;
-    const next = [...holidays, ...fresh.filter((h) => !have.has(h.date))].sort((a, b) => a.date.localeCompare(b.date));
-    // Last year's can go, or this would grow for ever.
-    const nextSeen = { ...officialSeen, holidays: all.map((h) => h.date) };
-    setHolidays(next); setOfficialSeen(nextSeen);
-    persist({ holidays: next, officialSeen: nextSeen }, true);
-  }, [storageReady, official]);
+  /* Official public holidays that aren't on the list and haven't been answered. Nothing is
+     added without a yes (Liam); `officialSeen.holidays` is every date already decided on, so
+     one turned down or deleted isn't asked about again. */
+  const waitingHolidays = useMemo(() => {
+    if (!storageReady || !official) return [];
+    const done = new Set([...(officialSeen.holidays || []), ...holidays.map((h) => h.date)]);
+    return Object.entries(official.holidays || {}).flatMap(([year, y]) => y.dates.filter((h) => !done.has(h.date)).map((h) => ({
+      ...h, url: `${vicHolidaysUrl(year)}#:~:text=${encodeURIComponent(h.quote ? h.quote[0] : h.name.replace(" (additional)", "")).replace(/-/g, "%2D")}`,
+      excerpt: h.quote ? { title: y.title, heads: y.heads, row: h.quote, mark: 1, markText: h.mark, from: "From Business Victoria's public holidays page" } : null,
+    }))).sort((a, b) => a.date.localeCompare(b.date));
+  }, [storageReady, official, officialSeen, holidays]);
+  const seenHolidays = (dates) => {
+    const old = `${new Date().getFullYear() - 1}-01-01`; // or it would grow for ever
+    return { ...officialSeen, holidays: [...new Set([...(officialSeen.holidays || []), ...dates])].filter((d) => d >= old).sort() };
+  };
+  const decideHolidays = (yes, no) => {
+    const add = waitingHolidays.filter((h) => yes.includes(h.date)).map((h) => ({ date: h.date, name: h.name }));
+    const next = [...holidays, ...add].sort((a, b) => a.date.localeCompare(b.date));
+    const nextSeen = seenHolidays([...yes, ...no]);
+    setHolidays(next); setOfficialSeen(nextSeen); setHolidaysUndo(null);
+    persist({ holidays: next, officialSeen: nextSeen });
+  };
 
   const rateCheck = useMemo(() => {
     const now = new Date(), pad = (n) => String(n).padStart(2, "0");
     const weekFrom = addDaysISO(lastCompletedWeekEnd(`${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`), -6);
     return officialRateCheck(official && official.rates, weekFrom, levels, allowances, kmSettings);
   }, [official, levels, allowances, kmSettings]);
+  /* From the week being paid on; one further back is only asked about if that week is imported.
+     `tags` gain a "!" two weeks out, so one that was put off comes back in time. */
+  const newHolidays = useMemo(() => {
+    const now = new Date(), pad = (n) => String(n).padStart(2, "0");
+    const today = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+    const rows = waitingHolidays.filter((h) => h.date >= addDaysISO(lastCompletedWeekEnd(today), -6));
+    const soon = addDaysISO(today, 14);
+    return { rows, tags: rows.map((h) => `${h.date}${h.date <= soon ? "!" : ""}`) };
+  }, [waitingHolidays]);
+  const holidaysLater = newHolidays.rows.length > 0 && newHolidays.tags.every((t) => (officialSeen.holidaysLater || []).includes(t));
+  const reviewHolidaysLater = () => {
+    const nextSeen = { ...officialSeen, holidaysLater: newHolidays.tags };
+    setOfficialSeen(nextSeen);
+    persist({ officialSeen: nextSeen }, true);
+    setActiveTab("sec-import");
+  };
+  const goToHolidays = (year) => {
+    setActiveTab("sec-rates"); setHolidayYear(String(year));
+    setTimeout(() => { const el = document.getElementById("public-holidays"); if (el) window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - 12, behavior: "smooth" }); }, 60);
+  };
   const rateNews = storageReady && rateCheck.rows.length > 0 && officialSeen.rates !== rateCheck.key;
   // Put off, not answered: the banner goes, and a number stays on the cog and the tab until it is.
   const rateLater = rateNews && officialSeen.later === rateCheck.key;
+  // What has been put off, by the tab it waits on.
+  const waitingOn = { "sec-award": rateLater ? rateCheck.rows.length : 0, "sec-rates": holidaysLater ? newHolidays.rows.length : 0 };
+  const waitingCount = waitingOn["sec-award"] + waitingOn["sec-rates"];
   const reviewRatesLater = () => {
     const nextSeen = { ...officialSeen, later: rateCheck.key };
     setOfficialSeen(nextSeen);
@@ -2814,10 +2844,10 @@ function App() {
   };
   const updateKmSetting = (field, value) => { setKmSettings((prev) => { const next = { ...prev, [field]: value === "" ? "" : parseFloat(value) }; persist({ kmSettings: next }); return next; }); };
   const updateAllowance = (field, value) => { setAllowances((prev) => { const next = { ...prev, [field]: value === "" ? "" : parseFloat(value) }; persist({ allowances: next }); return next; }); };
-  const commitHolidays = (next, msg) => {
+  const commitHolidays = (next, msg, nextSeen = officialSeen) => {
     setHolidaysUndo(holidays);
-    setHolidays(next);
-    persist({ holidays: next });
+    setHolidays(next); setOfficialSeen(nextSeen);
+    persist({ holidays: next, officialSeen: nextSeen });
     setHolidaysActionMsg(msg);
   };
   const undoHolidays = () => {
@@ -2836,7 +2866,7 @@ function App() {
   };
   const removeHoliday = (date) => {
     const next = holidays.filter((h) => h.date !== date);
-    commitHolidays(next, "Holiday removed.");
+    commitHolidays(next, "Holiday removed.", seenHolidays([date]));
   };
   const setPersonMapping = (csvKey, rosterId) => setMapping((prev) => ({ ...prev, [csvKey]: rosterId }));
 
@@ -3224,9 +3254,13 @@ function App() {
           .map((c) => ({ ...c, personName: e.name }))
       : []
   );
+  /* Third kind: a day somebody worked that is officially a public holiday but was never
+     approved. It would be paid as an ordinary day, so it can't be put off past this. */
+  const pendingHolidayQuestions = waitingHolidays.filter((h) => shifts.some((s) => s.dateISO && h.date >= s.dateISO && h.date <= (s.endDateISO || addDaysISO(s.dateISO, midnightsCrossed(s)))));
+  const holidayReviewOpen = pendingHolidayQuestions.length > 0;
   const kmReviewOpen = shifts.length > 0 && pendingKmQuestions.length > 0;
   const overnightReviewOpen = shifts.length > 0 && pendingOvernightQuestions.length > 0;
-  const reviewOpen = kmReviewOpen || overnightReviewOpen;
+  const reviewOpen = kmReviewOpen || overnightReviewOpen || holidayReviewOpen;
 
   /* One-at-a-time is one person's ledger, ~430px wide, which sits marooned in a
      card the width of the page. The cross-check card is narrowed with the rest
@@ -3846,13 +3880,13 @@ function App() {
     if (auto.state === "asking") return { id: "again", text: auto.text, options: [{ label: "OK, carry on", value: "yes" }, { label: "Stop", value: "no" }] };
     const who = unmatchedCsvPeople[0];
     if (who) return { id: `name::${who.key}`, text: `"${who.name}" in Jibble isn't on the roster. Who is it?`, options: [...roster.map((r) => ({ label: r.name, value: r.id })), { label: "Leave out, every week", value: IGNORED_NAME }] };
-    const items = pendingOvernightQuestions.map((night) => {
+    const items = pendingHolidayQuestions.map((h) => ({ id: `holiday::${h.date}`, text: `${formatDateSmart(h.date, dayNameFromISO(h.date))} is a public holiday on Business Victoria's list (${h.name}), but not on yours yet. Pay it as a public holiday?` })).concat(pendingOvernightQuestions.map((night) => {
       const s = night.shift, nights = midnightsCrossed(s);
       const said = (s.notes || []).find((n) => n && n.trim());
       const end = nights > 1 && s.endDateISO ? `${formatDateSmart(s.endDateISO, dayNameFromISO(s.endDateISO))} ` : "";
       return { id: `night::${night.id}`,
         text: `${night.personName}, ${formatDateSmart(s.dateISO, s.day)}, ${minutesToTimeStr(s.firstInMin)} to ${end}${minutesToTimeStr(s.lastOutMin)}${said ? `, "${said.trim()}"` : ""}. ${nights > 1 ? `${nights} overnight stays` : "Overnight stay"}? Yes pays the allowance, No pays the night by the hour.` };
-    }).concat(pendingKmQuestions.map((km) => ({ id: `km::${km.id}`, text: `${km.personName}: "${contextSnippet(km.note, km.start)}". Is that ${km.value} km?` })));
+    })).concat(pendingKmQuestions.map((km) => ({ id: `km::${km.id}`, text: `${km.personName}: "${contextSnippet(km.note, km.start)}". Is that ${km.value} km?` })));
     // Named after what is in it, so answering one on the PC sends the phone the shorter list.
     return items.length ? { id: `all::${items.map((i) => i.id).join("|")}`, items, options: yesNo } : null;
   })();
@@ -3865,6 +3899,8 @@ function App() {
       const picked = (kind) => Object.fromEntries(autoQuestion.items.filter((i) => i.id.startsWith(`${kind}::`)).map((i) => [i.id.slice(kind.length + 2), value[i.id]]));
       setApprovedOvernights((p) => ({ ...p, ...picked("night") }));
       setApprovedKmCandidates((p) => ({ ...p, ...picked("km") }));
+      const days = Object.entries(picked("holiday")), said = (v) => days.filter(([, a]) => a === v).map(([d]) => d);
+      if (days.length) decideHolidays(said("approved"), said("rejected"));
       return;
     }
     if (!allowed(value)) return;
@@ -4683,10 +4719,10 @@ function App() {
                 you are on any tab but Import with the row folded, so the header still
                 says you have left the usual page. */}
             <button id="sb-navcog" onClick={() => setNavMoreOpen((o) => !o)} className="sb-navpill" aria-expanded={navMoreOpen}
-              aria-controls="sb-tab-top" aria-label={rateLater ? "Settings, pay rates to review" : "Settings"} title={rateLater ? "Settings: pay rates to review" : "Settings"}
+              aria-controls="sb-tab-top" aria-label={waitingCount ? `Settings, ${waitingCount} to review` : "Settings"} title={waitingCount ? `Settings: ${waitingCount} to review` : "Settings"}
               style={{ ...navPill(activeTab !== "sec-import" && !navMoreOpen), position: "relative", width: 31, height: 31, padding: 0, display: "inline-flex", alignItems: "center", justifyContent: "center", boxSizing: "border-box" }}>
               <Cog size={15} style={{ transform: navMoreOpen ? "rotate(180deg)" : "rotate(0deg)", transition: "transform 0.5s cubic-bezier(.4,0,.2,1)" }} />
-              {rateLater && <span className="sb-waiting" style={{ position: "absolute", top: -6, right: -6 }}>{rateCheck.rows.length}</span>}
+              {waitingCount > 0 && <span className="sb-waiting" style={{ position: "absolute", top: -6, right: -6 }}>{waitingCount}</span>}
             </button>
             <button onClick={undo} disabled={undoStack.length === 0} title="Undo (Ctrl+Z)" style={{ display: "flex", alignItems: "center", gap: 8, background: "rgba(255,255,255,0.06)", border: "1px solid rgba(255,255,255,0.16)", borderRadius: 999, padding: "6px 14px 6px 10px", cursor: undoStack.length === 0 ? "default" : "pointer", color: HEADER_TEXT, fontSize: 12.5, fontWeight: 600, opacity: undoStack.length === 0 ? 0.45 : 1 }}>
               <Undo2 size={14} /> Undo
@@ -4712,7 +4748,7 @@ function App() {
             <div style={{ display: "flex", justifyContent: "center", gap: 6, flexWrap: "wrap", padding: "2px 0" }}>
               {NAV_ITEMS.map((n) => (
                 <button key={n.id} onClick={() => setActiveTab(n.id)} className="sb-navpill" tabIndex={navMoreOpen ? 0 : -1}
-                  style={navPill(activeTab === n.id)}>{n.label}{rateLater && n.id === "sec-award" && <span className="sb-waiting" style={{ marginLeft: 6 }} aria-label={`, ${rateCheck.rows.length} to review`}>{rateCheck.rows.length}</span>}</button>
+                  style={navPill(activeTab === n.id)}>{n.label}{waitingOn[n.id] > 0 && <span className="sb-waiting" style={{ marginLeft: 6 }} aria-label={`, ${waitingOn[n.id]} to review`}>{waitingOn[n.id]}</span>}</button>
               ))}
               <a href="/guide.html" className="sb-navpill" tabIndex={navMoreOpen ? 0 : -1} style={{ ...navPill(false), textDecoration: "none" }}>Setup guide</a>
             </div>
@@ -4738,7 +4774,7 @@ function App() {
             `holidayYearPrompt`. There is no dismiss: a public holiday priced as an
             ordinary day is a silent underpayment, so this is the one thing in here
             that keeps asking. */}
-        {holidayYearPrompt && (
+        {holidayYearPrompt && !newHolidays.rows.some((h) => h.date.startsWith(String(holidayYearPrompt.year))) && (
           <div className="sb-card" style={{ ...S.cardStyle, border: `1px solid ${T.warn}66`, background: T.warnSoft,
                                             display: "flex", alignItems: "center", justifyContent: "center", gap: 16, flexWrap: "wrap" }}>
             <AlertTriangle size={22} style={{ color: T.warn, flexShrink: 0 }} />
@@ -4764,9 +4800,20 @@ function App() {
           <div className="sb-card" style={{ ...S.cardStyle, border: `1px solid ${T.warn}66`, background: T.warnSoft, display: "flex", alignItems: "center", justifyContent: "center", gap: 16, flexWrap: "wrap" }}>
             <div style={{ fontSize: 13, color: T.text, maxWidth: 620 }}>
               <strong style={{ color: T.warn }}>{pendingNow.join(", ")} has no official date yet.</strong>{" "}
-              It is added by itself once announced. If you know it already, add it now.
+              You'll be asked to approve it once it's announced. If you know it already, add it now.
             </div>
-            <button className="sb-btn-hover" style={S.btnPrimary} onClick={() => { setActiveTab("sec-rates"); setHolidayYear(String(new Date().getFullYear())); setTimeout(() => document.getElementById("public-holidays")?.scrollIntoView({ behavior: "smooth" }), 60); }}>Add the date</button>
+            <button className="sb-btn-hover" style={S.btnPrimary} onClick={() => goToHolidays(new Date().getFullYear())}>Add the date</button>
+          </div>
+        )}
+
+        {newHolidays.rows.length > 0 && !holidaysLater && activeTab !== "sec-rates" && !remoteRunning && (
+          <div className="sb-card" style={{ ...S.cardStyle, border: `1px solid ${T.accent}66`, display: "flex", alignItems: "center", justifyContent: "center", gap: 16, flexWrap: "wrap" }}>
+            <div style={{ fontSize: 13.5, color: T.text }}>
+              <strong>{newHolidays.rows.length === 1 ? `New public holiday: ${newHolidays.rows[0].name}, ${formatDateSmart(newHolidays.rows[0].date, dayNameFromISO(newHolidays.rows[0].date))} ${newHolidays.rows[0].date.slice(0, 4)}.` : `${newHolidays.rows.length} new public holidays to approve.`}</strong>{" "}
+              <span style={{ color: T.textDim }}>Not used until you say so.</span>
+            </div>
+            <button className="sb-btn-hover" style={S.btnPrimary} onClick={() => goToHolidays(newHolidays.rows[0].date.slice(0, 4))}>Review</button>
+            <button className="sb-btn-hover" style={S.btnSecondary} onClick={reviewHolidaysLater}>Review later</button>
           </div>
         )}
 
@@ -4980,6 +5027,27 @@ function App() {
             // when something sits above them — the upload controls in Show all,
             // or the wrong-week line.
             <div style={{ marginTop: !focusMode ? 22 : (importWeekCheck && !importWeekCheck.correct ? 16 : 0), textAlign: "center" }}>
+              {holidayReviewOpen && (
+                <div style={{ marginBottom: overnightReviewOpen || kmReviewOpen ? 28 : 0 }}>
+                  <div style={{ fontWeight: 700, fontSize: 13, color: T.text, marginBottom: 4 }}>
+                    {pendingHolidayQuestions.length === 1 ? "A public holiday in this week isn't" : `${pendingHolidayQuestions.length} public holidays in this week aren't`} on your list yet
+                  </div>
+                  <div style={{ display: "flex", flexDirection: "column", gap: 16, marginTop: 14 }}>
+                    {pendingHolidayQuestions.map((h) => (
+                      <div key={h.date} style={{ width: KM_QUESTION_WIDTH, maxWidth: "100%", margin: "0 auto" }}>
+                        <div style={{ fontSize: 14, fontWeight: 700, color: T.text }}>{h.name}, {formatDateSmart(h.date, dayNameFromISO(h.date))}</div>
+                        <div style={{ fontSize: 12, margin: "2px 0 8px" }}><a href={h.url} target="_blank" rel="noopener noreferrer" style={{ color: T.accent, fontWeight: 600, textDecoration: "underline", textUnderlineOffset: 2 }}>Source: Business Victoria</a></div>
+                        {h.excerpt && <GuideExcerpt x={h.excerpt} />}
+                        <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 8, flexWrap: "wrap", fontSize: 13, color: T.text }}>
+                          Pay it as a public holiday?
+                          <button className="sb-focuschip" style={{ ...focusChip, color: T.good }} onClick={() => decideHolidays([h.date], [])}>Yes</button>
+                          <button className="sb-focuschip" style={focusChip} onClick={() => decideHolidays([], [h.date])}>No</button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
               {overnightReviewOpen && (
                 <div style={{ marginBottom: kmReviewOpen ? 28 : 0 }}>
                   <div style={{ fontWeight: 700, fontSize: 13, color: T.text, marginBottom: 4 }}>
@@ -6291,6 +6359,8 @@ function App() {
               </div>
             )}
 
+            {newHolidays.rows.length > 0 && <NewHolidays rows={newHolidays.rows} onDecide={(yes, no) => { if (yes.length) setHolidayYear(yes[0].slice(0, 4)); decideHolidays(yes, no); }} onLater={reviewHolidaysLater} T={T} S={S} />}
+
             <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 10, marginBottom: 14 }}>
               {holidayYears.length > 1 && (
                 <div role="group" aria-label="Year" style={{ display: "flex", gap: 6 }}>
@@ -6301,7 +6371,7 @@ function App() {
                   ))}
                 </div>
               )}
-              {holidayPending[holidayYear] && <div style={{ fontSize: 12.5, color: T.warn, fontWeight: 600 }}>{holidayPending[holidayYear].join(", ")}: not announced yet. It is added by itself once it is.</div>}
+              {holidayPending[holidayYear] && <div style={{ fontSize: 12.5, color: T.warn, fontWeight: 600 }}>{holidayPending[holidayYear].join(", ")}: not announced yet. You'll be asked to approve it once it is.</div>}
               <OfficialChecked official={official} about="holiday" looking={looking} onLook={lookNow} T={T} S={S} />
             </div>
 
@@ -6314,7 +6384,7 @@ function App() {
                 Each month is its own inset block with the month in a gutter
                 down the left, so where one month ends and the next begins is
                 read from the shape rather than from a heading's hairline. */}
-            <div style={{ ...S.monthCardStyle, padding: "12px 12px 2px", textAlign: "left", columns: "3 240px", columnGap: 10 }}>
+            <div style={{ ...S.monthCardStyle, display: holidaysByMonth.some((m) => m.length) ? undefined : "none", padding: "12px 12px 2px", textAlign: "left", columns: "3 240px", columnGap: 10 }}>
               {holidaysByMonth.map((items, mIdx) => items.length === 0 ? null : (
                 <div key={mIdx} style={{ breakInside: "avoid", paddingBottom: 10 }}><div style={{ display: "grid", gridTemplateColumns: "34px 1fr", columnGap: 10, alignItems: "start", background: T.inputBg, border: `1px solid ${T.divider}`, borderRadius: 9, padding: "6px 6px 6px 12px" }}>
                   <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase", color: T.accent, paddingTop: 6 }}>{MONTH_NAMES[mIdx].slice(0, 3)}</div>
@@ -7911,8 +7981,46 @@ function OfficialChecked({ official, about, looking, onLook, T, S }) {
   );
 }
 
-/* A piece of the guide, looking like the page it came from in either theme: its heading, column
-   names and row word for word, with the figure marked. */
+/* Newly announced public holidays, each with the official page's own row, waiting for a yes. */
+function NewHolidays({ rows, onDecide, onLater, T, S }) {
+  const [off, setOff] = useState({}); // dates unticked
+  const [shown, setShown] = useState({});
+  const open = (h) => shown[h.date] ?? rows.length <= 3;
+  const yes = rows.filter((h) => !off[h.date]).map((h) => h.date), no = rows.filter((h) => off[h.date]).map((h) => h.date);
+  const cell = { padding: "9px 6px", borderTop: `1px solid ${T.divider}` };
+  const head = { padding: 6, fontWeight: 600 };
+  return (
+    <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 12, marginBottom: 26 }}>
+      <div style={{ fontSize: 14, fontWeight: 700, color: T.text }}>{rows.length === 1 ? "New public holiday" : `${rows.length} new public holidays`}</div>
+      <table style={{ width: "100%", maxWidth: 560, borderCollapse: "collapse", fontSize: 13.5, color: T.text }}>
+        <thead><tr style={{ color: T.textDim, fontSize: 11.5 }}><th style={head}>Add</th><th style={head}>Holiday</th><th style={head}>Date</th></tr></thead>
+        <tbody>
+          {rows.map((h) => (
+            <React.Fragment key={h.date}>
+              <tr>
+                <td style={{ ...cell, width: 52 }}><input type="checkbox" className="sb-check" id={`hol-${h.date}`} checked={!off[h.date]} onChange={(e) => { const no = !e.target.checked; setOff((o) => ({ ...o, [h.date]: no })); }} /></td>
+                <td style={cell}><label htmlFor={`hol-${h.date}`} style={{ cursor: "pointer", fontWeight: 700 }}>{h.name}</label>
+                  <div style={{ fontSize: 12, marginTop: 2 }}><a href={h.url} target="_blank" rel="noopener noreferrer" style={{ color: T.accent, fontWeight: 600, textDecoration: "underline", textUnderlineOffset: 2 }}>Source: Business Victoria</a>
+                    {h.excerpt && <> · <button type="button" aria-expanded={open(h)} onClick={() => { const next = !open(h); setShown((s) => ({ ...s, [h.date]: next })); }} style={{ ...S.btnGhost, fontSize: 12, fontFamily: "inherit" }}>{open(h) ? "Hide it" : "Show it"}</button></>}</div></td>
+                <td style={{ ...cell, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>{formatDateSmart(h.date, dayNameFromISO(h.date))} {h.date.slice(0, 4)}</td>
+              </tr>
+              {h.excerpt && <tr><td colSpan={3} style={{ padding: 0 }}><CollapseBody open={open(h)} topGap={0}><div><GuideExcerpt x={h.excerpt} /></div></CollapseBody></td></tr>}
+            </React.Fragment>
+          ))}
+        </tbody>
+      </table>
+      <div style={{ display: "flex", gap: 10, justifyContent: "center", flexWrap: "wrap" }}>
+        <button className="sb-btn-hover" style={{ ...S.btnPrimary, opacity: yes.length ? 1 : 0.5 }} disabled={!yes.length} onClick={() => onDecide(yes, no)}>Add {yes.length} holiday{yes.length === 1 ? "" : "s"}</button>
+        <button className="sb-btn-hover" style={S.btnSecondary} onClick={() => onDecide([], [...yes, ...no])}>Don't add {rows.length === 1 ? "it" : "any"}</button>
+        <button className="sb-btn-hover" style={S.btnSecondary} onClick={onLater}>Review later</button>
+      </div>
+      {no.length > 0 && yes.length > 0 && <div style={{ fontSize: 12.5, color: T.textDim }}>You won't be asked about the unticked {no.length === 1 ? "one" : "ones"} again.</div>}
+    </div>
+  );
+}
+
+/* A piece of an official page, looking like the page it came from in either theme: its heading,
+   column names and row word for word, with the figure or date marked. */
 function GuideExcerpt({ x }) {
   const box = useRef(null), marked = useRef(null);
   useEffect(() => { // on a phone the marked column can be off to the right
@@ -7920,6 +8028,11 @@ function GuideExcerpt({ x }) {
     if (b && m) b.scrollLeft = m.offsetLeft + m.offsetWidth - b.clientWidth + 12;
   }, []);
   const td = { border: "1px solid #B9C2CE", padding: "6px 8px", verticalAlign: "top", textAlign: "left" };
+  const mark = (text) => <mark style={{ background: "#FFE26A", color: "#1A2433", fontWeight: 700, padding: "1px 3px" }}>{text}</mark>;
+  const marked1 = (c) => { // a cell can hold two dates, so only the one meant
+    const at = x.markText ? c.indexOf(x.markText) : -1;
+    return at < 0 ? mark(c) : <>{c.slice(0, at)}{mark(x.markText)}{c.slice(at + x.markText.length)}</>;
+  };
   return (
     <figure style={{ margin: "2px 0 14px", background: "#FFFFFF", color: "#1A2433", borderRadius: 8, padding: "12px 14px", boxShadow: "0 1px 4px rgba(0,0,0,0.25)", fontFamily: "Arial, Helvetica, sans-serif", textAlign: "left" }}>
       <div style={{ fontSize: 13, fontWeight: 700 }}>{x.title}</div>
@@ -7927,10 +8040,10 @@ function GuideExcerpt({ x }) {
       <div ref={box} style={{ overflowX: "auto", marginTop: 8, position: "relative" }}>
         <table style={{ borderCollapse: "collapse", fontSize: 11.5, width: "100%" }}>
           <thead><tr>{x.heads.map((h, i) => <th key={i} scope="col" style={{ ...td, background: "#E8ECF2", fontWeight: 700 }}>{h}</th>)}{x.cut && <th style={{ ...td, background: "#E8ECF2" }} aria-label="More columns in the guide">…</th>}</tr></thead>
-          <tbody><tr>{x.row.map((c, i) => <td key={i} ref={i === x.mark ? marked : null} style={{ ...td, whiteSpace: i ? "nowrap" : "normal" }}>{i === x.mark ? <mark style={{ background: "#FFE26A", color: "#1A2433", fontWeight: 700, padding: "1px 3px" }}>{c}</mark> : c}</td>)}{x.cut && <td style={td}>…</td>}</tr></tbody>
+          <tbody><tr>{x.row.map((c, i) => <td key={i} ref={i === x.mark ? marked : null} style={{ ...td, whiteSpace: i ? "pre" : "normal" }}>{i === x.mark ? marked1(c) : c}</td>)}{x.cut && <td style={td}>…</td>}</tr></tbody>
         </table>
       </div>
-      <figcaption style={{ fontSize: 11, color: "#5B6B82", marginTop: 8 }}>From Fair Work's pay guide, MA000100</figcaption>
+      <figcaption style={{ fontSize: 11, color: "#5B6B82", marginTop: 8 }}>{x.from || "From Fair Work's pay guide, MA000100"}</figcaption>
     </figure>
   );
 }

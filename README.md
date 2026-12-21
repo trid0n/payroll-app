@@ -80,7 +80,7 @@ it on the phone and press **Paste from clipboard** in the app, or paste it into 
 phone, press **New code** on the Options page.
 
 **Public holidays and pay rates:** once a day the extension checks Business Victoria's holidays and
-Fair Work's pay guide. New holidays are added for you. If a rate differs, the app shows a banner:
+Fair Work's pay guide. New holidays wait for you to approve them. If a rate differs, the app shows a banner:
 press **Review** and choose what to change.
 
 **Having the sign-in code fetched from the email:** this is a second, smaller extension for the

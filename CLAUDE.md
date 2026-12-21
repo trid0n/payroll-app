@@ -898,8 +898,11 @@ Once a day the extension reads Business Victoria's page for this year and next, 
 SCHADS pay guide, and writes what it found to `payroll_config`, row `official`. It is public
 information, so unlike the phone's rows it isn't locked. The app reads the row as it loads.
 
-- **Holidays are added by themselves** (Liam asked), with no undo step. It only ever adds.
-  `officialSeen.holidays` remembers what was added, so a date deleted on purpose stays gone.
+- **New holidays wait for his yes** (Liam asked; they were added by themselves at first), in the Public
+  holidays block with the page's own row quoted. `officialSeen.holidays` is every date decided on, so one
+  turned down or deleted isn't asked about again. Put off, one comes back two weeks before the day.
+- **A week containing an undecided holiday stops at the question gate** (`pendingHolidayQuestions`), on the
+  PC and the phone. Keep that: without it the day is quietly paid as an ordinary one.
 - **The AFL Grand Final Friday has no date until the fixture is out**, so it comes back as `pending`
   and is looked for again every day. From August the app shows a banner if it is still missing.
 - **Rates always wait for his yes**, in the Award update tab. Below Fair Work's starts ticked, above

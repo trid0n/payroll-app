@@ -26,11 +26,14 @@ globalThis.sbOfficial = (() => {
         const month = MONTHS.indexOf(m.toLowerCase());
         // The page names the weekday too, so a misread date or year shows itself.
         if (new Date(Date.UTC(year, month, +d)).getUTCDay() !== DAYS.indexOf(dow.toLowerCase())) throw new Error(`${name} doesn't fall on a ${dow} in ${year}`);
-        dates.push({ date: `${year}-${pad(month + 1)}-${pad(+d)}`, name: i ? `${name} (additional)` : name });
+        dates.push({ date: `${year}-${pad(month + 1)}-${pad(+d)}`, name: i ? `${name} (additional)` : name, quote: [name, when], mark: found[i][0] });
       });
     }
     if (rows < 11 || dates.length < 10 || !dates.some((h) => h.date === `${year}-12-25`)) throw new Error(`the ${year} holiday table didn't read properly`);
-    return { dates: dates.sort((a, b) => a.date.localeCompare(b.date)), pending };
+    // The page's own heading and column names, for the app to show where a date came from.
+    const title = plain(/<h2[^>]*>((?:(?!<\/h2>)[\s\S])*public holidays in victoria[\s\S]*?)<\/h2>/i.exec(html)?.[1] || "") || `Victorian public holidays ${year}`;
+    const heads = [...html.matchAll(/<th[^>]*>([\s\S]*?)<\/th>/gi)].slice(0, 2).map((h) => plain(h[1]));
+    return { title, heads, dates: dates.sort((a, b) => a.date.localeCompare(b.date)), pending };
   };
 
   /* ---- pay guide: a Word file, which is a zip with the text in word/document.xml ---- */
