@@ -1348,6 +1348,10 @@ of cards to settle.
 
 ### Starting it from a phone (`extension/remote.js`)
 
+On a phone (`IS_PHONE`) the import screen is only the PC's state, the week and whether it's uploaded, and the
+Run button. There is no CSV upload there, as Jibble's file can't be got onto a phone (Liam).
+Nor Undo, nor a light and dark switch: the phone goes by the one set on the PC, and so does the guide.
+
 Liam: "can I have automation to run the extension on behalf of my pc from my phone". The
 app shows **Run payroll on the home PC** wherever the extension isn't installed
 (`RemoteRun` in `index.html`). The PC picks the press up at once, or within 30 seconds by an alarm, and
@@ -1506,14 +1510,16 @@ A notification on Liam's iPhone, 1pm on Sundays unless he changes the time in th
 only asks: tapping it opens **Run this week's payroll?**, and nothing starts until he
 presses Run. He wants to approve every run, so don't make it start one.
 
-- The app (`Reminder` in `index.html`) keeps the time and the phone's push address in
+- **Its switch and time, and Forget this PC, are chips at the top of `guide.html`** (Liam moved them), shown on
+  a phone or once paired. The app only says when the reminder has stopped (`ReminderTrouble`).
+- The guide keeps the time and the phone's push address in
   `payroll_config`, row `reminder`. The sender writes `reminder-sent`.
 - `remind.mjs` runs on GitHub's schedule, so the PC can be off. **GitHub runs scheduled jobs
   one to four hours late and skips some**, so jobs start all through Sunday and each waits up to
   5 hours for the minute, reading the time again as it goes. `claim` lets only one send.
 - The push is empty; `sw.js` writes the words. It must never cache pages (no fetch handler).
 - **The signing key is the repo secret `PUSH_KEY`.** Never put it in the repo or database. The
-  public half is in `index.html` and `remind.mjs`; changing the pair means turning the reminder
+  public half is in `guide.html` and `remind.mjs`; changing the pair means turning the reminder
   on again on the phone.
 - **A 1 on the app's icon stays until it is answered** (Liam asked, for one he misses): Run, Not
   now, or any run since. `sw.js` leaves a `/due` note in the `sb-reminder` cache with it, so

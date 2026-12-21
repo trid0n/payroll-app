@@ -5,7 +5,7 @@
    else can use the phone's address, which sits in the open database. */
 const REST = 'https://grspmjuuqfvjkwlswioj.supabase.co/rest/v1/payroll_config'; // public values, as in keepalive.yml
 const ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imdyc3BtanV1cWZ2amt3bHN3aW9qIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODc2NjUyNTYsImV4cCI6MjEwMzI0MTI1Nn0.19IwDPKIUcvnM4yaEVYg2-l2d5pmTDqYfG7dGlhzx8s';
-export const PUBLIC_KEY = 'BCA7FitOj9cTWmaGeAAKoeTduGuxgUPyXwHf83luAEdVcgIazPmVAAy31XPmmypnzEswXcJQeeB4-qvMtghePT8'; // same as in index.html
+export const PUBLIC_KEY = 'BCA7FitOj9cTWmaGeAAKoeTduGuxgUPyXwHf83luAEdVcgIazPmVAAy31XPmmypnzEswXcJQeeB4-qvMtghePT8'; // same as in guide.html
 const SITE = 'https://payroll-app-trid0n1.vercel.app';
 const PUSH_HOSTS = /(^|\.)(push\.apple\.com|fcm\.googleapis\.com|push\.services\.mozilla\.com|notify\.windows\.com)$/;
 const AHEAD = 5 * 60; // minutes. GitHub starts jobs hours late, so each one waits for the time itself.

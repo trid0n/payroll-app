@@ -345,7 +345,8 @@ implement and the traps in the persistence layer — are in
 ## The Sunday reminder
 
 The phone gets a "Payroll is ready to run" notification every Sunday. Tapping it asks before
-anything runs. Change the time or turn it off under **Run payroll on the home PC** in the app.
+anything runs. Change the time or turn it off at the top of the setup guide, opened
+on the phone (the cog, then **Setup guide**).
 
 It is sent by GitHub (Actions → Sunday payroll reminder), using a repo secret named `PUSH_KEY`.
 **Run workflow** there sends one straight away as a test.
