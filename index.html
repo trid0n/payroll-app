@@ -2413,6 +2413,15 @@ function App() {
      moves, so a phone does it smoothly; animating the height laid the page out again every
      frame, which juddered on Liam's iPhone. Closing slides first, then gives up the space. */
   const [navRow, setNavRow] = useState(false);
+  // guide.html, as a tab on a phone. Loaded once the tabs are first opened, so it is there when tapped.
+  const [guideReady, setGuideReady] = useState(false);
+  useEffect(() => { if (IS_PHONE && (navMoreOpen || activeTab === "sec-guide")) setGuideReady(true); }, [navMoreOpen, activeTab]);
+  useEffect(() => {
+    const guide = () => { setActiveTab("sec-guide"); window.scrollTo(0, 0); };
+    const app = () => { setActiveTab("sec-import"); window.scrollTo(0, 0); };
+    window.addEventListener("sb-guide", guide); window.addEventListener("sb-app", app);
+    return () => { window.removeEventListener("sb-guide", guide); window.removeEventListener("sb-app", app); };
+  }, []);
   const navSlide = useRef(null);
   useLayoutEffect(() => {
     const below = document.getElementById("sb-below"), row = document.getElementById("sb-tab-top");
@@ -4812,7 +4821,7 @@ function App() {
                 <button key={n.id} onClick={() => setActiveTab(n.id)} className="sb-navpill" tabIndex={navMoreOpen ? 0 : -1}
                   style={navPill(activeTab === n.id)}>{n.label}{waitingOn[n.id] > 0 && <span className="sb-waiting" style={{ marginLeft: 6 }} aria-label={`, ${waitingOn[n.id]} to review`}>{waitingOn[n.id]}</span>}</button>
               ))}
-              <a href="/guide.html" className="sb-navpill" tabIndex={navMoreOpen ? 0 : -1} style={{ ...navPill(false), textDecoration: "none" }}>Setup guide</a>
+              <a href="/guide.html" onClick={openGuide} className="sb-navpill" tabIndex={navMoreOpen ? 0 : -1} style={{ ...navPill(activeTab === "sec-guide"), textDecoration: "none" }}>Setup guide</a>
             </div>
           </div>
         </div>
@@ -6508,6 +6517,12 @@ function App() {
         )}
 
         {/* Award rate update */}
+        {guideReady && (
+          <div style={activeTab === "sec-guide" ? undefined : { position: "absolute", width: "calc(100vw - 24px)", height: 0, overflow: "hidden", visibility: "hidden" }}>
+            <iframe id="sb-guide" src="/guide.html" title="Setup guide" scrolling="no" style={{ display: "block", width: "100%", height: 0, border: 0 }} />
+          </div>
+        )}
+
         {activeTab === "sec-award" && (
         <section id="sec-award" className="sb-card" style={S.cardStyle}>
           <SectionHeader id="sec-award" title="Check rates against Fair Work" icon={Landmark} T={T} />
@@ -7485,6 +7500,8 @@ const REMOTE_CODE_KEY = "sb_remote_code"; // guide.html's "Forget this PC" remov
 const readRemoteCode = () => { try { return localStorage.getItem(REMOTE_CODE_KEY) || ""; } catch (e) { return ""; } };
 // Jibble's file can't be got onto a phone, so there the PC does all of it (Liam).
 const IS_PHONE = /iPhone|iPod|Android.+Mobile/.test(navigator.userAgent);
+// On a phone the setup guide opens in the app, as leaving it meant loading the app again (Liam).
+const openGuide = (e) => { if (IS_PHONE) { e.preventDefault(); window.dispatchEvent(new Event("sb-guide")); } };
 const REMOTE_ASK_MS = 65 * 1000; // just past the PC's own limit, ASK_MS in background.js
 const loadRemote = () => window.sbRemote ? Promise.resolve() : new Promise((ok, no) => {
   const s = document.createElement("script");
@@ -7688,7 +7705,7 @@ function ReminderTrouble({ T }) {
     })().catch(() => {}); // the rest of the screen says when there is no connection
     return () => { off = true; };
   }, []);
-  return text ? <div role="alert" style={{ fontSize: 13, color: T.warn, textAlign: "center" }}>{text} <a href="/guide.html#this-phone" style={{ color: T.accent, fontWeight: 600 }}>Fix it</a></div> : null;
+  return text ? <div role="alert" style={{ fontSize: 13, color: T.warn, textAlign: "center" }}>{text} <a href="/guide.html#this-phone" onClick={openGuide} style={{ color: T.accent, fontWeight: 600 }}>Fix it</a></div> : null;
 }
 function RemoteRun({ T, S, onRunning, onCommitted, asked, onAsked, week, weekEnd, weekSheets }) {
   const [code, setCode] = useState(readRemoteCode);
@@ -7861,7 +7878,7 @@ function RemoteRun({ T, S, onRunning, onCommitted, asked, onAsked, week, weekEnd
           <button type="submit" className="sb-btn-hover" disabled={typed.length < 24} style={{ ...S.btnPrimary, width: "100%", justifyContent: "center", opacity: typed.length < 24 ? 0.5 : 1 }}>Connect</button>
         </form>
       )}
-      <a href="/guide.html" style={{ fontSize: 12.5, fontWeight: 600, color: T.accent, textDecoration: "none" }}>First time? Setup guide</a>
+      <a href="/guide.html" onClick={openGuide} style={{ fontSize: 12.5, fontWeight: 600, color: T.accent, textDecoration: "none" }}>First time? Setup guide</a>
       {problem}
     </div>
   );

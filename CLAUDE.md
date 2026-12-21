@@ -935,6 +935,8 @@ information, so unlike the phone's rows it isn't locked. The app reads the row a
 For somebody new taking this over, at Liam's request: simple before complete. **When a step in the
 app or extension changes, change it here too.**
 
+- **On a phone it opens inside the app** as a tab (`openGuide`, `#sb-guide`), at Liam's request, as going back from
+  the page loaded the app again. `guide.html` knows by `APP`: it hides its header, sets its frame's height and scrolls the app.
 - The download is zipped in the browser from the files the site is serving, so it is always the
   latest. **A new file in `extension/` or `mail-extension/` must be added to `FOLDERS` in there**, or
   the download won't install.

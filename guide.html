@@ -9,6 +9,10 @@
 <script>
 // The same light or dark as the app, or the device's own before the app has been opened.
 document.documentElement.dataset.theme = localStorage.getItem('sb_theme_cache') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+// On a phone the app shows this page inside itself, as one of its tabs (Liam), so going back doesn't load it again.
+const APP = window.parent !== window ? window.parent : null;
+if (APP) document.documentElement.classList.add('in-app');
+addEventListener('storage', (e) => { if (e.key === 'sb_theme_cache' && e.newValue) document.documentElement.dataset.theme = e.newValue; });
 </script>
 <style>
   :root { color-scheme: light; --page: #F7F9FC; --head: #1B3A63; --card: #fff; --line: #DCE3EE; --text: #1A2433; --dim: #5B6B82; --accent: #2A5FA8; --on: #fff; --soft: #EAF1FB; --warn: #B4532A }
@@ -46,6 +50,7 @@ document.documentElement.dataset.theme = localStorage.getItem('sb_theme_cache') 
   .chip { display: inline-flex; align-items: center; gap: 8px; min-height: 42px; padding: 8px 16px; border: 1px solid var(--line); border-radius: 999px; background: var(--soft); color: var(--accent); font-family: inherit; font-size: 15px; font-weight: 600; cursor: pointer }
   #phone-say:empty { display: none } .chip:hover { border-color: var(--accent) } .chip:focus-visible, .chip:focus-within { outline: 3px solid var(--accent); outline-offset: 2px } .chip:disabled { opacity: .6 }
   .chip input { font: inherit; font-size: 16px; color: var(--text); background: none; border: 0; outline: 0; padding: 0; margin: 0 } .bad { color: var(--warn) !important; font-weight: 600 }
+  .in-app header, .in-app body::before { display: none } .in-app main { padding: 0 }
   @media (max-width: 480px) { section { padding: 20px 18px } h1 { font-size: 26px } }
 </style>
 </head>
@@ -186,6 +191,7 @@ document.documentElement.dataset.theme = localStorage.getItem('sb_theme_cache') 
   const paired = !!localStorage.getItem(CODE);
   if (!paired && !/iPhone|iPod|Android.+Mobile/.test(navigator.userAgent)) return;
   show('this-phone', true); show('forget', paired);
+  addEventListener('storage', (e) => { if (e.key === CODE) { show('forget', !!e.newValue); say(''); } }); // paired since, in the app
   if (location.hash === '#this-phone') $('this-phone').scrollIntoView();
 
   let sure;
@@ -196,7 +202,8 @@ document.documentElement.dataset.theme = localStorage.getItem('sb_theme_cache') 
     say("This phone can't start payroll any more. To pair it again, tap Run payroll in the app.");
   };
 
-  const can = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+  const own = APP || window, workers = own.navigator.serviceWorker; // asked for by the app itself when it is showing this
+  const can = !!workers && 'PushManager' in own && 'Notification' in own;
   let row = {};
   const draw = (on) => { show('remind-on', !on); show('remind-time', on); show('remind-off', on); };
   const save = async (next) => { await db('?on_conflict=id', { method: 'POST', body: JSON.stringify({ id: 'reminder', data: next }) }); row = next; };
@@ -205,8 +212,8 @@ document.documentElement.dataset.theme = localStorage.getItem('sb_theme_cache') 
     if (!can) return say('Reminders only work from the Home Screen. In your browser press Share, then Add to Home Screen, and open the app from there.', true);
     try {
       // Asked first, straight from the tap, or an iPhone refuses to show it.
-      if (await Notification.requestPermission() !== 'granted') return say("Notifications are blocked. Allow them for this app in your phone's Settings, then try again.", true);
-      const reg = await navigator.serviceWorker.ready;
+      if (await own.Notification.requestPermission() !== 'granted') return say("Notifications are blocked. Allow them for this app in your phone's Settings, then try again.", true);
+      const reg = await workers.ready;
       const sub = await reg.pushManager.getSubscription() || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: Uint8Array.from(atob(PUSH_KEY.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0)) });
       await save({ on: true, time: time.value, setAt: Date.now(), endpoint: sub.endpoint });
       localStorage.setItem(KEPT, '1'); draw(true);
@@ -226,7 +233,7 @@ document.documentElement.dataset.theme = localStorage.getItem('sb_theme_cache') 
   };
   try {
     time.value = '13:00';
-    const reg = can ? await navigator.serviceWorker.register('/sw.js') : null, sub = reg && await reg.pushManager.getSubscription();
+    const reg = can ? await workers.register('/sw.js') : null, sub = reg && await reg.pushManager.getSubscription();
     const all = await (await db('?id=in.(reminder,reminder-sent)&select=id,data')).json(), get = (id) => all.find((r) => r.id === id)?.data || {};
     row = get('reminder');
     if (row.time) time.value = row.time;
@@ -292,8 +299,9 @@ for (const box of document.querySelectorAll('details')) {
     const to = opening ? box.offsetHeight : box.querySelector('summary').offsetHeight + rest;
     const mine = slide = box.animate({ height: [`${from}px`, `${to}px`], overflow: ['hidden', 'hidden'] }, { duration: still.matches ? 0 : 350, easing: 'cubic-bezier(.4,0,.2,1)', fill: 'forwards' });
     const follow = () => {
-      const { top, bottom } = box.getBoundingClientRect(), over = Math.min(bottom + 20 - innerHeight, top - 12);
-      if (opening && over > 0) scrollBy({ top: over, behavior: 'instant' });
+      const { top, bottom } = box.getBoundingClientRect(), y = APP ? frameElement.getBoundingClientRect().top : 0;
+      const over = Math.min(bottom + y + 20 - (APP || window).innerHeight, top + y - 12);
+      if (opening && over > 0) (APP || window).scrollBy({ top: over, behavior: 'instant' });
     };
     const frame = () => { if (slide === mine) { follow(); requestAnimationFrame(frame); } };
     requestAnimationFrame(frame);
@@ -303,6 +311,15 @@ for (const box of document.querySelectorAll('details')) {
       slide = null; mine.cancel(); follow();
     };
   };
+}
+if (APP) {
+  // As tall as what is in it, so the app's own page does the scrolling.
+  new ResizeObserver(() => { frameElement.style.height = `${document.body.offsetHeight}px`; }).observe(document.body);
+  document.addEventListener('click', (e) => {
+    const to = e.target.closest('a')?.getAttribute('href');
+    if (to === '/') { e.preventDefault(); APP.dispatchEvent(new APP.Event('sb-app')); }
+    else if (/^#./.test(to || '')) { e.preventDefault(); APP.scrollBy({ top: frameElement.getBoundingClientRect().top + document.querySelector(to).getBoundingClientRect().top - 14, behavior: 'smooth' }); }
+  });
 }
 for (const b of document.querySelectorAll('[data-zip]')) b.onclick = async () => {
   const { name, files } = FOLDERS[b.dataset.zip], say = b.parentElement.querySelector('.note');
