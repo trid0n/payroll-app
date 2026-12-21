@@ -7882,6 +7882,8 @@ function OfficialChecked({ official, about, looking, onLook, T, S }) {
   );
 }
 
+// Fair Work's list of guides, scrolled to this award with its name highlighted.
+const GUIDE_ON_SITE = "https://www.fairwork.gov.au/pay-and-wages/minimum-wages/pay-guides#:~:text=Social%2C%20Community%2C%20Home%20Care%20and%20Disability%20Services%20Industry%20Award";
 /* Fair Work's rates beside the app's. A rate below theirs starts ticked, as it is an
    underpayment; one above starts unticked, as paying more is allowed and may be on purpose. */
 function OfficialRates({ check, official, looking, onLook, onApply, T, S }) {
@@ -7898,7 +7900,7 @@ function OfficialRates({ check, official, looking, onLook, onApply, T, S }) {
   const cell = { textAlign: "left", padding: "9px 6px", borderTop: `1px solid ${T.divider}`, fontVariantNumeric: "tabular-nums" };
   return (
     <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 12, marginTop: 14 }}>
-      {live && <div style={{ fontSize: 14, color: T.text }}>Fair Work's casual rates from <strong>{day(live.from)}</strong> · <a href={guide} style={link}>Pay guide (Word file)</a></div>}
+      {live && <div style={{ fontSize: 14, color: T.text }}>Fair Work's casual rates from <strong>{day(live.from)}</strong> · <a href={GUIDE_ON_SITE} target="_blank" rel="noopener noreferrer" style={link}>See it on Fair Work's site</a> · <a href={guide} style={link}>Download (Word file)</a></div>}
       <OfficialChecked official={official} about="pay rates" looking={looking} onLook={onLook} T={T} S={S} />
       {done && <div role="status" style={{ fontSize: 13.5, color: T.good, fontWeight: 600 }}>{done}</div>}
       {live && !rows.length && <div style={{ fontSize: 14, color: T.good, fontWeight: 600 }}>Every rate matches.</div>}
