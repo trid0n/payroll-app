@@ -1885,15 +1885,15 @@ function officialRateCheck(guides, weekFrom, levels, allowances, kmSettings) {
   for (const [key, level] of Object.entries(levels)) {
     const exact = /^level\s*(\d+\.\d+)$/i.exec(level.label.trim());
     const rates = exact && live.levels[exact[1]];
-    if (rates) { for (const f of RATE_FIELDS) compare({ id: `${key}.${f}`, kind: "level", key, field: f, group: level.label, label: RATE_FIELD_LABELS[f], ours: level[f], theirs: rates[f], source: `Casual table, Level ${exact[1].replace(".", " - pay point ")}`, excerpt: tableExcerpt(live, exact[1], f) }); continue; }
+    if (rates) { for (const f of RATE_FIELDS) compare({ id: `${key}.${f}`, kind: "level", key, field: f, group: level.label, label: RATE_FIELD_LABELS[f], ours: level[f], theirs: rates[f], excerpt: tableExcerpt(live, exact[1], f) }); continue; }
     skipped.push(level.label);
     const like = /(\d+\.\d+)/.exec(level.label), least = like && live.levels[like[1]];
     if (least) for (const f of RATE_FIELDS) if (cents(level[f]) < cents(least[f])) under.push(`${level.label} ${RATE_FIELD_LABELS[f]} (${money(least[f])})`);
   }
-  const allowance = (field, label) => compare({ id: field, kind: "allowance", field, group: label, label: "allowance", ours: allowances[field], theirs: live[field], source: "Allowances table", excerpt: lineExcerpt(live.quotes && live.quotes[field]) });
+  const allowance = (field, label) => compare({ id: field, kind: "allowance", field, group: label, label: "allowance", ours: allowances[field], theirs: live[field], excerpt: lineExcerpt(live.quotes && live.quotes[field]) });
   allowance("break1", "1 unpaid break"); allowance("break2", "2 unpaid breaks"); allowance("sleepover", "Sleepover");
   const km = (live.km || []).filter((k) => k.from <= weekFrom).pop();
-  if (km) compare({ id: "km", kind: "km", group: "Km's", label: "per km", ours: kmSettings.overExempt, theirs: km.rate, source: "Allowances table, Vehicle allowance", excerpt: lineExcerpt(km.quote) });
+  if (km) compare({ id: "km", kind: "km", group: "Km's", label: "per km", ours: kmSettings.overExempt, theirs: km.rate, excerpt: lineExcerpt(km.quote) });
   return { live, next, rows, under, skipped, key: `${live.from}|${km ? km.from : ""}` };
 }
 
@@ -5052,7 +5052,7 @@ function App() {
                     {pendingHolidayQuestions.map((h) => (
                       <div key={h.date} style={{ width: KM_QUESTION_WIDTH, maxWidth: "100%", margin: "0 auto" }}>
                         <div style={{ fontSize: 14, fontWeight: 700, color: T.text }}>{h.name}, {h.was ? `moved from ${holidayDay(h.was)} to ` : ""}{holidayDay(h.date)}</div>
-                        <div style={{ fontSize: 12, margin: "2px 0 8px" }}><a href={h.url} target="_blank" rel="noopener noreferrer" style={{ color: T.accent, fontWeight: 600, textDecoration: "underline", textUnderlineOffset: 2 }}>Source: Business Victoria</a></div>
+                        <div style={{ fontSize: 12, margin: "2px 0 8px" }}><a href={h.url} target="_blank" rel="noopener noreferrer" style={{ color: T.accent, fontWeight: 600, textDecoration: "underline", textUnderlineOffset: 2 }}>Source</a></div>
                         {h.excerpt && <GuideExcerpt x={h.excerpt} />}
                         <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 8, flexWrap: "wrap", fontSize: 13, color: T.text }}>
                           {h.was ? "Change it on your list?" : "Pay it as a public holiday?"}
@@ -8011,8 +8011,8 @@ function NewHolidays({ rows, onDecide, onLater, T, S }) {
               <tr>
                 <td style={{ ...cell, width: 52 }}><input type="checkbox" className="sb-check" id={`hol-${h.date}`} checked={!off[h.date]} onChange={(e) => { const no = !e.target.checked; setOff((o) => ({ ...o, [h.date]: no })); }} /></td>
                 <td style={cell}><label htmlFor={`hol-${h.date}`} style={{ cursor: "pointer", fontWeight: 700 }}>{h.name}</label>
-                  <div style={{ fontSize: 12, marginTop: 2 }}><a href={h.url} target="_blank" rel="noopener noreferrer" style={{ color: T.accent, fontWeight: 600, textDecoration: "underline", textUnderlineOffset: 2 }}>Source: Business Victoria</a>
-                    {h.excerpt && <> · <button type="button" aria-expanded={open(h)} onClick={() => { const next = !open(h); setShown((s) => ({ ...s, [h.date]: next })); }} style={{ ...S.btnGhost, fontSize: 12, fontFamily: "inherit" }}>{open(h) ? "Hide it" : "Show it"}</button></>}</div></td>
+                  <div style={{ fontSize: 12, marginTop: 2 }}><a href={h.url} target="_blank" rel="noopener noreferrer" style={{ color: T.accent, fontWeight: 600, textDecoration: "underline", textUnderlineOffset: 2 }}>Source</a>
+                    {h.excerpt && rows.length > 3 && <> · <button type="button" aria-expanded={open(h)} onClick={() => { const next = !open(h); setShown((s) => ({ ...s, [h.date]: next })); }} style={{ ...S.btnGhost, fontSize: 12, fontFamily: "inherit" }}>{open(h) ? "Hide it" : "Show it"}</button></>}</div></td>
                 <td style={{ ...cell, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>{formatDateSmart(h.date, dayNameFromISO(h.date))} {h.date.slice(0, 4)}
                   {h.was && <div style={{ fontSize: 12, color: T.warn, marginTop: 2 }}>was {formatDateSmart(h.was, dayNameFromISO(h.was))}</div>}</td>
               </tr>
@@ -8073,15 +8073,12 @@ function OfficialRates({ check, official, looking, onLook, onApply, onLater, T, 
   const chosen = rows.filter(on);
   const finish = (list) => { onApply(list); setPicked({}); setDone(list.length ? `${list.length} rate${list.length === 1 ? "" : "s"} updated. Undo at the top puts ${list.length === 1 ? "it" : "them"} back.` : "Kept as they were."); };
   // The guide the figures were read from, which downloads as a Word file.
-  // Few enough to read are all shown; a whole new year's worth waits to be asked for.
-  const [shown, setShown] = useState({});
-  const open = (r) => shown[r.id] ?? rows.length <= 3;
   const guide = live && `https://calculate.fairwork.gov.au/payguides/pact/MA000100/${live.from.replace(/-/g, "")}`;
   const link = { color: T.accent, fontWeight: 600, textDecoration: "underline", textUnderlineOffset: 2 };
   const cell = { textAlign: "left", padding: "9px 6px", borderTop: `1px solid ${T.divider}`, fontVariantNumeric: "tabular-nums" };
   return (
     <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 12, marginTop: 14 }}>
-      {live && <div style={{ fontSize: 14, color: T.text }}>Fair Work's casual rates from <strong>{day(live.from)}</strong> · <a href={GUIDE_ON_SITE} target="_blank" rel="noopener noreferrer" style={link}>See it on Fair Work's site</a> · <a href={guide} style={link}>Download (Word file)</a></div>}
+      {live && <div style={{ fontSize: 14, color: T.text }}>Fair Work's casual rates from <strong>{day(live.from)}</strong> · <a href={GUIDE_ON_SITE} target="_blank" rel="noopener noreferrer" style={link}>Source</a></div>}
       <OfficialChecked official={official} about="pay rates" looking={looking} onLook={onLook} T={T} S={S} />
       {done && !onLater && <div role="status" style={{ fontSize: 13.5, color: T.good, fontWeight: 600 }}>{done}</div>}
       {live && !rows.length && <div style={{ fontSize: 14, color: T.good, fontWeight: 600 }}>Every rate matches.</div>}
@@ -8096,12 +8093,11 @@ function OfficialRates({ check, official, looking, onLook, onApply, onLater, T, 
                   <td style={{ ...cell, width: 52 }}><input type="checkbox" className="sb-check" id={`rate-${r.id}`} checked={on(r)} onChange={(e) => { const yes = e.target.checked; setPicked((p) => ({ ...p, [r.id]: yes })); }} /></td>
                   <td style={cell}><label htmlFor={`rate-${r.id}`} style={{ cursor: "pointer" }}><strong>{r.group}</strong> {r.label}
                     <div style={{ fontSize: 12, color: r.up ? T.warn : T.textDim }}>{r.up ? "Yours is lower" : "Yours is higher, which is allowed"}</div></label>
-                    <div style={{ fontSize: 12, marginTop: 2 }}><a href={guide} style={link} title="Downloads Fair Work's pay guide">Source: {r.source}</a>
-                      {r.excerpt && <> · <button type="button" aria-expanded={open(r)} onClick={() => { const next = !open(r); setShown((s) => ({ ...s, [r.id]: next })); }} style={{ ...S.btnGhost, fontSize: 12, fontFamily: "inherit" }}>{open(r) ? "Hide it" : "Show it"}</button></>}</div></td>
+                    <div style={{ fontSize: 12, marginTop: 2 }}><a href={guide} style={link} title="Downloads Fair Work's pay guide">Source</a></div></td>
                   <td style={{ ...cell, textAlign: "right" }}>{money(r.ours)}</td>
                   <td style={{ ...cell, textAlign: "right", fontWeight: 700 }}>{money(r.theirs)}</td>
                 </tr>
-                {r.excerpt && <tr><td colSpan={4} style={{ padding: 0 }}><CollapseBody open={open(r)} topGap={0}><div><GuideExcerpt x={r.excerpt} /></div></CollapseBody></td></tr>}
+                {r.excerpt && <tr><td colSpan={4} style={{ padding: 0 }}><CollapseBody open topGap={0}>{/* always open: it keeps a wide table inside the screen on a phone */}<div><GuideExcerpt x={r.excerpt} /></div></CollapseBody></td></tr>}
                 </React.Fragment>
               ))}
             </tbody>
