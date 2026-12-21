@@ -1081,11 +1081,12 @@ work she is excluded, and her tax is left alone.
   and saving again picking up the new amount. Payroller says it applies "when they are
   created or updated". The read-back at the end is what catches it if not.
 
-### Faith has no special case any more
+### Faith is always paid exactly 2.5 hours
 
-Her 2.5 standing admin hours used to be added when filling Payroller and forgiven in the cross-check.
-Liam had both removed on 21 Dec 2026: she is paid what she clocks in Jibble, a week with no shifts
-leaves her out of the pay run, and any difference flags. Don't put it back without him asking.
+`FAITH_WEEKLY_HOURS`, set in `perEmployee`: 2.5 ordinary hours every week, whatever Jibble says and
+with or without shifts there (Liam, 21 Dec 2026). It **replaces** her clocked hours. Until then 2.5 was
+added on top when filling and forgiven in the cross-check; now both sides say 2.5 and any difference
+flags. Her km, breaks and sleepovers still come from Jibble.
 
 **Names in the comparison table are buttons** (`jumpToPerson`) that switch to
 one-at-a-time on that person — a mismatch is read against their shift detail,

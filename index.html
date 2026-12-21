@@ -1514,6 +1514,12 @@ function matchNameToRoster(name, roster, aliases) {
   return null;
 }
 
+/* Faith is paid exactly this every week, all of it ordinary hours, whatever Jibble says and
+   whether or not it has any shifts for her (Liam). It replaces her clocked hours, never adds to
+   them. Her km, breaks and sleepovers still come from Jibble. */
+const FAITH_WEEKLY_HOURS = 2.5;
+const fixedHoursFor = (name) => (/faith/i.test(name || "") ? FAITH_WEEKLY_HOURS : null);
+
 /* Brytnie's tax is a flat 40% of her pre-tax pay, rounded to the nearest dollar,
    rather than whatever a tax table would give. The figure can only be worked out
    once the week is in Payroller — it depends on that week's gross — so the loop
@@ -3057,8 +3063,10 @@ function App() {
       const level = levels[person.level] || levels.l21;
       const skipOvertime = level.flat || person.flatRateOnly;
       const { isOvernight } = overnightInfoFor(person.id);
+      const fixedHours = fixedHoursFor(person.name);
       let rawBuckets;
-      if (person.flatRateOnly) {
+      if (fixedHours !== null) rawBuckets = { weekday: fixedHours, afternoon: 0, night: 0, saturday: 0, sunday: 0, publicHoliday: 0, otTier1: 0, otTier2: 0 };
+      else if (person.flatRateOnly) {
         /* A flat rate ignores which window an hour fell in, but not an unpaid
            night: the allowance covers that for everyone, so paying it here as
            well would bill the same night twice. The windows sum to the recorded
@@ -3097,10 +3105,12 @@ function App() {
         id: person.id, name: person.name, level: person.level, levelLabel: level.label, flatRateOnly: person.flatRateOnly,
         buckets, pay, totalHours: truncate2(totalHours), totalPay, weekKm, kmInfo, kmPay: kmInfo.pay,
         breakInfo, sleepInfo, sleepovers: sleepInfo.count, sleepoverPay, allowancePay, isOvernight, otSource,
-        grandTotal: totalPay + kmInfo.pay + allowancePay, shifts: rShifts, hasShifts: rShifts.length > 0,
+        grandTotal: totalPay + kmInfo.pay + allowancePay, shifts: rShifts, fixedHours,
+        // Somebody on fixed hours is in every week that has been loaded.
+        hasShifts: rShifts.length > 0 || (fixedHours !== null && shifts.length > 0),
       };
     });
-  }, [roster, shiftsByRoster, holidaySet, levels, weeklyKmOverride, breakOverride, sleepoverOverride, kmSettings, allowances, approvedKmCandidates, approvedOvernights, hourOverride, redoneSheets]);
+  }, [roster, shifts, shiftsByRoster, holidaySet, levels, weeklyKmOverride, breakOverride, sleepoverOverride, kmSettings, allowances, approvedKmCandidates, approvedOvernights, hourOverride, redoneSheets]);
 
   const activeEmployees = perEmployee.filter((e) => e.hasShifts);
 
@@ -5258,7 +5268,7 @@ function App() {
                             {...rowAt(`h:${bucketKey}`, ...(bucketKey === LEDGER_HOURLY_BUCKET ? [] : [`r:${bucketKey}`]))}
                             sub={bucketKey === "otTier2" && fe.otSource && fe.otSource.saturday > 0 && fe.buckets.otTier2 > fe.otSource.saturday + 0.001
                               ? `${truncate2(fe.buckets.otTier2 - fe.otSource.saturday)} weekly + ${truncate2(fe.otSource.saturday)} Saturday`
-                              : null}
+                              : bucketKey === LEDGER_HOURLY_BUCKET && fe.fixedHours !== null ? "same every week" : null}
                             rate={<ClickCopyEdit value={lvl[field]} displayText={money(lvl[field])} copyText={lvl[field]}
                               onCommit={(v) => updateLevelRate(fe.level, field, parseFloat(v) || 0)}
                               inputType="number" inputStep="0.01" width={LEDGER_RATE_WIDTH}
@@ -6734,6 +6744,7 @@ function ShiftDetail({ e, holidaySet, levels, weekKmAuto, T, S, compact }) {
   return (
     <div style={{ maxWidth: compact ? LEDGER_WIDTH : SHIFT_DETAIL_WIDE, margin: "0 auto",
                   padding: compact ? "14px 0 4px" : "4px 0 14px" }}>
+      {e.fixedHours !== null && <div style={{ fontSize: 12.5, color: T.textDim, textAlign: "center", marginBottom: days.length ? 10 : 0 }}>Always paid {e.fixedHours} hours a week. {days.length ? "The hours below aren't used." : "No shifts in Jibble this week."}</div>}
       <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
         {days.map((d) => <ShiftDetailDay key={d.key} d={d} T={T} S={S} />)}
       </div>
