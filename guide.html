@@ -16,6 +16,8 @@ document.documentElement.dataset.theme = localStorage.getItem('sb_theme_cache') 
   * { box-sizing: border-box } html { scroll-behavior: smooth }
   body { margin: 0; font: 16px/1.55 ui-sans-serif, system-ui, sans-serif; color: var(--text); background: var(--page) }
   header { background: var(--head); color: #ECF1FA; text-align: center; padding: calc(20px + env(safe-area-inset-top)) 20px 34px }
+  /* Something solid at the top, or a newer iPhone blurs what is under its clock. */
+  @media (pointer: coarse) { body::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: 6px; background: var(--head); z-index: 50; pointer-events: none } }
   header a { display: inline-block; margin-top: 16px; padding: 7px 16px; border: 1px solid rgba(255,255,255,.2); border-radius: 999px; color: #C9DFF7; font-size: 14px; font-weight: 600; text-decoration: none }
   header a:hover { background: rgba(255,255,255,.09) }
   h1, h2 { font-family: ui-serif, Georgia, serif; font-weight: 600; line-height: 1.2 }

@@ -130,6 +130,7 @@ supabase/lock-down.sql         optional: put the app behind a login (not run)
 .github/workflows/keepalive.yml  6-hourly read + write so Supabase doesn't pause
 .github/workflows/reminder.yml   the Sunday reminder, with .github/reminder/remind.mjs
 sw.js, manifest.webmanifest    the phone's side of it, with icon-180.png and icon-512.png
+vercel.json                    passes on Fair Work's pay guide PDF, nothing else
 robots.txt                     noindex (there is no login — see below)
 archive/                       the pre-online originals, for reference. Do not edit.
 ```
@@ -913,6 +914,8 @@ information, so unlike the phone's rows it isn't locked. The app reads the row a
   checked against the minimum for 1.3.
 - **Review later** (`officialSeen.later`, Liam asked) hides the banner and leaves a number on the cog and
   the Award update tab until it is answered. A newer guide brings the banner back.
+- **Source opens Fair Work's PDF in the browser** (Liam asked). Theirs only downloads, so `vercel.json` passes it
+  on from `/fair-work-pay-guide.pdf`, marked to open. It has no date in its address: always their current one.
 - **This replaced the PDFs he is sent.** The guide is one Word file with every level in it, at
   `calculate.fairwork.gov.au/payguides/pact/MA000100/<yyyymm>01`. A date with no guide answers 200
   and empty. `readGuide` takes the "Social and community services employee - Casual" tables, which
@@ -1387,6 +1390,8 @@ does exactly what the toolbar button does.
 - **Pulling the phone down past the top shows the header's colour** (Liam asked): it is the `html`
   and `body` background (an iPhone goes by `body`, so `html` alone did nothing), which changes to the page's colour once scrolled so the bottom doesn't go blue too.
   Touch screens only, as on a PC it would show in the gutter kept for the scrollbar.
+- **The thin fixed strip at the very top on a phone** is there because iOS 26 is thought to blur whatever sits under the
+  clock unless something solid is fixed there. Not confirmed on his iPhone.
 - **Cancel and Start again** (Liam asked) work until Payroller's Save is about to be
   pressed (`run-saving`), then are refused, as nobody could say what was saved. Cancelling
   moves Payroller's tab off the page, which is what kills the filler. The next run fetches

@@ -735,7 +735,7 @@ function buildHeaderLogo() {
         }
 
         const boxW = maxX - minX + 1, boxH = maxY - minY + 1;
-        const outH = 72, scale = outH / boxH, outW = Math.round(boxW * scale);
+        const outH = 144, scale = outH / boxH, outW = Math.round(boxW * scale);
         const out = document.createElement("canvas");
         out.width = outW; out.height = outH;
         const octx = out.getContext("2d");
@@ -744,7 +744,7 @@ function buildHeaderLogo() {
 
         const od = octx.getImageData(0, 0, outW, outH);
         const p = od.data;
-        const splitAt = (wordStart - minX) * scale - 2;
+        const splitAt = (wordStart - minX) * scale - 4;
         for (let j = 0; j < outH; j++) {
           for (let i = 0; i < outW; i++) {
             const k = (j * outW + i) * 4;
@@ -4724,11 +4724,12 @@ function App() {
           .sb-table { font-size: 11.5px !important; }
           .sb-btnrow { flex-direction: column !important; align-items: stretch !important; }
           .sb-btnrow > button, .sb-btnrow > a { width: 100%; justify-content: center !important; }
-          .sb-nav { justify-content: flex-start !important; overflow-x: auto !important; }
           input, select, textarea { font-size: 16px !important; }
         }
       `}</style>
 
+      {/* A newer iPhone blurs whatever is under its clock unless something solid is fixed at the top. */}
+      {IS_PHONE && <div aria-hidden="true" style={{ position: "fixed", top: 0, left: 0, right: 0, height: 6, background: T.header, zIndex: 50, pointerEvents: "none" }} />}
       <div className={`sb-headerpad${remoteRunning ? " sb-running" : ""}`} style={{ background: T.header, color: HEADER_TEXT, padding: "38px 24px 36px", borderBottom: `1px solid ${T.divider}` }}>
         {/* The logo and title are centred, with Undo and the theme toggle pinned to
             the right so they don't drag the title off centre. */}
@@ -4755,7 +4756,7 @@ function App() {
             <button id="sb-navcog" onClick={() => setNavMoreOpen((o) => !o)} className="sb-navpill" aria-expanded={navMoreOpen}
               aria-controls="sb-tab-top" aria-label={waitingCount ? `Settings, ${waitingCount} to review` : "Settings"} title={waitingCount ? `Settings: ${waitingCount} to review` : "Settings"}
               style={{ ...navPill(activeTab !== "sec-import" && !navMoreOpen), position: "relative", width: 31, height: 31, padding: 0, display: "inline-flex", alignItems: "center", justifyContent: "center", boxSizing: "border-box" }}>
-              <Cog size={15} style={{ transform: navMoreOpen ? "rotate(180deg)" : "rotate(0deg)", transition: "transform 0.5s cubic-bezier(.4,0,.2,1)" }} />
+              <Cog size={15} style={{ transform: navMoreOpen ? "rotate(180deg)" : "rotate(0deg)", transition: "transform 0.45s cubic-bezier(.4,0,.2,1)" }} />
               {waitingCount > 0 && <span className="sb-waiting" style={{ position: "absolute", top: -6, right: -6 }}>{waitingCount}</span>}
             </button>
             {!IS_PHONE && <><button onClick={undo} disabled={undoStack.length === 0} title="Undo (Ctrl+Z)" style={{ display: "flex", alignItems: "center", gap: 8, background: "rgba(255,255,255,0.06)", border: "1px solid rgba(255,255,255,0.16)", borderRadius: 999, padding: "6px 14px 6px 10px", cursor: undoStack.length === 0 ? "default" : "pointer", color: HEADER_TEXT, fontSize: 12.5, fontWeight: 600, opacity: undoStack.length === 0 ? 0.45 : 1 }}>
@@ -4774,12 +4775,13 @@ function App() {
             default. The cog turns half a circle and this row drops open under
             the header on the CollapseBody 0fr -> 1fr trick; it stays open until
             the cog is pressed again — picking a tab, Import included, never folds
-            it. Closed, the row and its margin take no space at all. */}
-        <div className="sb-nav" id="sb-tab-top" style={{ maxWidth: 1440, margin: `${navMoreOpen ? 18 : 0}px auto 0`, display: "grid",
+            it. Closed it takes no space at all, so the gap above the pills is padding
+            inside it: a margin moving alongside the height rounded separately and shook. */}
+        <div className="sb-nav" id="sb-tab-top" style={{ maxWidth: 1440, margin: "0 auto", display: "grid",
              gridTemplateRows: navMoreOpen ? "1fr" : "0fr", opacity: navMoreOpen ? 1 : 0,
-             transition: "grid-template-rows 0.35s ease, margin-top 0.35s ease, opacity 0.25s ease" }}>
+             transition: "grid-template-rows 0.45s cubic-bezier(.4,0,.2,1), opacity 0.45s cubic-bezier(.4,0,.2,1)" }}>
           <div style={{ overflow: "hidden", minHeight: 0 }}>
-            <div style={{ display: "flex", justifyContent: "center", gap: 6, flexWrap: "wrap", padding: "2px 0" }}>
+            <div style={{ display: "flex", justifyContent: "center", gap: 6, flexWrap: "wrap", padding: "20px 0 2px" }}>
               {NAV_ITEMS.map((n) => (
                 <button key={n.id} onClick={() => setActiveTab(n.id)} className="sb-navpill" tabIndex={navMoreOpen ? 0 : -1}
                   style={navPill(activeTab === n.id)}>{n.label}{waitingOn[n.id] > 0 && <span className="sb-waiting" style={{ marginLeft: 6 }} aria-label={`, ${waitingOn[n.id]} to review`}>{waitingOn[n.id]}</span>}</button>
@@ -8063,8 +8065,9 @@ function OfficialRates({ check, official, looking, onLook, onApply, onLater, T, 
   const on = (r) => picked[r.id] ?? r.up;
   const chosen = rows.filter(on);
   const finish = (list) => { onApply(list); setPicked({}); setDone(list.length ? `${list.length} rate${list.length === 1 ? "" : "s"} updated.${IS_PHONE ? "" : ` Undo at the top puts ${list.length === 1 ? "it" : "them"} back.`}` : "Kept as they were."); };
-  // The guide the figures were read from, which downloads as a Word file.
-  const guide = live && `https://calculate.fairwork.gov.au/payguides/pact/MA000100/${live.from.replace(/-/g, "")}`;
+  // Fair Work's own PDF, passed on by vercel.json so it opens instead of downloading. An iPhone gets it
+  // in Chrome, as inside the Home Screen app there would be no way back.
+  const guide = `${/iPhone|iPod/.test(navigator.userAgent) ? "googlechromes://" : "https://"}${window.location.host}/fair-work-pay-guide.pdf`;
   const link = { color: T.accent, fontWeight: 600, textDecoration: "underline", textUnderlineOffset: 2 };
   const cell = { textAlign: "left", padding: "9px 6px", borderTop: `1px solid ${T.divider}`, fontVariantNumeric: "tabular-nums" };
   return (
@@ -8084,7 +8087,7 @@ function OfficialRates({ check, official, looking, onLook, onApply, onLater, T, 
                   <td style={{ ...cell, width: 52 }}><input type="checkbox" className="sb-check" id={`rate-${r.id}`} checked={on(r)} onChange={(e) => { const yes = e.target.checked; setPicked((p) => ({ ...p, [r.id]: yes })); }} /></td>
                   <td style={cell}><label htmlFor={`rate-${r.id}`} style={{ cursor: "pointer" }}><strong>{r.group}</strong> {r.label}
                     <div style={{ fontSize: 12, color: r.up ? T.warn : T.textDim }}>{r.up ? "Yours is lower" : "Yours is higher, which is allowed"}</div></label>
-                    <div style={{ fontSize: 12, marginTop: 2 }}><a href={guide} style={link} title="Downloads Fair Work's pay guide">Source</a></div></td>
+                    <div style={{ fontSize: 12, marginTop: 2 }}><a href={guide} target={guide.startsWith("https") ? "_blank" : undefined} rel="noopener noreferrer" style={link}>Source</a></div></td>
                   <td style={{ ...cell, textAlign: "right" }}>{money(r.ours)}</td>
                   <td style={{ ...cell, textAlign: "right", fontWeight: 700 }}>{money(r.theirs)}</td>
                 </tr>
