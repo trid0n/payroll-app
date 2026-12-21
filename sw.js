@@ -10,7 +10,7 @@ self.addEventListener('push', (e) => {
   const from = new Date(to); from.setDate(from.getDate() - 6);
   const show = self.registration.showNotification('Payroll is ready to run', {
     body: `Week of ${day(from)} - ${day(to)}. Nothing starts until you approve it.`,
-    icon: '/icon-180.png', tag: 'payroll',
+    icon: '/icon-180.png', // no tag: a second one with the same tag replaces the first without a sound or banner
   });
   // The 1 on the app's icon, for one that gets missed. The app clears both once it's answered.
   const mark = async () => {
