@@ -1081,31 +1081,11 @@ work she is excluded, and her tax is left alone.
   and saving again picking up the new amount. Payroller says it applies "when they are
   created or updated". The read-back at the end is what catches it if not.
 
-### Faith's implied hours in the cross-check
+### Faith has no special case any more
 
-Faith Winfield has standing admin hours that are **always entered in Payroller
-and never clocked in Jibble**. Payroller reading exactly `FAITH_IMPLIED_HOURS`
-(2.5) higher for her, with nothing else out of place, is therefore the expected
-result and counts as a clean match.
-
-- **Exactly 2.5h.** A gap of any other size is not the standing hours and is far
-  more likely to be a real mistake, so it still flags. That is the whole reason
-  this is a fixed figure rather than "ignore any Faith difference" — don't
-  loosen it to a tolerance without asking.
-- **Two shapes, both handled.** She worked nothing else that week, so Payroller
-  has a row and Jibble has none; or she also worked real shifts, so there is a
-  Jibble row and Payroller simply reads 2.5h higher. `rowMatches` takes a
-  `weekdayAllowance` argument for the second, applied only to her.
-- **It does not ask.** There used to be a "Is this the usual case for her?"
-  prompt with a yes/no. The answer was always yes, so it's gone.
-- **It is never silent, though.** The match banner says Payroller is 2.5h ahead
-  on Faith and why, the unmatched-name chip reads "— expected", and the two
-  adjusted cells show `6.00 / 8.50+2.5`. A check that passes on an assumption
-  has to show the assumption, or a week where it's wrong looks identical to a
-  week where it's right.
-- Matching is on the name containing "faith" (`isFaithName`), not a roster id,
-  because the Payroller side of the comparison may not have matched to a roster
-  entry at all.
+Her 2.5 standing admin hours used to be added when filling Payroller and forgiven in the cross-check.
+Liam had both removed on 21 Dec 2026: she is paid what she clocks in Jibble, a week with no shifts
+leaves her out of the pay run, and any difference flags. Don't put it back without him asking.
 
 **Names in the comparison table are buttons** (`jumpToPerson`) that switch to
 one-at-a-time on that person — a mismatch is read against their shift detail,
@@ -1195,7 +1175,6 @@ extension. Plain files, no build step, installed from this folder via
   app's wording "exempt" on the over-threshold rate means exempt from *super*;
   it is still taxed. Wrong rows are swapped. A crossing week gets
   all three rows.
-- Faith gets `FAITH_IMPLIED_HOURS` added.
 - Everything is read back off the page before a person is called filled.
 
 Payroller is React: setting `.value` is ignored, so it uses the native setter and
@@ -1735,7 +1714,7 @@ above the week line; it now has its own block with the same visibility.
     (`onlyDiscrepancies`, against `mismatchedIds` from the comparison). The set
     is worked out once in `computePayrollerComparison` from the same `rowOk` the
     cells colour by, so the filter and the red cells cannot disagree about who
-    is wrong — and Faith's standing hours count as a match, so she is not in it.
+    is wrong.
     The filter resets on every Compare: left on from last week it would hide a
     clean row and read as a missing person.
 
