@@ -18,6 +18,10 @@
      favicon.ico is a genuine ICO wrapping the same 64px PNG. -->
 <link rel="icon" href="/favicon.ico" />
 <link rel="icon" type="image/png" sizes="32x32" href="/favicon.png" />
+<!-- An iPhone only allows notifications (the Sunday reminder) to a page on the Home Screen
+     that opens as its own app, which is what the manifest is for. -->
+<link rel="manifest" href="/manifest.webmanifest" />
+<link rel="apple-touch-icon" href="/icon-180.png" />
 <style>
   /* Every colour on the splash and error screens comes from these, so that the
      pre-paint script below can re-point all of them at once. Getting one of them
@@ -2347,6 +2351,15 @@ function App() {
   // Import is the tab used nearly every time; the rest sit behind one "More" pill.
   const [navMoreOpen, setNavMoreOpen] = useState(false);
   const [remoteRunning, setRemoteRunning] = useState(false); // a run started from this phone
+  const [askRun, setAskRun] = useState(false); // opened from the Sunday reminder
+  useEffect(() => {
+    const look = async () => { if (!document.hidden && await reminderTapped()) { setActiveTab("sec-import"); setAskRun(true); window.scrollTo(0, 0); } };
+    const worker = navigator.serviceWorker;
+    look();
+    document.addEventListener("visibilitychange", look);
+    if (worker) worker.addEventListener("message", look);
+    return () => { document.removeEventListener("visibilitychange", look); if (worker) worker.removeEventListener("message", look); };
+  }, []);
   /* Pulling a phone past the top shows the page's own backdrop, so there it is the header's
      colour and the two read as one block. Past the bottom shows it too, hence the change back
      once scrolled. Touch only: on a PC it would show in the scrollbar's gutter. */
@@ -4701,7 +4714,9 @@ function App() {
               )}
             </div>
             </div></div>
-            {!canFetchJibble && nothingImported && <RemoteRun T={T} S={S} onRunning={setRemoteRunning} onCommitted={takeInCommit} />}
+            {!canFetchJibble && nothingImported && <RemoteRun T={T} S={S} onRunning={setRemoteRunning} onCommitted={takeInCommit}
+              asked={askRun} onAsked={() => setAskRun(false)} week={formatWeekRange(jibbleWeekFrom, jibbleWeekTo)}
+              weekDone={sheetsForWeek(committedSheets, jibbleWeekFrom, jibbleWeekTo).length > 0} />}
             {jibble && !auto && <div role="status" style={{ marginTop: nothingImported ? 0 : 12, fontSize: 13, color: jibble.state === "failed" ? T.warn : T.textDim }}>{jibble.text}</div>}
             {/* Only a failed import says anything here: no filename and no "CSV
                 loaded." on success (Liam) — the week check and the popup cover that. */}
@@ -7294,7 +7309,100 @@ const remoteDesktopLink = (ua) => /iPhone|iPad|iPod/.test(ua) && !/CriOS/.test(u
   : { href: "https://remotedesktop.google.com/access", target: "_blank", rel: "noopener noreferrer" };
 let knownCommit = null; // the last commit this page's figures include. Out here to outlive a change of tab.
 const PC_QUIET_MS = 6000;
-function RemoteRun({ T, S, onRunning, onCommitted }) {
+
+/* The Sunday reminder. .github/reminder sends it, at the time in the "reminder" row, and
+   sw.js shows it. The row holds only the time and this phone's push address, which is no
+   use to anyone without the signing key, a secret in the GitHub repo. */
+const PUSH_PUBLIC_KEY = "BCA7FitOj9cTWmaGeAAKoeTduGuxgUPyXwHf83luAEdVcgIazPmVAAy31XPmmypnzEswXcJQeeB4-qvMtghePT8"; // same as in remind.mjs
+const REMINDER_KEY = "sb_reminder"; // set while this phone should have it on
+const reminderDb = async (query, opts = {}) => {
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/payroll_config${query}`, { signal: AbortSignal.timeout(10000), cache: "no-store", ...opts,
+    headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${SUPABASE_ANON_KEY}`, "Content-Type": "application/json", Prefer: "resolution=merge-duplicates,return=minimal" } });
+  if (!res.ok) throw new Error(`database said ${res.status}`);
+  return res;
+};
+// True once after the reminder was tapped. sw.js leaves the note, and an old one doesn't count.
+async function reminderTapped() {
+  try {
+    const box = await caches.open("sb-reminder"), note = await box.match("/asked");
+    if (!note) return false;
+    const at = Number(await note.text());
+    return (await box.delete("/asked")) && Date.now() - at < 60 * 60 * 1000;
+  } catch (e) { return false; }
+}
+function Reminder({ T }) {
+  const [row, setRow] = useState(null); // null until read
+  const [mine, setMine] = useState(false); // on, and for this phone
+  const [time, setTime] = useState("13:00");
+  const [failed, setFailed] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState(null); // { text, warn }
+  const saveTimer = useRef(null);
+  const can = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+  const kept = () => { try { return localStorage.getItem(REMINDER_KEY) === "1"; } catch (e) { return false; } };
+  const keep = (on) => { try { if (on) localStorage.setItem(REMINDER_KEY, "1"); else localStorage.removeItem(REMINDER_KEY); } catch (e) { /* only costs the warning */ } };
+  useEffect(() => {
+    let off = false;
+    (async () => {
+      const reg = can ? await navigator.serviceWorker.register("/sw.js") : null;
+      const sub = reg ? await reg.pushManager.getSubscription() : null;
+      const all = await (await reminderDb("?id=in.(reminder,reminder-sent)&select=id,data")).json();
+      if (off) return;
+      const r = (all.find((x) => x.id === "reminder") || {}).data || {}, on = !!(r.on && sub && sub.endpoint === r.endpoint);
+      setRow(r); setMine(on); if (r.time) setTime(r.time);
+      setFailed(!!((all.find((x) => x.id === "reminder-sent") || {}).data || {}).failed);
+      if (kept() && !on) setMsg({ warn: true, text: "The Sunday reminder has stopped on this phone. Turn it on again." });
+    })().catch(() => {}); // the rest of the screen says when there is no connection
+    return () => { off = true; clearTimeout(saveTimer.current); };
+  }, []);
+  const save = async (next) => { await reminderDb("?on_conflict=id", { method: "POST", body: JSON.stringify({ id: "reminder", data: next }) }); setRow(next); };
+  const turnOn = async () => {
+    if (!can) { setMsg({ warn: true, text: "Reminders only work from the Home Screen. In your browser press Share, then Add to Home Screen, and open the app from there." }); return; }
+    setBusy(true); setMsg(null);
+    try {
+      // Asked first, straight from the tap, or an iPhone refuses to show it.
+      if ((await Notification.requestPermission()) !== "granted") { setMsg({ warn: true, text: "Notifications are blocked. Allow them for this app in your phone's Settings, then try again." }); return; }
+      const reg = await navigator.serviceWorker.ready;
+      const sub = await reg.pushManager.getSubscription() || await reg.pushManager.subscribe({ userVisibleOnly: true,
+        applicationServerKey: Uint8Array.from(atob(PUSH_PUBLIC_KEY.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0)) });
+      await save({ on: true, time, setAt: Date.now(), endpoint: sub.endpoint });
+      keep(true); setMine(true); setFailed(false);
+    } catch (e) { setMsg({ warn: true, text: `That didn't turn on (${(e && (e.message || e.name)) || "no reason given"}). Try again.` }); }
+    finally { setBusy(false); }
+  };
+  const turnOff = async () => {
+    setBusy(true); setMsg(null);
+    try { await save({ ...row, on: false, endpoint: "" }); keep(false); setMine(false); } catch (e) { setMsg({ warn: true, text: "That didn't save. Check the internet, then try again." }); }
+    finally { setBusy(false); }
+  };
+  // An iPhone's time wheel reports every notch it passes, so it saves once that settles.
+  const changeTime = (t) => {
+    if (!t) return;
+    setTime(t); setMsg(null); clearTimeout(saveTimer.current);
+    saveTimer.current = setTimeout(async () => {
+      try { await save({ ...row, time: t, setAt: Date.now() }); setMsg({ text: "Saved" }); } catch (e) { setMsg({ warn: true, text: "The new time didn't save. Check the internet, then try again." }); }
+    }, 900);
+  };
+  if (!row) return null;
+  const small = { all: "unset", cursor: "pointer", color: T.textFaint, fontSize: 12 };
+  return (
+    <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 6, marginTop: 6, fontSize: 13, color: T.textDim }}>
+      {mine ? (
+        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", justifyContent: "center" }}>
+          <label htmlFor="sb-remindat">Reminder on Sundays at</label>
+          <input id="sb-remindat" type="time" value={time} onChange={(e) => changeTime(e.target.value)}
+            style={{ fontFamily: "inherit", fontSize: 16, padding: "4px 8px", background: T.accentSoft, color: T.text, border: `1px solid ${T.cardBorder}`, borderRadius: 8, colorScheme: T === T_DARK ? "dark" : "light" }} />
+          <button className="sb-linkbtn" disabled={busy} onClick={turnOff} style={small}>Turn off</button>
+        </div>
+      ) : (
+        <button className="sb-linkbtn" disabled={busy} onClick={turnOn} style={{ ...small, color: T.accent, fontSize: 13, padding: "4px 8px" }}>{busy ? "Turning on…" : "Remind me on Sundays"}</button>
+      )}
+      {mine && failed && <div role="alert" style={{ color: T.warn, textAlign: "center" }}>The last reminder couldn't be sent.</div>}
+      {msg && <div role="status" style={{ color: msg.warn ? T.warn : T.textDim, textAlign: "center", lineHeight: 1.5, maxWidth: 320 }}>{msg.text}</div>}
+    </div>
+  );
+}
+function RemoteRun({ T, S, onRunning, onCommitted, asked, onAsked, week, weekDone }) {
   const [code, setCode] = useState(() => { try { return localStorage.getItem(REMOTE_CODE_KEY) || ""; } catch (e) { return ""; } });
   const [pairingOpen, setPairingOpen] = useState(false);
   const [typed, setTyped] = useState("");
@@ -7311,7 +7419,7 @@ function RemoteRun({ T, S, onRunning, onCommitted }) {
   // Folds the page's top bar away during a run. A ref, as it is worked out after the early return below.
   const busy = useRef(false);
   busy.current = false;
-  useEffect(() => { onRunning(busy.current); });
+  useEffect(() => { onRunning(busy.current); if (asked && busy.current) onAsked(); }); // or it would ask again once this run ends
   useEffect(() => () => onRunning(false), []);
 
   useEffect(() => {
@@ -7464,6 +7572,8 @@ function RemoteRun({ T, S, onRunning, onCommitted }) {
   // Kept for a while after the end, to see that every step went through.
   const steps = !!(status && status.steps && !(starting && waited < REMOTE_ASK_MS) && (!status.done || Date.now() - status.at < 30 * 60 * 1000));
   const bad = lost || !!(status && status.run && status.done && !status.ok);
+  // Only once the PC's state is in, so it can't be offered over a run that is under way.
+  const offerRun = asked && !!status && !going && !starting;
   return (
     <div style={col}>
       {!!seenAt && (
@@ -7472,7 +7582,16 @@ function RemoteRun({ T, S, onRunning, onCommitted }) {
           <span>{on ? "The PC is on" : asking ? "Checking the PC…" : `The PC is off or asleep, or Chrome is closed. Last on ${lastOn}`}</span>
         </div>
       )}
-      {!going && !(starting && waited < REMOTE_ASK_MS) && <button className="sb-btn-hover" style={S.btnPrimary} onClick={() => send({ type: "start" })}>Run payroll on the home PC</button>}
+      {offerRun && (
+        <div role="group" aria-label="Sunday reminder" style={{ ...col, gap: 8, padding: "18px 16px 12px", boxSizing: "border-box", maxWidth: 340, border: `1px solid ${T.cardBorder}`, borderRadius: 14 }}>
+          <div style={{ fontSize: 18, fontWeight: 600, color: T.text, textAlign: "center" }}>Run this week's payroll?</div>
+          <div style={{ fontSize: 15, color: T.textDim }}>{week}</div>
+          {weekDone && <div style={{ ...line, color: T.warn }}>This week is already committed. Running it again updates it.</div>}
+          <button className="sb-btn-hover" style={{ ...S.btnPrimary, marginTop: 6 }} onClick={() => { onAsked(); send({ type: "start" }); }}>Run payroll</button>
+          <button className="sb-btn-hover" style={S.btnGhost} onClick={onAsked}>Not now</button>
+        </div>
+      )}
+      {!offerRun && !going && !(starting && waited < REMOTE_ASK_MS) && <button className="sb-btn-hover" style={S.btnPrimary} onClick={() => send({ type: "start" })}>Run payroll on the home PC</button>}
       {starting && (
         <div role="status" style={{ ...line, color: waited > 40000 ? T.warn : T.textDim, fontWeight: 600 }}>
           {waited > REMOTE_ASK_MS ? `The PC never answered, so ${sent.type === "start" ? "nothing was started" : "that didn't go through"}. It is off, asleep or offline, or Chrome is closed.`
@@ -7481,15 +7600,15 @@ function RemoteRun({ T, S, onRunning, onCommitted }) {
         </div>
       )}
       {starting && sent.type !== "cancel" && waited < REMOTE_ASK_MS && <RunClock from={sent.at} T={T} />}
-      {steps && <RunSteps status={status} lost={lost} waiting={q ? "Waiting for your answer" : needsPC ? "Waiting for you on the PC" : ""} T={T} />}
+      {steps && !offerRun && <RunSteps status={status} lost={lost} waiting={q ? "Waiting for your answer" : needsPC ? "Waiting for you on the PC" : ""} T={T} />}
       {going && !starting && status.live && <LiveView code={code} run={status.startedAt} T={T} S={S} />}
-      {status && !starting && !q && (!steps || status.done || lost || needsPC) && (
+      {status && !offerRun && !starting && !q && (!steps || status.done || lost || needsPC) && (
         <div role="status" style={{ ...line, color: bad ? T.warn : status.committed ? T.good : T.textDim, fontWeight: 600 }}>
           {lost ? `Nothing heard from the PC for a while. Last: ${status.text}` : status.text}
         </div>
       )}
       {needsPC && <a className="sb-btn-hover" style={{ ...S.btnPrimary, textDecoration: "none" }} {...remoteDesktopLink(navigator.userAgent)}>Open remote desktop</a>}
-      {status && !starting && !q && status.detail && <div style={{ ...line, color: T.textDim, whiteSpace: "pre-line" }}>{status.detail}</div>}
+      {status && !offerRun && !starting && !q && status.detail && <div style={{ ...line, color: T.textDim, whiteSpace: "pre-line" }}>{status.detail}</div>}
       {q && q.text && <div style={{ ...line, color: T.text, fontWeight: 600 }}>{q.text}</div>}
       {q && q.items && !answering && (
         <>
@@ -7542,6 +7661,7 @@ function RemoteRun({ T, S, onRunning, onCommitted }) {
           <button className="sb-btn-hover" style={S.btnGhost} onClick={() => send({ type: "restart" })}>Start again</button>
         </div>
       )}
+      {!going && !starting && <Reminder T={T} />}
       {!going && <button className="sb-linkbtn" onClick={forget} style={{ all: "unset", cursor: "pointer", color: T.textFaint, fontSize: 12 }}>Forget this PC</button>}
     </div>
   );

@@ -334,3 +334,11 @@ survives a refresh, which is the whole point of it.
 Project notes for future work — including the SCHADS rules the calculations
 implement and the traps in the persistence layer — are in
 [`CLAUDE.md`](CLAUDE.md).
+
+## The Sunday reminder
+
+The phone gets a "Payroll is ready to run" notification every Sunday. Tapping it asks before
+anything runs. Change the time or turn it off under **Run payroll on the home PC** in the app.
+
+It is sent by GitHub (Actions → Sunday payroll reminder), using a repo secret named `PUSH_KEY`.
+**Run workflow** there sends one straight away as a test.

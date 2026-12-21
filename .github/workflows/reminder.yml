@@ -1,0 +1,36 @@
+name: Sunday payroll reminder
+
+# Sunday in Victoria is Saturday 13:00/14:00 to Sunday 13:00/14:00 UTC. GitHub starts
+# scheduled jobs late (one to four hours, seen on the keep-alive) and skips some, so there
+# are plenty, and each waits up to five hours for the exact minute. Only one of them sends.
+on:
+  schedule:
+    - cron: '7,37 13-23 * * 6'
+    - cron: '7,37 0-13 * * 0'
+  push:
+    branches: [main]
+    paths: ['.github/reminder/test.txt'] # sends a test
+  workflow_dispatch: {} # so does the Run workflow button
+
+permissions:
+  contents: read
+  actions: write
+
+jobs:
+  remind:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v4
+      # GitHub switches scheduled jobs off after 60 quiet days, which is how the keep-alive
+      # stopped on 19 Nov 2026. Enabling them again is meant to start that count over.
+      - name: Keep the schedules switched on
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: for f in reminder.yml keepalive.yml; do gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/$f/enable"; done
+      - name: Remind
+        env:
+          PUSH_KEY: ${{ secrets.PUSH_KEY }}
+          TEST: ${{ github.event_name != 'schedule' }}
+        run: node .github/reminder/remind.mjs

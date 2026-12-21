@@ -126,6 +126,8 @@ supabase/schema.sql            run this in the SQL Editor. Re-runnable.
 supabase/repair-columns.sql    run if saves start failing
 supabase/lock-down.sql         optional: put the app behind a login (not run)
 .github/workflows/keepalive.yml  6-hourly read + write so Supabase doesn't pause
+.github/workflows/reminder.yml   the Sunday reminder, with .github/reminder/remind.mjs
+sw.js, manifest.webmanifest    the phone's side of it, with icon-180.png and icon-512.png
 robots.txt                     noindex (there is no login — see below)
 archive/                       the pre-online originals, for reference. Do not edit.
 ```
@@ -229,6 +231,10 @@ throw away real unsaved work.
 The workflow fails loudly if the write fails, which is deliberate — a heartbeat
 that has silently stopped is how the database gets paused without anyone
 noticing. `PGRST205` there means `supabase/schema.sql` hasn't been re-run.
+
+**It stopped on 19 Nov 2026**: GitHub had disabled it for inactivity, and nobody was told.
+`reminder.yml` now enables both workflows on every run, which is meant to restart that count
+(not proven). The state is at `api.github.com/repos/trid0n/payroll-app/actions/workflows`.
 
 Two failure modes no amount of workflow tuning fixes: GitHub disables scheduled
 workflows in a repo with 60 days of no activity, and the schedule is best-effort
@@ -1460,6 +1466,25 @@ iPhone it opens in Chrome (`googlechromes://`), at Liam's request.
 
 A whole run from his phone went through live on 20 Dec 2026, updating an existing pay run in 1:08.
 **Not yet seen:** the run carrying on after that sign-in. Nor has a run with the PC locked been tried.
+
+### The Sunday reminder (`.github/reminder/`, `sw.js`)
+
+A notification on Liam's iPhone, 1pm on Sundays unless he changes the time in the app. It
+only asks: tapping it opens **Run this week's payroll?**, and nothing starts until he
+presses Run. He wants to approve every run, so don't make it start one.
+
+- The app (`Reminder` in `index.html`) keeps the time and the phone's push address in
+  `payroll_config`, row `reminder`. The sender writes `reminder-sent`.
+- `remind.mjs` runs on GitHub's schedule, so the PC can be off. **GitHub runs scheduled jobs
+  one to four hours late and skips some**, so jobs start all through Sunday and each waits up to
+  5 hours for the minute, reading the time again as it goes. `claim` lets only one send.
+- The push is empty; `sw.js` writes the words. It must never cache pages (no fetch handler).
+- **The signing key is the repo secret `PUSH_KEY`.** Never put it in the repo or database. The
+  public half is in `index.html` and `remind.mjs`; changing the pair means turning the reminder
+  on again on the phone.
+- A tap leaves a note in the `sb-reminder` cache, which the app picks up as it opens.
+- An iPhone allows this only from the Home Screen icon, hence `manifest.webmanifest`.
+- **To send a test:** change `.github/reminder/test.txt` and push, or press Run workflow.
 
 ### Name matching (`matchNameToRoster`)
 
