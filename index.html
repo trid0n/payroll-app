@@ -4575,6 +4575,15 @@ function App() {
         /* The tick that acknowledges the chosen file, popping in on the upload
            button the instant it is picked. Same overshoot curve as sb-match-pop,
            so the app has one way of saying something landed. */
+        /* A tick box in the app's own look. Still a real checkbox underneath. */
+        .sb-check { appearance: none; -webkit-appearance: none; position: relative; box-sizing: border-box; width: 22px; height: 22px; margin: 0; vertical-align: middle; cursor: pointer;
+          border: 1.5px solid ${T.textFaint}; border-radius: 7px; background: ${T.inputBg}; transition: background 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease; }
+        .sb-check:hover { border-color: ${T.accent}; box-shadow: 0 0 0 3px ${T.accent}2A; }
+        .sb-check:focus-visible { outline: 2px solid ${T.accent}; outline-offset: 3px; }
+        .sb-check:checked { background: ${T.accent}; border-color: ${T.accent}; }
+        .sb-check::after { content: ""; position: absolute; left: 6.5px; top: 2.5px; width: 4px; height: 9px; border: solid ${T.accentContrastText}; border-width: 0 2.2px 2.2px 0; border-radius: 1px;
+          transform: rotate(45deg) scale(0); transition: transform 0.22s cubic-bezier(.3,1.5,.5,1); }
+        .sb-check:checked::after { transform: rotate(45deg) scale(1); }
         .sb-stepspin { animation: sb-rot 0.9s linear infinite; }
         .sb-stepline { animation: sb-stepline 0.35s ease both; }
         @keyframes sb-stepline { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
@@ -7911,7 +7920,7 @@ function OfficialRates({ check, official, looking, onLook, onApply, T, S }) {
             <tbody>
               {rows.map((r) => (
                 <tr key={r.id}>
-                  <td style={{ ...cell, width: 52 }}><input type="checkbox" id={`rate-${r.id}`} checked={on(r)} onChange={(e) => { const yes = e.target.checked; setPicked((p) => ({ ...p, [r.id]: yes })); }} style={{ width: 18, height: 18, accentColor: T.accent, cursor: "pointer" }} /></td>
+                  <td style={{ ...cell, width: 52 }}><input type="checkbox" className="sb-check" id={`rate-${r.id}`} checked={on(r)} onChange={(e) => { const yes = e.target.checked; setPicked((p) => ({ ...p, [r.id]: yes })); }} /></td>
                   <td style={cell}><label htmlFor={`rate-${r.id}`} style={{ cursor: "pointer" }}><strong>{r.group}</strong> {r.label}
                     <div style={{ fontSize: 12, color: r.up ? T.warn : T.textDim }}>{r.up ? "Yours is lower" : "Yours is higher, which is allowed"}</div></label>
                     <div style={{ fontSize: 12, marginTop: 2 }}><a href={guide} style={link} title="Downloads Fair Work's pay guide">Source: {r.source}</a></div></td>
