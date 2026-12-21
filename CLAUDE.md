@@ -2147,8 +2147,9 @@ above the week line; it now has its own block with the same visibility.
   Liam lives on Import, so he asked for every tab folded away — first behind
   "More", then a "Settings" pill, then a cog in the tab row, and now a cog in
   the header's top-right, left of Undo. It turns half a circle and the tab row
-  drops open under the header (`#sb-tab-top`, the CollapseBody `0fr`→`1fr`
-  trick on rows, its margin going with it so a folded row takes no space).
+  drops open under the header (`#sb-tab-top`). The row takes its space
+  at once and the page below (`#sb-below`) slides off it by transform only (`navSlide`); animating its height
+  juddered on Liam's iPhone though it measured smooth here, so don't go back to that.
   **Only the cog folds it** — picking a tab, Import included, leaves it open.
   The cog is drawn filled while you are on any tab but Import with the row
   folded. To drive tabs from a test: click `#sb-navcog`, `finish()` the

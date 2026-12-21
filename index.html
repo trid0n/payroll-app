@@ -2409,6 +2409,30 @@ function App() {
   const [activeTab, setActiveTab] = useState("sec-import");
   // Import is the tab used nearly every time; the rest sit behind one "More" pill.
   const [navMoreOpen, setNavMoreOpen] = useState(false);
+  /* The tabs take their space in one go, and the page below slides off them. Only a transform
+     moves, so a phone does it smoothly; animating the height laid the page out again every
+     frame, which juddered on Liam's iPhone. Closing slides first, then gives up the space. */
+  const [navRow, setNavRow] = useState(false);
+  const navSlide = useRef(null);
+  useLayoutEffect(() => {
+    const below = document.getElementById("sb-below"), row = document.getElementById("sb-tab-top");
+    const was = navSlide.current;
+    if (!navRow) {
+      if (was) { was.cancel(); navSlide.current = null; }
+      if (navMoreOpen) setNavRow(true);
+      return;
+    }
+    const h = row.offsetHeight;
+    const from = was ? new DOMMatrix(getComputedStyle(below).transform).m42 : navMoreOpen ? -h : 0;
+    if (was) was.cancel();
+    const slide = below.animate([{ transform: `translate3d(0, ${from}px, 0)` }, { transform: `translate3d(0, ${navMoreOpen ? 0 : -h}px, 0)` }],
+      { duration: 380, easing: "cubic-bezier(.4,0,.2,1)", fill: "forwards" });
+    navSlide.current = slide;
+    slide.onfinish = () => {
+      if (navSlide.current !== slide) return;
+      if (navMoreOpen) { slide.cancel(); navSlide.current = null; } else setNavRow(false);
+    };
+  }, [navMoreOpen, navRow]);
   const [remoteRunning, setRemoteRunning] = useState(false); // a run started from this phone
   const [toReview, setToReview] = useState(false); // tapped a notification about something to approve
   const [askRun, setAskRun] = useState(0); // when an unanswered Sunday reminder came, 0 for none
@@ -4756,7 +4780,7 @@ function App() {
             <button id="sb-navcog" onClick={() => setNavMoreOpen((o) => !o)} className="sb-navpill" aria-expanded={navMoreOpen}
               aria-controls="sb-tab-top" aria-label={waitingCount ? `Settings, ${waitingCount} to review` : "Settings"} title={waitingCount ? `Settings: ${waitingCount} to review` : "Settings"}
               style={{ ...navPill(activeTab !== "sec-import" && !navMoreOpen), position: "relative", width: 31, height: 31, padding: 0, display: "inline-flex", alignItems: "center", justifyContent: "center", boxSizing: "border-box" }}>
-              <Cog size={15} style={{ transform: navMoreOpen ? "rotate(180deg)" : "rotate(0deg)", transition: "transform 0.45s cubic-bezier(.4,0,.2,1)" }} />
+              <span style={{ display: "inline-flex", willChange: "transform", transform: navMoreOpen ? "rotate(180deg)" : "rotate(0deg)", transition: "transform 0.38s cubic-bezier(.4,0,.2,1)" }}><Cog size={15} /></span>
               {waitingCount > 0 && <span className="sb-waiting" style={{ position: "absolute", top: -6, right: -6 }}>{waitingCount}</span>}
             </button>
             {!IS_PHONE && <><button onClick={undo} disabled={undoStack.length === 0} title="Undo (Ctrl+Z)" style={{ display: "flex", alignItems: "center", gap: 8, background: "rgba(255,255,255,0.06)", border: "1px solid rgba(255,255,255,0.16)", borderRadius: 999, padding: "6px 14px 6px 10px", cursor: undoStack.length === 0 ? "default" : "pointer", color: HEADER_TEXT, fontSize: 12.5, fontWeight: 600, opacity: undoStack.length === 0 ? 0.45 : 1 }}>
@@ -4773,14 +4797,11 @@ function App() {
         {/* The tabs are folded away behind the cog beside Undo (Liam's request):
             Import is the page he lives on, so nothing needs to be on show by
             default. The cog turns half a circle and this row drops open under
-            the header on the CollapseBody 0fr -> 1fr trick; it stays open until
+            the header (see navSlide); it stays open until
             the cog is pressed again — picking a tab, Import included, never folds
-            it. Closed it takes no space at all, so the gap above the pills is padding
-            inside it: a margin moving alongside the height rounded separately and shook. */}
-        <div className="sb-nav" id="sb-tab-top" style={{ maxWidth: 1440, margin: "0 auto", display: "grid",
-             gridTemplateRows: navMoreOpen ? "1fr" : "0fr", opacity: navMoreOpen ? 1 : 0,
-             transition: "grid-template-rows 0.45s cubic-bezier(.4,0,.2,1), opacity 0.45s cubic-bezier(.4,0,.2,1)" }}>
-          <div style={{ overflow: "hidden", minHeight: 0 }}>
+            it. Closed it takes no space at all. */}
+        <div className="sb-nav" id="sb-tab-top" style={{ maxWidth: 1440, margin: "0 auto", height: navRow ? undefined : 0, overflow: "hidden", visibility: navRow ? "visible" : "hidden" }}>
+          <div>
             <div style={{ display: "flex", justifyContent: "center", gap: 6, flexWrap: "wrap", padding: "20px 0 2px" }}>
               {NAV_ITEMS.map((n) => (
                 <button key={n.id} onClick={() => setActiveTab(n.id)} className="sb-navpill" tabIndex={navMoreOpen ? 0 : -1}
@@ -4793,6 +4814,7 @@ function App() {
         </div></div>
       </div>
 
+      <div id="sb-below" style={{ background: T.page }}>
       <div className="sb-pagepad" style={{ maxWidth: 1440, margin: "0 auto", padding: "24px", display: "flex", flexDirection: "column", gap: 18 }}>
         {!storageReady && <div style={{ fontSize: 13, color: T.textDim }}>Loading saved settings…</div>}
         {autoCommitted && <div className="sb-card" style={S.cardStyle}><span style={{ color: T.good, fontSize: 13, fontWeight: 600 }}>{autoCommitted}</span></div>}
@@ -6600,6 +6622,7 @@ function App() {
           </CollapseBody>
         </section>
         )}
+      </div>
       </div>
     </div>
   );
