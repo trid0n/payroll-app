@@ -1288,6 +1288,7 @@ starting a second run. Three phases:
    One that is STP Reported is asked about first, with the differences, and only if there are any.
    In a finished pay run, people with no shifts who are paid nothing the app tracks are left alone (`leaveIdle`): the
    first live check of a reported week (25 Dec 2026) had three, and it offered to correct them, then refused.
+   In a reported week, hours that are out by under 0.05 for a person are left and listed (`closeEnough`, Liam asked).
    Payroller's guide says to press Edit, then report STP again to correct the ATO. **That report is always his.**
    Not seen live: editing a reported week, and what its row says once it is saved.
 2. **app** - the app works **in an unseen page**, see below. The pay maths lives in the

@@ -396,6 +396,13 @@
     return out;
   };
 
+  // In a week the ATO already has, a few hundredths of an hour isn't worth lodging again for (Liam):
+  // hours only, under 0.05 all up for the person. Anything else about them still counts.
+  const closeEnough = (off) => {
+    const gaps = off.map((d) => d.match(/^(?!km |allowance ).*\bhours\b.* from ([\d.]+) to ([\d.]+)$/));
+    return lodged && off.length > 0 && gaps.every(Boolean) && gaps.reduce((a, m) => a + Math.abs(cents(m[1]) - cents(m[2])), 0) < 5;
+  };
+
   const fillCard = async (c, person, rates) => {
     const notes = [];
     const allowances = [...person.breaks, person.sleepovers].map((a) => ({ name: "a break or sleepover", hours: a.units, rate: a.rate }));
@@ -545,7 +552,7 @@
       let wrong = null;
       if (person && !works(person) && leaveIdle && !idlePaid(() => card)) wrong = null;
       else if (!person || !works(person)) wrong = "shouldn't be in this pay run";
-      else try { const off = mismatch(() => card, person, week.kmRates); if (off) wrong = `${off} didn't stay right`; } catch (e) { wrong = "couldn't be read back"; }
+      else try { const off = mismatch(() => card, person, week.kmRates); if (off && !closeEnough(differences(() => card, person, week.kmRates))) wrong = `${off} didn't stay right`; } catch (e) { wrong = "couldn't be read back"; }
       read.set(id, { name, person, wrong });
     }); });
     const all = [...read.values()];
@@ -574,7 +581,10 @@
           if (!paid.length && other.length) asides.push(`${name}: no shifts, but their card has ${other.join(", ")}`);
         } catch (e) { off = ["couldn't be read"]; }
       }
-      else try { off = differences(() => card, person, week.kmRates); } catch (e) { off = ["couldn't be read"]; }
+      else try {
+        off = differences(() => card, person, week.kmRates);
+        if (closeEnough(off)) { asides.push(`${name}: close enough, ${off.map((d) => d.replace(/ from (\S+) to (\S+)$/, " $1 and Jibble has $2")).join(", ")}`); off = []; }
+      } catch (e) { off = ["couldn't be read"]; }
       read.set(id, { name, person, off });
     }); });
     const all = [...read.values()];
@@ -757,6 +767,8 @@
       const res = await attempt(async () => { await exclude(name); return { state: "excluded", notes: had.length ? [`their card had ${had.join(", ")}`] : [] }; }, name);
       return show(line, name, res, res.state === "failed" ? anyway : null);
     }
+    const near = (() => { try { return closeEnough(differences(c, person, week.kmRates)); } catch (e) { return false; } })();
+    if (near) return show(line, name, { state: "done", notes: [] });
     const res = await attempt(() => fillCard(c, person, week.kmRates), name);
     show(line, name, res, res.state === "failed" ? again : null);
   };
