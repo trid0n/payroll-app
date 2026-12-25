@@ -840,7 +840,7 @@
       say("Checking everyone once more…");
       for (const r of await recheck()) show(newLine(), r.name, { state: "failed", notes: [r.wrong] });
     }
-    if (root.querySelector(".bad")) return stop("Not saved. Sort these out, then press Fill again, or press Review yourself if they're fine.");
+    if (root.querySelector(".bad")) return stop(running ? "Not saved, as these need a look. Sort them out in Payroller on the PC, then run it again." : "Not saved. Sort these out, then press Fill again, or press Review yourself if they're fine.");
     say("No problems. Saving…");
     await pace();
     const left = await reviewAndSave();

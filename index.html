@@ -7751,6 +7751,7 @@ function RemoteRun({ T, S, onRunning, onCommitted, asked, onAsked, week, weekEnd
   const [typed, setTyped] = useState("");
   const [choice, setChoice] = useState("");
   const [askEarly, setAskEarly] = useState(false);
+  const [problemSeen, setProblemSeen] = useState(() => { try { return Number(localStorage.getItem("sb_problem_seen")) || 0; } catch (e) { return 0; } });
   const [picks, setPicks] = useState({}); // question id -> answer, until the whole list is sent
   const [status, setStatus] = useState(null);
   const [sent, setSent] = useState(null); // { id, at, type, for } until the PC says it has seen it
@@ -7952,6 +7953,17 @@ function RemoteRun({ T, S, onRunning, onCommitted, asked, onAsked, week, weekEnd
   const quiet = !!(status && status.done && !bad && (status.committed || !status.run));
   // Only once the PC's state is in, so it can't be offered over a run that is under way.
   const offerRun = !!asked && !!status && !going && !starting;
+  // A run that went wrong pops up once (Liam), unless stopping it was his own choice. The same
+  // words stay under the steps afterwards.
+  const wentWrongAt = !bad || starting || askEarly || offerRun || /^Cancelled|^Stopped: (nothing was changed|cancelled)|reported to the ATO, and nothing was changed/i.test(status.text) ? 0 : lost ? status.at : status.endedAt || status.at;
+  const showProblem = wentWrongAt > problemSeen && Date.now() - wentWrongAt < 12 * 60 * 60 * 1000;
+  const closeProblem = () => { setProblemSeen(wentWrongAt); try { localStorage.setItem("sb_problem_seen", String(wentWrongAt)); } catch (e) { /* it shows again next time */ } };
+  const wrongText = lost ? `Nothing heard from the PC for a while. Last: ${status.text}` : status ? status.text : "";
+  const wrongList = status && status.detail && (
+    <ul style={{ listStyle: "none", margin: 0, padding: 0, width: "100%", maxWidth: 340, textAlign: "left", fontSize: 13.5, lineHeight: 1.45, color: T.text }}>
+      {status.detail.split("\n").filter(Boolean).map((d, n) => <li key={n} style={{ padding: "8px 0", borderTop: `1px solid ${T.divider}`, overflowWrap: "anywhere" }}>{d}</li>)}
+    </ul>
+  );
   const wide = { flex: 1, justifyContent: "center", minHeight: 44, whiteSpace: "nowrap" };
   const stopOrAgain = going && !(starting && waited < REMOTE_ASK_MS) && (
     <div style={{ display: "flex", gap: 10, marginTop: 6, width: "100%", maxWidth: 340 }}>
@@ -8009,12 +8021,21 @@ function RemoteRun({ T, S, onRunning, onCommitted, asked, onAsked, week, weekEnd
       {going && !starting && status.live && <LiveView code={code} run={status.startedAt} T={T} S={S} />}
       {status && !quiet && !offerRun && !starting && !q && !needsPC && (!steps || status.done || lost) && (
         <div role="status" style={{ ...line, color: bad ? T.warn : T.textDim, fontWeight: 600 }}>
-          {lost ? `Nothing heard from the PC for a while. Last: ${status.text}` : status.text}
+          {wrongText}
         </div>
       )}
       {/* What a week done before turned out to need, kept with the finished steps. */}
       {steps && quiet && !offerRun && !starting && status.result && <div role="status" style={{ ...line, fontWeight: 600, color: status.same ? T.textDim : T.text, whiteSpace: "pre-line" }}>{status.result}</div>}
-      {status && !quiet && !offerRun && !starting && !q && !needsPC && status.detail && <div style={{ ...line, color: T.textDim, whiteSpace: "pre-line" }}>{status.detail}</div>}
+      {status && !quiet && !offerRun && !starting && !q && !needsPC && (bad ? wrongList : status.detail && <div style={{ ...line, color: T.textDim, whiteSpace: "pre-line" }}>{status.detail}</div>)}
+      {showProblem && (
+        <AskBox key="problem" T={T}>
+          <div style={{ fontSize: 17, fontWeight: 600, textAlign: "center" }}>{lost ? "The PC has gone quiet" : status.uncommitted ? "Saved, but not committed" : "Payroll didn't finish"}</div>
+          <div role="alert" style={{ ...line, fontSize: 14.5, color: T.warn, fontWeight: 600, whiteSpace: "pre-line" }}>{wrongText}</div>
+          {wrongList}
+          <a className="sb-btn-hover" style={{ ...S.btnSecondary, textDecoration: "none" }} {...remoteDesktopLink(navigator.userAgent)}>Open remote desktop</a>
+          <button className="sb-btn-hover" style={S.btnPrimary} onClick={closeProblem}>OK</button>
+        </AskBox>
+      )}
       {(q || needsPC) && (
         <AskBox key={q ? q.id : "pc"} T={T} foot={q && q.items && !answering ? (() => {
           const left = q.items.filter((i) => !picks[i.id]).length;
