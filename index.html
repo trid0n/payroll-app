@@ -7886,8 +7886,8 @@ function RemoteRun({ T, S, onRunning, onCommitted, asked, onAsked, week, weekEnd
   const col = { display: "flex", flexDirection: "column", alignItems: "center", gap: 12, width: "100%" };
   const weekDone = weekSheets.length > 0;
   // Only what is known: a week the extension saved, or one whose payslips matched. The last run counts
-  // too, for one saved but not committed. A week typed into Payroller by hand shows a cross.
-  const inPayroller = weekSheets.some((s) => s.inPayroller) || !!(status && status.run && (status.committed || status.uncommitted)
+  // too, for one saved but not committed, or one it stopped at because the ATO already has it. A week typed into Payroller by hand shows a cross.
+  const inPayroller = weekSheets.some((s) => s.inPayroller) || !!(status && status.run && (status.committed || status.uncommitted || /already reported to the ATO/.test(status.text))
     && lastCompletedWeekEnd(localTodayISO(new Date(status.startedAt))) === weekEnd);
   const has = (name, yes) => <span role="img" aria-label={`${name}: ${yes ? "yes" : "not yet"}`} style={{ display: "inline-flex", alignItems: "center", gap: 5, color: T.textDim, fontWeight: 600 }}>{name} {yes ? <Check size={16} style={{ color: T.tickGreen, strokeWidth: 3 }} /> : <X size={16} style={{ color: T.danger, strokeWidth: 3 }} />}</span>;
   const thisWeek = (
