@@ -258,6 +258,18 @@
     }
   };
 
+  // What a card pays that the app keeps track of, and anything else on it that isn't 0, in words.
+  const TRACKED = /\.psl\.\d+\.(h|r|eh\.\d+\.\w+|alw\.\d+\.\w+)$/;
+  const paysTracked = (c) => [
+    ...(num(hourInput(c).value) ? [`${hourInput(c).value} ordinary hours`] : []),
+    ...extraRows(c).filter((r) => num(r.hours.value)).map((r) => `${r.hours.value}h ${r.name.value}`),
+    ...allowanceRows(c).filter((r) => num(r.units.value) && (r.type === BREAK_TYPE || r.type === KM_TYPE)).map((r) => `${r.units.value} x $${r.rate.value}`),
+  ];
+  const paysOther = (c) => [
+    ...untracked(c).map((r) => `${r.type} ${r.units.value} x $${r.rate.value}`),
+    ...fields(c).filter((i) => !TRACKED.test(i.name) && num(i.value)).map((i) => `"${i.name.replace(/^.*?\.psl\.\d+\./, "")}" ${i.value}`),
+  ];
+
   const crossing = (person) => person.km.under > 0 && person.km.over > 0;
   const kmWanted = (person, rates) => {
     const { under, over } = person.km;
@@ -531,7 +543,8 @@
       if (read.has(id)) return;
       const person = matchPerson(name, week.people);
       let wrong = null;
-      if (!person || !works(person)) wrong = "shouldn't be in this pay run";
+      if (person && !works(person) && leaveIdle && !idlePaid(() => card)) wrong = null;
+      else if (!person || !works(person)) wrong = "shouldn't be in this pay run";
       else try { const off = mismatch(() => card, person, week.kmRates); if (off) wrong = `${off} didn't stay right`; } catch (e) { wrong = "couldn't be read back"; }
       read.set(id, { name, person, wrong });
     }); });
@@ -546,14 +559,21 @@
   /* Reads a pay run that is already there against the app, changing nothing. One line per
      person who differs. pay is what the View screen says the flat-tax person was paid. */
   const checkExisting = async (pay) => {
-    const read = new Map();
+    const read = new Map(), asides = [];
     await sweep(() => { cards().forEach((card) => {
       const id = card.dataset.testid, name = cardName(card);
       if (read.has(id)) return;
       const person = matchPerson(name, week.people);
       let off;
       if (!person) off = ["the timesheet app doesn't know this name"];
-      else if (!works(person)) off = ["no shifts, but in the pay run"];
+      else if (!works(person)) {
+        // Being on the list at nothing pays nothing. A payment the app doesn't track was put there by a person.
+        try {
+          const paid = paysTracked(() => card), other = paysOther(() => card);
+          off = paid.length ? [`no shifts, but paid ${paid.join(", ")}`] : [];
+          if (!paid.length && other.length) asides.push(`${name}: no shifts, but their card has ${other.join(", ")}`);
+        } catch (e) { off = ["couldn't be read"]; }
+      }
       else try { off = differences(() => card, person, week.kmRates); } catch (e) { off = ["couldn't be read"]; }
       read.set(id, { name, person, off });
     }); });
@@ -569,7 +589,7 @@
       if (!pay) hers.off.push("tax couldn't be read");
       else if (cents(pay.tax) !== cents(target)) hers.off.push(`tax from ${money(pay.tax)} to ${money(target)}`);
     }
-    return all.filter((r) => r.off.length).map((r) => `${r.name}: ${r.off.join(", ")}`);
+    return { off: all.filter((r) => r.off.length).map((r) => `${r.name}: ${r.off.join(", ")}`), asides };
   };
 
   /* The STP declaration: its "Report" button signs it and lodges with the ATO, so
@@ -710,6 +730,10 @@
   };
 
   const works = (p) => p.works !== false;
+  // In a pay run finished before, somebody with no shifts stays as they are unless they are
+  // paid hours, breaks or km: excluding them now would change a week that is already right.
+  let leaveIdle = false;
+  const idlePaid = (c) => { try { return paysTracked(c).length > 0; } catch (e) { return true; } };
   const runOne = async (name, line, { mayExclude = true, force = false } = {}) => {
     const person = matchPerson(name, week.people);
     const again = { label: "Try again", run: () => runOne(name, line, { mayExclude, force }) };
@@ -718,16 +742,17 @@
     if (!onPage(name) && !(await sweep(() => onPage(name)))) return show(line, name, { state: "skipped", notes: ["no longer in this pay run"] });
     if (!hourInput(c) || !rateInput(c)) return show(line, name, { state: "skipped", notes: ["open their card first, it is collapsed"] }, again);
     if (!works(person)) {
+      if (leaveIdle && !idlePaid(c)) return show(line, name, { state: "excluded", notes: [] }); // says nothing
       // Leftover hours, breaks and km go with them, and are listed. Leave, or a kind
       // of payment the app doesn't track, may be on purpose, so that needs a click.
-      const other = untracked(c).length || fields(c).some((i) => !/\.psl\.\d+\.(h|r|eh\.\d+\.\w+|alw\.\d+\.\w+)$/.test(i.name));
+      const other = untracked(c).length || fields(c).some((i) => !TRACKED.test(i.name));
       const had = [
         ...(num(hourInput(c).value) ? [`${hourInput(c).value} ordinary hours`] : []),
         ...extraRows(c).map((r) => `${r.hours.value || 0}h ${r.name.value}`),
         ...allowanceRows(c).filter((r) => num(r.units.value)).map((r) => `${r.units.value} x $${r.rate.value}`),
       ];
       const anyway = { label: "Exclude anyway", run: () => runOne(name, line, { force: true }) };
-      if (!force && other) return show(line, name, { state: "skipped", notes: ["no shifts this week, but their card has leave or another payment on it"] }, anyway);
+      if (!force && other) return show(line, name, { state: "skipped", notes: [`no shifts this week, but their card has leave or another payment on it${paysOther(c).length ? `: ${paysOther(c).join(", ")}` : ""}`] }, anyway);
       if (!force && !mayExclude) return show(line, name, { state: "skipped", notes: ["no shifts this week"] }, anyway);
       const res = await attempt(async () => { await exclude(name); return { state: "excluded", notes: had.length ? [`their card had ${had.join(", ")}`] : [] }; }, name);
       return show(line, name, res, res.state === "failed" ? anyway : null);
@@ -1110,20 +1135,21 @@
   const isLodged = (r) => /STP|report|lodg/i.test(r.status);
   const wantsFixing = async (pay, finishedRun) => {
     say("Checking the pay run that's already there…");
-    const off = await checkExisting(pay);
+    const { off, asides } = await checkExisting(pay);
+    const also = asides.length ? `\n\nLeft as they are:\n${asides.join("\n")}` : "";
     if (!off.length && finishedRun) {
-      await ask({ type: "run-result", same: true });
+      await ask({ type: "run-result", same: true, text: also });
       savedWeek = !!week.record;
       // The app still takes the week in, in case its own copy is older.
       if (week.record) await chrome.storage.local.set({ saved: { sentAt: week.sentAt, record: week.record } });
       finished = true;
-      say("Checked. Payroller already has everything right, so nothing was changed.", "ok");
+      say(`Checked. Payroller already has everything right, so nothing was changed.${also}`, "ok");
       await goToList().catch(() => {}); // nothing was typed, so there is nothing to lose
       return false;
     }
     const list = off.join("\n");
     if (lodged && !(await okToGoOn(`This week is already reported to the ATO, and it doesn't match Jibble:\n\n${list}\n\nCorrect it? You'd then need to report STP again in Payroller.`))) fail("the week is already reported to the ATO, and nothing was changed");
-    await ask({ type: "run-result", same: false, text: list && `Corrected:\n${list}${lodged ? "\n\nNow report STP again in Payroller, so the ATO gets the corrections." : ""}` });
+    await ask({ type: "run-result", same: false, text: list && `Corrected:\n${list}${also}${lodged ? "\n\nNow report STP again in Payroller, so the ATO gets the corrections." : ""}` });
     return true;
   };
   const openNew = async (run) => {
@@ -1187,6 +1213,7 @@
       await pace();
       const old = there()[0], finishedRun = !!old && (old.status === "Saved" || isLodged(old));
       lodged = !!old && isLodged(old);
+      leaveIdle = finishedRun;
       const pay = old ? await openExisting(old, run, week.people.find((p) => p.flatTax && works(p))) : await openNew(run);
       await staffSettled();
       stopIfRefused(); // part of the pay run may not have loaded

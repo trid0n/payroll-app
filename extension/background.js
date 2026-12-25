@@ -684,7 +684,7 @@ const handleRun = async (msg, tab) => {
     }
     // What a week done before turned out to need. Before the app hears of it, as it can commit first.
     if (msg.type === "run-result") {
-      await report({ same: !!msg.same, result: msg.same ? "Checked. Payroller already had everything right, so nothing was changed." : msg.text || "",
+      await report({ same: !!msg.same, result: msg.same ? "Checked. Payroller already had everything right, so nothing was changed." + (msg.text || "") : msg.text || "",
         ...(msg.same ? { steps: (old) => ({ ...reach("commit", { t: "" })(old), save: { s: "skip", t: "Nothing needed changing" } }) } : {}) });
       return true;
     }
