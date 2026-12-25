@@ -1280,9 +1280,14 @@ extension's toolbar icon (`icon.png`, the bird cropped from `logo.png`) does it.
 starting a second run. Three phases:
 
 1. **check** - Payroller's pay runs list is read first, at Liam's request, before
-   anything is changed. If the week is there it shows the status and total and waits for
-   **OK, carry on**. Once OK'd, that pay run is edited; a second is never made. One that
-   is STP Reported is a stop, not a question, as it has gone to the ATO.
+   anything is changed. If the week is there, that pay run is used; a second is never made.
+   It no longer asks first: Liam wanted a week done before **checked, and only what is wrong
+   corrected**. `checkExisting` reads every card against the app before anything is typed. Nothing
+   wrong means nothing is saved, and the app still takes the week in. What was corrected is listed on
+   the phone (`status.result`).
+   One that is STP Reported is asked about first, with the differences, and only if there are any.
+   Payroller's guide says to press Edit, then report STP again to correct the ATO. **That report is always his.**
+   Not seen live: editing a reported week, and what its row says once it is saved.
 2. **app** - the app works **in an unseen page**, see below. The pay maths lives in the
    app, so it has to be loaded somewhere: don't copy the engine into the extension.
    A week already on screen is used as it is, since it may have been corrected by hand.

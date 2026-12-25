@@ -461,7 +461,7 @@ const liveTab = async () => {
 const startRun = async (remote, pressedAt = Date.now(), week = lastWeek()) => {
   await closeHidden(); // one may still be waiting to commit; the week is kept and offered again
   chrome.power.requestKeepAwake("display"); // Payroller only draws its page while the screen is on
-  await report({ run: true, text: "Looking at Payroller…", detail: "", question: null, done: false, ok: false, uncommitted: false, committed: 0, startedAt: Math.min(pressedAt, Date.now()), weekEnd: week.to, live: true,
+  await report({ run: true, text: "Looking at Payroller…", detail: "", question: null, done: false, ok: false, uncommitted: false, committed: 0, same: false, result: "", startedAt: Math.min(pressedAt, Date.now()), weekEnd: week.to, live: true,
     steps: () => ({ pay: { s: "now", t: "Opening it on the PC…" }, jibble: { s: "now", t: "Opening it on the PC…" }, app: { s: "wait" }, fill: { s: "wait" }, save: { s: "wait" }, commit: { s: "wait" } }) });
   const run = { id: Date.now(), ...week, phase: "check", steps: [], remote };
   await openPayRuns(run);
@@ -682,6 +682,12 @@ const handleRun = async (msg, tab) => {
       await report({ text: msg.text, steps: reach(k, { t: msg.text, n, of, who }) });
       return true;
     }
+    // What a week done before turned out to need. Before the app hears of it, as it can commit first.
+    if (msg.type === "run-result") {
+      await report({ same: !!msg.same, result: msg.same ? "Checked. Payroller already had everything right, so nothing was changed." : msg.text || "",
+        ...(msg.same ? { steps: (old) => ({ ...reach("commit", { t: "" })(old), save: { s: "skip", t: "Nothing needed changing" } }) } : {}) });
+      return true;
+    }
     if (msg.type === "run-ask" && msg.question.kind === "code") { await askCode({ ...msg.question, tab: tab.id }, run); return true; }
     if (msg.type === "run-ask") { await report({ question: { ...msg.question, tab: tab.id } }); poll(); return true; }
     if (msg.type === "run-answered") { endMail(); await report({ question: null }); return true; }
@@ -692,7 +698,7 @@ const handleRun = async (msg, tab) => {
       return true;
     }
     if (msg.type === "run-checked" && run.phase === "check") {
-      await report({ text: "Working out the hours…", steps: (old) => ({ ...reach("app", { t: "Opening the timesheet app…" })(old), pay: { s: "done", t: msg.approved ? "This week's pay run will be updated" : "No pay run for this week yet" } }) });
+      await report({ text: "Working out the hours…", steps: (old) => ({ ...reach("app", { t: "Opening the timesheet app…" })(old), pay: { s: "done", t: msg.approved ? "Already there, so it will be checked" : "No pay run for this week yet" } }) });
       await openApp({ ...run, approved: !!msg.approved });
       return true;
     }
@@ -701,8 +707,8 @@ const handleRun = async (msg, tab) => {
       else {
         await endRun();
         if (await appIsHidden()) chrome.alarms.create("app-commits", { delayInMinutes: 1 }); // in case it never does
-        const { committed } = await getStatus(); // the app can get there first
-        await report({ ...(committed ? {} : { text: "Saved in Payroller. Committing the week in the timesheet app…", steps: reach("commit", { t: "Adding it to Km's History…" }) }), detail: msg.detail, question: null, ok: true });
+        const { committed, same } = await getStatus(); // the app can get there first
+        await report({ ...(committed ? {} : { text: `${same ? "Payroller already had everything right." : "Saved in Payroller."} Committing the week in the timesheet app…`, steps: (old) => ({ ...reach("commit", { t: "Adding it to Km's History…" })(old), ...(same ? { save: old.save } : {}) }) }), detail: msg.detail, question: null, ok: true });
       }
       return true;
     }
@@ -715,7 +721,7 @@ const handle = async (msg, tab, own) => {
   if (msg.type.startsWith("pair-")) return own ? pairing(msg.type) : null;
   if (msg.type === "run-committed") {
     const s = await getStatus();
-    if (s.uncommitted || !s.done && (s.ok || (await getRun())?.phase === "fill")) await report({ text: `Saved in Payroller. ${msg.text}`, done: true, ok: true, uncommitted: false, committed: Date.now(), steps: (old) => ({ ...reach("commit")(old), commit: { s: "done", t: "" } }) });
+    if (s.uncommitted || !s.done && (s.ok || (await getRun())?.phase === "fill")) await report({ text: `${s.same ? "Payroller already had everything right." : "Saved in Payroller."} ${msg.text}`, done: true, ok: true, uncommitted: false, committed: Date.now(), steps: (old) => ({ ...reach("commit")(old), ...(s.same ? { save: old.save } : {}), commit: { s: "done", t: "" } }) });
     // The week went in behind any app that is open, and an edit there would undo it.
     if (tab?.id === HIDDEN) for (const t of await chrome.tabs.query({ url: `${APP}*` })) await toApp(t.id, { type: "refresh" });
     const now = await getRun();

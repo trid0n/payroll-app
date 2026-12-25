@@ -7990,7 +7990,7 @@ function RemoteRun({ T, S, onRunning, onCommitted, asked, onAsked, week, weekEnd
         <AskBox T={T}>
           <div style={{ fontSize: 17, fontWeight: 600, textAlign: "center" }}>Run {earlyWeek} early?</div>
           <div style={{ ...line, fontSize: 14, color: T.textDim }}>{alive && alive.early
-            ? "That week isn't finished, so any shifts still to come won't be in it. Run it again on Sunday to add them. Don't report it to the ATO before then, or it can't be updated."
+            ? "That week isn't finished, so any shifts still to come won't be in it. Run it again on Sunday to add them. If you report it to the ATO before then, you'll need to report it again."
             : "The extension on the PC needs updating first. The setup guide shows how."}</div>
           {alive && alive.early && <button className="sb-btn-hover" style={S.btnPrimary} onClick={() => { setAskEarly(false); send({ type: "start", early: earlyEnd }); }}>Run it early</button>}
           <button className="sb-btn-hover" style={S.btnSecondary} onClick={() => setAskEarly(false)}>{alive && alive.early ? "Not now" : "OK"}</button>
@@ -8012,6 +8012,8 @@ function RemoteRun({ T, S, onRunning, onCommitted, asked, onAsked, week, weekEnd
           {lost ? `Nothing heard from the PC for a while. Last: ${status.text}` : status.text}
         </div>
       )}
+      {/* What a week done before turned out to need, kept with the finished steps. */}
+      {steps && quiet && !offerRun && !starting && status.result && <div role="status" style={{ ...line, fontWeight: 600, color: status.same ? T.textDim : T.text, whiteSpace: "pre-line" }}>{status.result}</div>}
       {status && !quiet && !offerRun && !starting && !q && !needsPC && status.detail && <div style={{ ...line, color: T.textDim, whiteSpace: "pre-line" }}>{status.detail}</div>}
       {(q || needsPC) && (
         <AskBox key={q ? q.id : "pc"} T={T} foot={q && q.items && !answering ? (() => {

@@ -358,6 +358,32 @@
     return null;
   };
 
+  /* The same comparison in words, for a pay run that is already there: every figure that
+     differs, with what it is and what it should be. Rows at 0 pay nothing, and the order of
+     the rows makes no odds, so neither is worth saving a finished pay run again for. */
+  const differences = (c, person, rates) => {
+    const have = new Map(), want = new Map();
+    const add = (to, label, units) => { if (units) to.set(label, Math.round(((to.get(label) || 0) + units) * 100) / 100); };
+    const usd = (r) => `$${(cents(r) / 100).toFixed(2)}`;
+    // Rates within a cent are the same one: Payroller holds some as 21.80998.
+    const allowed = [...person.breaks, person.sleepovers].map((a) => a.rate);
+    const rate = (r, list) => usd(list.find((x) => sameRate(x, r)) ?? r);
+    add(have, "ordinary hours", num(hourInput(c).value)); add(want, "ordinary hours", num(person.hourly.hours));
+    const extraRates = person.extra.map((x) => x.rate), kmRates = [rates.underTaxable, rates.underExempt, rates.over];
+    for (const r of extraRows(c)) add(have, `${r.name.value || "unnamed"} hours at ${rate(r.rate.value, extraRates)}${r.option === "Ordinary hours" ? "" : ` (${r.option})`}`, num(r.hours.value));
+    for (const x of person.extra) add(want, `${x.name} hours at ${rate(x.rate, extraRates)}`, num(x.hours));
+    for (const r of kmRows(c)) add(have, `km at ${rate(r.rate.value, kmRates)}${r.option === (sameRate(r.rate.value, rates.underExempt) ? KM_EXEMPT : KM_TAXED) ? "" : ` (${r.option})`}`, num(r.units.value));
+    for (const w of kmWanted(person, rates)) add(want, `km at ${rate(w.rate, kmRates)}`, w.units);
+    for (const r of generalRows(c)) {
+      const sleep = person.sleepovers.units && sameRate(r.rate.value, person.sleepovers.rate); // its tax option isn't known for sure
+      add(have, `allowance at ${rate(r.rate.value, allowed)}${sleep || r.option === BREAK_TAX ? "" : ` (${r.option})`}`, num(r.units.value));
+    }
+    for (const a of [...person.breaks, person.sleepovers]) add(want, `allowance at ${rate(a.rate, allowed)}`, a.units);
+    const out = [...new Set([...want.keys(), ...have.keys()])].filter((k) => have.get(k) !== want.get(k)).map((k) => `${k} from ${have.get(k) || 0} to ${want.get(k) || 0}`);
+    if (rateDiffers(c, person)) out.push(`ordinary rate from ${usd(rateInput(c).value)} to ${usd(person.hourly.rate)}`);
+    return out;
+  };
+
   const fillCard = async (c, person, rates) => {
     const notes = [];
     const allowances = [...person.breaks, person.sleepovers].map((a) => ({ name: "a break or sleepover", hours: a.units, rate: a.rate }));
@@ -517,6 +543,35 @@
     return all.filter((r) => r.wrong);
   };
 
+  /* Reads a pay run that is already there against the app, changing nothing. One line per
+     person who differs. pay is what the View screen says the flat-tax person was paid. */
+  const checkExisting = async (pay) => {
+    const read = new Map();
+    await sweep(() => { cards().forEach((card) => {
+      const id = card.dataset.testid, name = cardName(card);
+      if (read.has(id)) return;
+      const person = matchPerson(name, week.people);
+      let off;
+      if (!person) off = ["the timesheet app doesn't know this name"];
+      else if (!works(person)) off = ["no shifts, but in the pay run"];
+      else try { off = differences(() => card, person, week.kmRates); } catch (e) { off = ["couldn't be read"]; }
+      read.set(id, { name, person, off });
+    }); });
+    const all = [...read.values()];
+    for (const p of week.people.filter(works)) {
+      const n = all.filter((r) => r.person === p).length;
+      if (n !== 1) all.push({ name: p.names[0], person: p, off: [n ? "in the pay run twice" : "has shifts, but isn't in the pay run"] });
+    }
+    const taxed = week.people.find((x) => x.flatTax && works(x)), hers = taxed && all.find((r) => r.person === taxed);
+    // Only once her pay is right, as the tax follows from it.
+    if (hers && !hers.off.length) {
+      const target = pay && Math.round(pay.gross * taxed.flatTax);
+      if (!pay) hers.off.push("tax couldn't be read");
+      else if (cents(pay.tax) !== cents(target)) hers.off.push(`tax from ${money(pay.tax)} to ${money(target)}`);
+    }
+    return all.filter((r) => r.off.length).map((r) => `${r.name}: ${r.off.join(", ")}`);
+  };
+
   /* The STP declaration: its "Report" button signs it and lodges with the ATO, so
      the only thing ever pressed here is the X, known by having no words and sitting
      on the title's own line, to its right. */
@@ -597,14 +652,14 @@
       button:disabled { opacity: .5; cursor: default }
       .s { padding: 2px 8px; background: #fff; color: #2a5fa8; font-size: 12px; margin-top: 4px }
       .r { border-top: 1px solid #e5e7eb; padding: 7px 0 } .r:empty { display: none } .out { margin-top: 10px }
-      .n { color: #4b5563; font-size: 12px } .ok { color: #1e7a4a } .warn { color: #b5502e }
+      .msg { white-space: pre-line } .n { color: #4b5563; font-size: 12px } .ok { color: #1e7a4a } .warn { color: #b5502e }
     </style>
     <div class="p"><b>Fill from timesheet</b><div class="w"></div><button class="go">Fill and save this pay run</button><div class="msg" style="margin-top:8px"></div><div class="out"></div><button class="s close" style="display:none">Close</button></div>`;
   const $ = (q) => root.querySelector(q);
   const HINT = "Keep this tab open and don't scroll while it fills. It saves by itself if nothing needs a look. Payslips are not sent.";
   let week = null, busy = false, maySubmit = false, finished = false, asking = false;
   // What a paired phone is shown: only the newest line, at most every 1.5 seconds.
-  let running = false, savedWeek = false, noteText = "", noteTimer = null;
+  let running = false, savedWeek = false, lodged = false, noteText = "", noteTimer = null;
   // Which of the phone's steps this is, and how far through. The tax is set by filling and
   // saving a second time, and that all belongs to its own step.
   let stage = null, taxing = false;
@@ -716,7 +771,7 @@
     savedWeek = !!week.record;
     if (week.record) await chrome.storage.local.set({ saved: { sentAt: week.sentAt, record: week.record } });
     const commit = week.record ? "The timesheet app commits the week, next time it is open if it is closed now." : "Commit the week in the timesheet app yourself.";
-    say(`Saved, no problems.${tax} ${commit} Payslips not sent and STP not reported yet.${left} (${total - done.before} requests to Payroller)`, "ok");
+    say(`Saved, no problems.${tax} ${commit} Payslips not sent${lodged ? ". Report STP again in Payroller, so the ATO gets the corrections." : " and STP not reported yet."}${left} (${total - done.before} requests to Payroller)`, "ok");
   };
   // Null unless the list shows the week as saved. Whatever stopped it has been said.
   const fillOnce = async () => {
@@ -767,7 +822,7 @@
     finished = true; // keeps the panel up, as the cards are gone from here on
     // Saved is only believed once the list says so, for this week and this total.
     const end = week.payWeekEnd || week.dateTo;
-    const listed = await until(() => payRows().find((r) => r.ending === end && r.status === "Saved" && (!reviewGross || r.cells.includes(reviewGross))), 20000);
+    const listed = await until(() => payRows().find((r) => r.ending === end && (lodged ? reviewGross : r.status === "Saved") && (!reviewGross || r.cells.includes(reviewGross))), 20000);
     if (!listed) return stop(`Save was pressed, but the pay runs list doesn't show ${week.label} as Saved${reviewGross ? ` at ${reviewGross}` : ""}. Check it there, then commit the week in the timesheet app yourself.${left}`);
     return { left, before };
   };
@@ -795,6 +850,9 @@
     const rows = payRows().filter((r) => r.ending === run.to);
     if (rows.length !== 1) fail("couldn't find this week in the pay runs list");
     await openView(rows[0], run);
+    return (await payShown(person)) || fail("couldn't read their pay on the saved pay run");
+  };
+  const payShown = (person) => {
     const read = () => {
       for (const t of document.querySelectorAll("table")) {
         const heads = [...t.querySelectorAll("th")].map((h) => h.textContent.trim());
@@ -807,7 +865,7 @@
       }
       return null;
     };
-    return (await until(read, 15000)) || fail("couldn't read their pay on the saved pay run");
+    return until(read, 15000);
   };
 
   const setTemplateTax = async (person, target) => {
@@ -863,7 +921,7 @@
     say(`Saving the pay run again with ${who}'s tax…`);
     await pace();
     const rows = payRows().filter((r) => r.ending === run.to);
-    if (rows.length !== 1 || rows[0].status !== "Saved") fail("the pay run isn't in the list as Saved any more");
+    if (rows.length !== 1 || !(lodged || rows[0].status === "Saved")) fail("the pay run isn't in the list as Saved any more");
     await openExisting(rows[0], run);
     await staffSettled();
     const lines = [...$(".out").childNodes];
@@ -1037,12 +1095,36 @@
     if (!p) fail("couldn't read the dates on the pay run that's already there");
     if (!sameWeek(p, run)) fail(`the pay run that opened is for ${p.text}, not ${week.label}. Nothing was changed`);
   };
-  const openExisting = async (found, run) => {
+  const openExisting = async (found, run, taxed) => {
     await openView(found, run);
+    const pay = taxed ? await payShown(taxed) : null;
     await pace(); // opening it can be a burst of its own
     if (!editButton()) fail("the Edit button went away before it could be pressed");
     press(editButton());
     if (!(await until(() => cards().length, 45000))) fail("Edit was pressed, but the pay run didn't open");
+    return pay;
+  };
+  /* A week done before is checked, and only what is wrong is put right (Liam). True once
+     there is something to correct and it may go ahead. One already reported to the ATO is
+     asked about first, as correcting it means reporting it again, which is his to do. */
+  const isLodged = (r) => /STP|report|lodg/i.test(r.status);
+  const wantsFixing = async (pay, finishedRun) => {
+    say("Checking the pay run that's already there…");
+    const off = await checkExisting(pay);
+    if (!off.length && finishedRun) {
+      await ask({ type: "run-result", same: true });
+      savedWeek = !!week.record;
+      // The app still takes the week in, in case its own copy is older.
+      if (week.record) await chrome.storage.local.set({ saved: { sentAt: week.sentAt, record: week.record } });
+      finished = true;
+      say("Checked. Payroller already has everything right, so nothing was changed.", "ok");
+      await goToList().catch(() => {}); // nothing was typed, so there is nothing to lose
+      return false;
+    }
+    const list = off.join("\n");
+    if (lodged && !(await okToGoOn(`This week is already reported to the ATO, and it doesn't match Jibble:\n\n${list}\n\nCorrect it? You'd then need to report STP again in Payroller.`))) fail("the week is already reported to the ATO, and nothing was changed");
+    await ask({ type: "run-result", same: false, text: list && `Corrected:\n${list}${lodged ? "\n\nNow report STP again in Payroller, so the ATO gets the corrections." : ""}` });
+    return true;
   };
   const openNew = async (run) => {
     const buttons = () => [...document.querySelectorAll("button")].filter((b) => b.textContent.trim() === "New pay run" && seen(b));
@@ -1095,13 +1177,7 @@
       const there = () => payRows().filter((r) => r.ending === run.to);
       const nice = there()[0]?.cells[0].replace(/^.*Ending /, "");
       if (there().length > 1) fail(`there are two pay runs ending ${nice}. Nothing was changed`);
-      if (there().length && /STP|report|lodg/i.test(there()[0].status)) fail(`the pay run ending ${nice} is already reported to the ATO (${there()[0].status}), so it was left alone`);
-      let approved = run.approved;
-      if (there().length && !approved) {
-        approved = await okToGoOn(`There is already a pay run ending ${nice} (${there()[0].status}, ${there()[0].cells[2]}). If you carry on, it is changed to match Jibble. No second one is made.`);
-        if (!approved) fail("nothing was changed");
-      }
-      if (run.phase === "check") { running = false; parkedAt = performance.now(); await ask({ type: "run-checked", approved }); return; }
+      if (run.phase === "check") { running = false; parkedAt = performance.now(); await ask({ type: "run-checked", approved: there().length > 0 }); return; }
 
       await refresh();
       if (!week || week.payWeekEnd !== run.to) fail("the week from the timesheet app isn't the one this run is for");
@@ -1109,11 +1185,13 @@
       // (20 Dec 2026). Most of the wait has gone by while the hours were worked out.
       if (sent.filter((t) => performance.now() - t < CALM.per).length >= CALM.requests) note("Giving Payroller a few seconds…");
       await pace();
-      if (there().length) await openExisting(there()[0], run); else await openNew(run);
+      const old = there()[0], finishedRun = !!old && (old.status === "Saved" || isLodged(old));
+      lodged = !!old && isLodged(old);
+      const pay = old ? await openExisting(old, run, week.people.find((p) => p.flatTax && works(p))) : await openNew(run);
       await staffSettled();
       stopIfRefused(); // part of the pay run may not have loaded
       await refresh();
-      await guarded(fillAndSave);
+      await guarded(async () => { if (!old || await wantsFixing(pay, finishedRun)) await fillAndSave(); });
     } catch (e) {
       // 429 only means slow down, so it does, then starts the filling over from a fresh list.
       // Once, and never after Create or Save. 430 was a block, so that always stops it.
