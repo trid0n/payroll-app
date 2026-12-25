@@ -7750,6 +7750,7 @@ function RemoteRun({ T, S, onRunning, onCommitted, asked, onAsked, week, weekEnd
   const [pairingOpen, setPairingOpen] = useState(false);
   const [typed, setTyped] = useState("");
   const [choice, setChoice] = useState("");
+  const [askEarly, setAskEarly] = useState(false);
   const [picks, setPicks] = useState({}); // question id -> answer, until the whole list is sent
   const [status, setStatus] = useState(null);
   const [sent, setSent] = useState(null); // { id, at, type, for } until the PC says it has seen it
@@ -7888,11 +7889,15 @@ function RemoteRun({ T, S, onRunning, onCommitted, asked, onAsked, week, weekEnd
   // Only what is known: a week the extension saved, or one whose payslips matched. The last run counts
   // too, for one saved but not committed, or one it stopped at because the ATO already has it. A week typed into Payroller by hand shows a cross.
   const inPayroller = weekSheets.some((s) => s.inPayroller) || !!(status && status.run && (status.committed || status.uncommitted || /already reported to the ATO/.test(status.text))
-    && lastCompletedWeekEnd(localTodayISO(new Date(status.startedAt))) === weekEnd);
+    && (status.weekEnd || lastCompletedWeekEnd(localTodayISO(new Date(status.startedAt)))) === weekEnd);
+  // Its ticks would otherwise say it is all done, with whatever was worked afterwards missing.
+  const ranEarly = weekSheets.some((s) => s.importedAt && localTodayISO(new Date(s.importedAt)) <= weekEnd);
+  const earlyEnd = addDaysISO(weekEnd, 7), earlyWeek = formatWeekRange(addDaysISO(weekEnd, 1), earlyEnd);
   const has = (name, yes) => <span role="img" aria-label={`${name}: ${yes ? "yes" : "not yet"}`} style={{ display: "inline-flex", alignItems: "center", gap: 5, color: T.textDim, fontWeight: 600 }}>{name} {yes ? <Check size={16} style={{ color: T.tickGreen, strokeWidth: 3 }} /> : <X size={16} style={{ color: T.danger, strokeWidth: 3 }} />}</span>;
   const thisWeek = (
     <div style={{ fontSize: 15, color: T.text, textAlign: "center" }}><strong>{week}</strong>
       <div style={{ display: "flex", justifyContent: "center", gap: 18, marginTop: 6, fontSize: 14 }}>{has("Payroller", inPayroller)}{has("App", weekDone)}</div>
+      {ranEarly && <div style={{ ...line, color: T.warn, fontWeight: 600, margin: "8px auto 0" }}>This was run before the week finished. Run it again to pick up any later shifts.</div>}
     </div>
   );
   const problem = err && <div role="alert" style={{ ...line, color: T.warn, fontWeight: 600 }}>{err}</div>;
@@ -7973,12 +7978,24 @@ function RemoteRun({ T, S, onRunning, onCommitted, asked, onAsked, week, weekEnd
         <div role="group" aria-label="Sunday reminder" style={{ ...col, gap: 8, padding: "18px 16px 12px", boxSizing: "border-box", maxWidth: 340, border: `1px solid ${T.cardBorder}`, borderRadius: 14 }}>
           <div style={{ fontSize: 18, fontWeight: 600, color: T.text, textAlign: "center" }}>Run this week's payroll?</div>
           <div style={{ fontSize: 15, color: T.textDim }}>{week}</div>
-          {weekDone && <div style={{ ...line, color: T.warn }}>This week is already committed. Running it again updates it.</div>}
+          {weekDone && <div style={{ ...line, color: T.warn }}>{ranEarly ? "This was run before the week finished. Running it again picks up any later shifts." : "This week is already committed. Running it again updates it."}</div>}
           <button className="sb-btn-hover" style={{ ...S.btnPrimary, marginTop: 6 }} onClick={() => { onAsked(); send({ type: "start" }); }}>Run payroll</button>
           <button className="sb-btn-hover" style={S.btnGhost} onClick={onAsked}>Not now</button>
         </div>
       )}
       {!offerRun && !going && !(starting && waited < REMOTE_ASK_MS) && <button className="sb-btn-hover" style={S.btnPrimary} onClick={() => send({ type: "start" })}>Run payroll on the home PC</button>}
+      {/* Only once the last week is done, as Payroller offers its weeks in order. */}
+      {!offerRun && !going && !starting && weekDone && !!alive && <button className="sb-btn-hover" style={{ ...S.btnGhost, minHeight: 44 }} onClick={() => setAskEarly(true)}>Run {earlyWeek} early</button>}
+      {askEarly && (
+        <AskBox T={T}>
+          <div style={{ fontSize: 17, fontWeight: 600, textAlign: "center" }}>Run {earlyWeek} early?</div>
+          <div style={{ ...line, fontSize: 14, color: T.textDim }}>{alive && alive.early
+            ? "That week isn't finished, so any shifts still to come won't be in it. Run it again on Sunday to add them. Don't report it to the ATO before then, or it can't be updated."
+            : "The extension on the PC needs updating first. The setup guide shows how."}</div>
+          {alive && alive.early && <button className="sb-btn-hover" style={S.btnPrimary} onClick={() => { setAskEarly(false); send({ type: "start", early: earlyEnd }); }}>Run it early</button>}
+          <button className="sb-btn-hover" style={S.btnSecondary} onClick={() => setAskEarly(false)}>{alive && alive.early ? "Not now" : "OK"}</button>
+        </AskBox>
+      )}
       {starting && (
         <div role="status" style={{ ...line, color: waited > 40000 ? T.warn : T.textDim, fontWeight: 600 }}>
           {waited > REMOTE_ASK_MS ? `The PC never answered, so ${sent.type === "start" ? "nothing was started" : "that didn't go through"}. It is off, asleep or offline, or Chrome is closed.`
@@ -7987,6 +8004,7 @@ function RemoteRun({ T, S, onRunning, onCommitted, asked, onAsked, week, weekEnd
         </div>
       )}
       {starting && sent.type !== "cancel" && waited < REMOTE_ASK_MS && <RunClock from={sent.at} T={T} />}
+      {steps && !offerRun && status.weekEnd && status.weekEnd !== weekEnd && <div style={{ fontSize: 14, fontWeight: 600, color: T.text }}>{formatWeekRange(addDaysISO(status.weekEnd, -6), status.weekEnd)}</div>}
       {steps && !offerRun && <RunSteps status={status} lost={lost} waiting={q ? "Waiting for your answer" : needsPC ? "Waiting for you on the PC" : ""} T={T} />}
       {going && !starting && status.live && <LiveView code={code} run={status.startedAt} T={T} S={S} />}
       {status && !quiet && !offerRun && !starting && !q && !needsPC && (!steps || status.done || lost) && (

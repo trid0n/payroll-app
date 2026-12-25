@@ -256,8 +256,10 @@ const cancelRun = async () => {
 const act = async (m) => {
   if (m.type === "start") {
     if (await liveTab()) return report({ seen: m.id });
+    // The phone names the week it showed, so a clock that differs can't run another one.
+    if (m.early && m.early !== thisWeek().to) return report({ seen: m.id, run: true, text: "Not started: the phone and the PC don't agree on the week.", detail: "", question: null, steps: null, done: true, ok: false });
     await report({ seen: m.id });
-    return startRun(true, m.at);
+    return startRun(true, m.at, m.early ? thisWeek() : lastWeek());
   }
   if (m.type === "cancel" || m.type === "restart") {
     const run = await getRun();
@@ -272,7 +274,7 @@ const act = async (m) => {
       return chrome.tabs.update(run.payTab, { url: PAY_RUNS }).catch(() => {});
     }
     await report({ seen: m.id });
-    await startRun(true, m.at);
+    await startRun(true, m.at, run ? { from: run.from, to: run.to } : lastWeek());
     return run && chrome.tabs.remove(run.payTab).catch(() => {}); // after the new one, or Chrome could close with its last tab
   }
   const { question } = await getStatus();
@@ -326,7 +328,7 @@ chrome.alarms.get("ask").then((a) => a || chrome.alarms.create("ask", { periodIn
 // says when a run last moved. Saying "off" is left to the silence.
 const beat = async () => {
   const pair = await getPair();
-  if (pair) await sbRemote.put(pair.code, sbRemote.ALIVE, { at: Date.now(), line: !!line?.up() });
+  if (pair) await sbRemote.put(pair.code, sbRemote.ALIVE, { at: Date.now(), line: !!line?.up(), early: true });
 };
 chrome.alarms.onAlarm.addListener(({ name }) => { if (name.startsWith("app-")) { appAlarm(name); return; } holdLine(); beat().catch(() => {}); poll(); lookUp(); });
 
@@ -430,6 +432,12 @@ const lastWeek = () => {
   const day = (n) => iso(new Date(now.getFullYear(), now.getMonth(), now.getDate() - n));
   return { from: day(back + 6), to: day(back) };
 };
+// The week still going, for a run asked for early from the phone (Liam).
+const thisWeek = () => {
+  const [y, m, d] = lastWeek().to.split("-").map(Number);
+  const day = (n) => { const x = new Date(y, m - 1, d + n); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`; };
+  return { from: day(1), to: day(7) };
+};
 const openPayRuns = async (run) => {
   // Started from the phone, there may be no Chrome window open at all.
   const pay = await chrome.tabs.create({ url: "about:blank", active: true })
@@ -450,12 +458,12 @@ const liveTab = async () => {
   await closeHidden();
   return null;
 };
-const startRun = async (remote, pressedAt = Date.now()) => {
+const startRun = async (remote, pressedAt = Date.now(), week = lastWeek()) => {
   await closeHidden(); // one may still be waiting to commit; the week is kept and offered again
   chrome.power.requestKeepAwake("display"); // Payroller only draws its page while the screen is on
-  await report({ run: true, text: "Looking at Payroller…", detail: "", question: null, done: false, ok: false, uncommitted: false, committed: 0, startedAt: Math.min(pressedAt, Date.now()), live: true,
+  await report({ run: true, text: "Looking at Payroller…", detail: "", question: null, done: false, ok: false, uncommitted: false, committed: 0, startedAt: Math.min(pressedAt, Date.now()), weekEnd: week.to, live: true,
     steps: () => ({ pay: { s: "now", t: "Opening it on the PC…" }, jibble: { s: "now", t: "Opening it on the PC…" }, app: { s: "wait" }, fill: { s: "wait" }, save: { s: "wait" }, commit: { s: "wait" } }) });
-  const run = { id: Date.now(), ...lastWeek(), phase: "check", steps: [], remote };
+  const run = { id: Date.now(), ...week, phase: "check", steps: [], remote };
   await openPayRuns(run);
   poll();
   await Promise.all([fetchEarly(run).catch(() => {}), loadAppEarly()]);

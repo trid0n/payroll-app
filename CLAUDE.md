@@ -1381,6 +1381,9 @@ does exactly what the toolbar button does.
   list (`items`) and is sent back together, at Liam's request: one at a time meant waiting
   on the PC between each. Answers go through the same setters
   as the buttons on the PC (`autoQuestion`, `answerRef`, `okToGoOn`). Either end can answer.
+- **The week still going can be run early** from the phone (Liam asked), once the last one is committed. The phone
+  sends that week's end (`early`) and the PC refuses if it disagrees. A week imported on or before its own last day
+  says so on the card (`ranEarly`), as its two ticks would hide the shifts still to come.
 - **Anything the run needs from him pops up in the middle of the screen** (`AskBox`, Liam asked), with full-width buttons.
 - **The list of steps on the phone** (`RunSteps`) only draws what the extension reports in
   `status.steps`, at Liam's request to see what is happening. Nothing in it is made up or
