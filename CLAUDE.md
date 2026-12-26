@@ -298,10 +298,9 @@ a 144px loader ring, and **nothing else**.
 - **The pattern is one accent arc at r=60, on two clocks.** Rotation 1.9s, dash
   length 2.4s — deliberately coprime-ish, so the sweep grows and shrinks as it
   travels instead of settling into a visible loop the way a single-clock spinner
-  does. It needs `transform-box: fill-box` with `transform-origin: center`, or
-  an SVG circle rotates about the user-space origin and swings off the screen.
-  Its dash figures are this radius's own circumference (2πr = 377); they do not
-  carry to another radius.
+  does. It is drawn as three
+  equal pieces fanned out and closed up by rotation alone. **Animate nothing here but transform and opacity:** it used to change the dash,
+  which the page's own thread draws, and that thread is busy starting the app, so the ring stuttered (Liam). The angles are the old dash's.
 
   **There is no second ring, and don't add one back.** There have been two: a
   dotted track at r=68, which Liam had removed as "the dotted lines", and then a
