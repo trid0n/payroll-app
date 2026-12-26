@@ -1389,7 +1389,7 @@ On a phone (`IS_PHONE`) the PC's state is in the header's left corner (back in t
 header folds away) and the cog in its right. The import screen fills the phone (`.sb-runpage`, `.sb-full`; Liam: "feels like a browser page", not an app): the week, a small tick or
 cross for Payroller and for the app, the steps still to come and the Run button at the bottom (he found big panels for the ticks awkward). During a run the steps stretch over whatever room is left. Don't put it back in a card.
 Its type stays small (15px steps, 20px circles, 48px buttons): filling the height by making things bigger looked to him like it was "for a grandma with bad
-eyesight". The room goes to the gaps between steps, and short details sit at the right of their line. The header shows only the logo. There is no CSV upload there, as Jibble's file can't be got onto a phone (Liam).
+eyesight". The room goes to the gaps between steps. Details sit under their own step and the two ticks under the date: at the right they "float in space". Longer notes are behind See details. The header shows only the logo. There is no CSV upload there, as Jibble's file can't be got onto a phone (Liam).
 The Payroller tick is `inPayroller` on the committed sheet, set when the extension saved it or the cross-check
 matched, or the last run's status. A week typed in by hand shows a cross, as nothing here can know of it.
 Nor Undo, nor a light and dark switch: the phone goes by the one set on the PC, and so does the guide.
@@ -1424,9 +1424,9 @@ does exactly what the toolbar button does.
 - **Anything the run needs from him pops up in the middle of the screen** (`AskBox`, Liam asked), with full-width buttons.
 - **A run that goes wrong pops up too** (`showProblem`, Liam asked), once, with each person it couldn't sort out. Not when
   he cancelled it or said Stop. The words are whatever the extension ended on, so write those for somebody at the phone.
-- **One ball marks the step being done** (`rideBall`, Liam's pick from three). It rides from circle to circle
-  without ever stopping, changing speed or being swapped for another, and a step ticks as it leaves. Steps finishing
-  together tick in turn. He called the first version, with a second ball for the drop, glitchy.
+- **One ball marks the step being done** (`rideBall`, Liam's design). It has weight: quick through the bottom of the
+  circle, then once the step is done it knocks off the head of the line, drops, bounces on the next circle and rolls
+  off again. The step ticks as it drops. It never jumps, and there is only ever one. A steady speed came before this.
 - **The list of steps on the phone** (`RunSteps`) only draws what the extension reports in
   `status.steps`, at Liam's request to see what is happening. Nothing in it is made up or
   timed, so don't add pretend progress. `reach` in `background.js` moves it along; `at` in

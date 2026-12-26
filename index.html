@@ -4755,7 +4755,7 @@ function App() {
         .sb-orbdone .sb-orbring { opacity: 1; }
         .sb-orbdone .sb-orbtick { stroke-dashoffset: 0; opacity: 1; transition: stroke-dashoffset 0.35s ease 0.08s; }
         .sb-orbline { position: absolute; inset: 0; border-radius: 1px; transform: scaleY(0); transform-origin: top; }
-        .sb-orbline.sb-orbdone { transform: none; transition: transform var(--ride, 0.5s) linear; }
+        .sb-orbline.sb-orbdone { transform: none; transition: transform var(--ride, 0.5s) cubic-bezier(.33,0,.67,.33); }
         .sb-stepline { animation: sb-stepline 0.35s ease both; }
         @keyframes sb-stepline { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
         @media (prefers-reduced-motion: reduce) { .sb-stepline { animation: none; } }
@@ -4823,6 +4823,7 @@ function App() {
           .sb-full { flex: 1 0 auto; }
           .sb-runfoot { width: 100%; margin-top: auto; display: flex; flex-direction: column; align-items: center; gap: 6px; }
           .sb-runfoot button { box-sizing: border-box; width: 100%; min-height: 48px; justify-content: center; font-size: 15px !important; font-weight: 600 !important; border-radius: 12px !important; }
+          .sb-runfoot .sb-quiet { min-height: 40px; font-size: 13px !important; font-weight: 400 !important; }
           .sb-runfoot button:active { transform: scale(0.98); }
           .sb-steplist, .sb-steplist > div:first-child, .sb-steplist ol { flex: 1 0 auto; display: flex; flex-direction: column; }
           .sb-steplist li { flex: 1 0 auto; } .sb-steplist li:last-child { flex: 0 0 auto; }
@@ -7584,56 +7585,60 @@ function RunClock({ from, T }) {
   useEffect(() => { const t = setInterval(() => tick((n) => n + 1), 1000); return () => clearInterval(t); }, []);
   return <div style={{ fontSize: 12, color: T.textFaint, fontVariantNumeric: "tabular-nums" }}>Running for {runFor(Date.now() - from)}</div>;
 }
-/* The ball on the run's steps (Liam's pick, "Orbit"): one ball for the whole list. It goes round
-   the step being done, curls off it, down the line and onto the next, never stopping or jumping,
-   and always at one speed: hurrying when a step finished looked funny to him.
-   Its first version swapped one ball for another at each step and looked glitchy to him.
-   A step is ticked as the ball leaves it, so ones that finish together tick in turn. */
+/* The ball on the run's steps (Liam's design). It has weight: quick through the bottom of the circle
+   and slow over the top. Once the step is done it swings into the head of the line, knocks back off
+   it, drops down the line, bounces on the next circle and rolls off round that one. One ball for
+   the whole list, never jumping. */
 function rideBall(ball, marks, target, onShown, start, size) {
-  const C = size / 2, R = 9 * size / 20, TURN = IS_PHONE ? 0.95 : 1.3, OFF = 0.6, w = (2 * Math.PI) / TURN, v = R * w;
+  const C = size / 2, R = 9 * size / 20, HALF = size * 0.175;
+  const TOP = 2.6, PULL = 26, SNAP = 120, FALL = 1000, KNOCK = 0.6, BOUNCE = 0.42; // turning speed over the top, the three gravities, what each hit gives back
   const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const mid = (i) => { const m = marks()[i]; return m ? m.offsetTop + C : 0; };
-  const on = (a, y) => [C + R * Math.sin(a), y - R * Math.cos(a)];
-  const curve = (p, c, q) => Array.from({ length: 12 }, (_, n) => { const t = (n + 1) / 12, u = 1 - t; return [0, 1].map((k) => u * u * p[k] + 2 * u * t * c[k] + t * t * q[k]); });
-  // Off the ring, down the line and onto the next, always heading the way it was already going.
-  const path = (i) => {
-    const a = mid(i), b = mid(i + 1), out = on(Math.PI - OFF, a), into = on(OFF, b), bend = R / Math.cos(OFF);
-    return [out, ...curve(out, [C, a + bend], [C, a + bend + 3]), [C, b - bend - 3], ...curve([C, b - bend - 3], [C, b - bend], into)];
+  // round: a from the top, clockwise. knock: back is how far it is up the right side from the line. drop: s down the line.
+  let i = start, mode = "round", a = 0, roll = 1, back = 0, s = 0, v = 0, last = 0, frame = 0;
+  const gap = () => mid(i + 1) - mid(i) - 2 * R;
+  const fresh = () => { mode = "round"; a = 0; roll = 0; };
+  const move = (dt, t) => {
+    if (mode === "round") {
+      roll = Math.min(1, roll + dt / 0.3);
+      const was = a, w = calm ? 1.6 : Math.sqrt(TOP * TOP + 2 * PULL * (1 - Math.cos(a))) * (0.5 + 0.5 * roll);
+      a += w * dt;
+      if (t > i && was <= Math.PI && a > Math.PI) { mode = "knock"; back = 0; v = w * KNOCK; }
+      a %= 2 * Math.PI;
+    } else if (mode === "knock") {
+      v -= SNAP * Math.sin(back) * dt; back += v * dt;
+      if (back > 0) return;
+      back = 0; v = -v * KNOCK;
+      if (v > 2.5) return;
+      mode = "drop"; v = 0; s = 0;
+      ball.parentElement.style.setProperty("--ride", `${Math.sqrt(2 * gap() / FALL)}s`); // the line fills beside it
+      onShown(i + 1);
+    } else {
+      v += FALL * dt; s += v * dt;
+      const end = gap(); // every time, as a line of text coming or going moves the circles
+      if (s < end) return;
+      s = end; v = -v * BOUNCE;
+      if (v > -45) { i += 1; fresh(); }
+    }
   };
-  const far = (pts) => pts.reduce((all, p, n) => { all.push(n ? all[n - 1] + Math.hypot(p[0] - pts[n - 1][0], p[1] - pts[n - 1][1]) : 0); return all; }, []);
-  let i = start, a = 0, riding = false, went = 0, last = 0, frame = 0;
-  const place = ([x, y]) => { ball.style.transform = `translate(${x - size * 0.15}px, ${y - size * 0.15}px)`; };
   const step = (now) => {
     frame = requestAnimationFrame(step);
-    const dt = Math.min(0.05, last ? (now - last) / 1000 : 0), t = target(), n = marks().length;
+    const t = target(), n = marks().length;
+    let dt = Math.min(0.05, last ? (now - last) / 1000 : 0);
     last = now;
-    if (t < i || (calm && t !== i)) { i = t; a = 0; riding = false; onShown(i); }
+    if (t < i || (calm && t !== i)) { i = t; fresh(); onShown(i); }
+    else if (t > i && i === n - 1 && mode === "round") { i = n; onShown(n); }
     ball.style.opacity = i < n && t >= 0 ? 1 : 0;
-    if (i >= n) return;
-    if (riding) {
-      // Worked out afresh each time, as a line of text coming or going moves the circles.
-      const pts = path(i), len = far(pts), d = went += v * dt, k = len.findIndex((l) => l >= d);
-      if (k < 0) { riding = false; a = OFF; i += 1; place(on(a, mid(i))); return; }
-      const f = k ? (d - len[k - 1]) / (len[k] - len[k - 1] || 1) : 0, p = pts[Math.max(0, k - 1)];
-      place([0, 1].map((q) => p[q] + (pts[k][q] - p[q]) * f));
-      return;
-    }
-    const before = a, end = Math.PI - OFF;
-    a += (calm ? w / 3 : w) * dt;
-    if (t > i && i === n - 1) { i = n; onShown(n); }
-    else if (t > i && before <= end && a >= end) {
-      riding = true; went = (a - end) * R; a = end;
-      ball.parentElement.style.setProperty("--ride", `${far(path(i)).pop() / v}s`); // the line fills beside it
-      onShown(i + 1);
-    }
-    a %= 2 * Math.PI;
-    if (i < n) place(on(a, mid(i)));
-    else place(on(a, mid(n - 1)));
+    if (i >= n || i < 0) return;
+    for (; dt > 0; dt -= 0.002) move(Math.min(dt, 0.002), t); // small steps, or a slow frame changes how it bounces
+    const at = mode === "knock" ? Math.PI - back : a;
+    const [x, y] = mode === "drop" ? [C, mid(i) + R + s] : [C + R * Math.sin(at), mid(i) - R * Math.cos(at)];
+    ball.style.transform = `translate(${x - HALF}px, ${y - HALF}px)`;
   };
   frame = requestAnimationFrame(step);
   return () => { cancelAnimationFrame(frame); ball.style.opacity = 0; };
 }
-function RunSteps({ status, waiting, lost, T }) {
+function RunSteps({ status, waiting, lost, T, more }) {
   const [, tick] = useState(0);
   const live = !status.done && !lost;
   useEffect(() => {
@@ -7679,8 +7684,6 @@ function RunSteps({ status, waiting, lost, T }) {
     if (target > shown && shown >= 0 && i >= shown && i <= target) s = i === shown ? { ...s, s: "now" } : { s: "wait" };
       const now = s.s === "now" && !halted && (live || i === shown), done = s.s === "done";
       const detail = halted ? "Stopped here" : now && waiting && k !== "jibble" ? waiting : now && s.of ? s.who : s.t;
-      // On a phone a short word goes at the right of its line, so the width is used and the rows stay even.
-      const aside = IS_PHONE && !!detail && !halted && !(now && s.of) && detail.length <= 24;
       const said = halted ? "stopped" : now ? "in progress" : done ? "done" : s.s === "skip" ? "skipped" : "not started";
       return (
         <li key={k} style={{ display: "flex", gap: 12 }}>
@@ -7696,10 +7699,9 @@ function RunSteps({ status, waiting, lost, T }) {
           <span style={{ flex: 1, minWidth: 0, paddingBottom: 12, lineHeight: `${dot}px` }}>
             <span style={{ display: "flex", justifyContent: "space-between", gap: 12, fontSize: IS_PHONE ? 15 : 14, fontWeight: now || halted ? (IS_PHONE ? 600 : 700) : IS_PHONE ? 400 : 500, color: now || halted ? T.text : done || !status.startedAt ? T.textDim : T.textFaint, transition: "color 0.4s ease" }}>
               <span>{k === "tax" && s.name ? `Set ${s.name}'s tax` : label}</span>
-              {aside && <span key={detail} className="sb-stepline" style={{ fontSize: 13, fontWeight: 400, color: T.textFaint, whiteSpace: "nowrap" }}>{detail}</span>}
               {now && !!s.of && <span style={{ fontVariantNumeric: "tabular-nums", color: T.accent }}>{s.n} of {s.of}</span>}
             </span>
-            {detail && !aside && <span key={detail} className="sb-stepline" style={{ display: "block", fontSize: IS_PHONE ? 13 : 12.5, lineHeight: 1.45, color: halted ? T.warn : T.textDim }}>{detail}</span>}
+            {detail && <span key={detail} className="sb-stepline" style={{ display: "block", fontSize: IS_PHONE ? 13 : 12.5, lineHeight: 1.45, color: halted ? T.warn : IS_PHONE && !now ? T.textFaint : T.textDim }}>{detail}</span>}
             {now && !!s.of && (
               <span style={{ display: "block", height: IS_PHONE ? 2 : 4, borderRadius: 2, marginTop: IS_PHONE ? 8 : 7, background: T.divider, overflow: "hidden" }}>
                 <span style={{ display: "block", height: "100%", borderRadius: 2, background: T.accent, width: `${(s.n / s.of) * 100}%`, transition: "width 0.8s ease" }} />
@@ -7715,9 +7717,9 @@ function RunSteps({ status, waiting, lost, T }) {
         <ol ref={list} aria-label="Progress" style={{ listStyle: "none", margin: 0, padding: 0 }}>
         {rows.map(([k, label], i) => step(k, label, i))}
       </ol>
-        <span ref={ball} aria-hidden="true" style={{ position: "absolute", left: 0, top: 0, width: dot * 0.3, height: dot * 0.3, borderRadius: "50%", background: T.accent, boxShadow: `0 0 0 2px ${T.accentSoft}`, opacity: 0, transition: "opacity 0.35s ease", willChange: "transform", pointerEvents: "none" }} />
+        <span ref={ball} aria-hidden="true" style={{ position: "absolute", left: 0, top: 0, width: dot * 0.35, height: dot * 0.35, borderRadius: "50%", background: T.accent, opacity: 0, transition: "opacity 0.35s ease", willChange: "transform", pointerEvents: "none" }} />
       </div>
-      {!!status.startedAt && <div style={{ borderTop: IS_PHONE ? "none" : `1px solid ${T.divider}`, padding: "8px 0 6px", textAlign: "center", fontSize: 12, color: T.textFaint, fontVariantNumeric: "tabular-nums" }}>{live ? `Running for ${clock}` : lost ? `Ran for ${clock}` : `${status.ok ? "Finished" : "Ended"} ${endedAt} · took ${clock}`}</div>}
+      {!!status.startedAt && <div style={{ borderTop: IS_PHONE ? "none" : `1px solid ${T.divider}`, padding: "8px 0 6px", textAlign: "center", fontSize: 12, color: T.textFaint, fontVariantNumeric: "tabular-nums" }}>{live ? `Running for ${clock}` : lost ? `Ran for ${clock}` : `${status.ok ? "Finished" : "Ended"} ${endedAt} · took ${clock}`}{more}</div>}
     </div>
   );
 }
@@ -7911,6 +7913,7 @@ function RemoteRun({ T, S, onRunning, onCommitted, asked, onAsked, week, weekEnd
   const [typed, setTyped] = useState("");
   const [choice, setChoice] = useState("");
   const [askEarly, setAskEarly] = useState(false);
+  const [showNotes, setShowNotes] = useState(false);
   const [problemSeen, setProblemSeen] = useState(() => { try { return Number(localStorage.getItem("sb_problem_seen")) || 0; } catch (e) { return 0; } });
   const [picks, setPicks] = useState({}); // question id -> answer, until the whole list is sent
   const [status, setStatus] = useState(null);
@@ -8057,7 +8060,7 @@ function RemoteRun({ T, S, onRunning, onCommitted, asked, onAsked, week, weekEnd
   // Its ticks would otherwise say it is all done, with whatever was worked afterwards missing.
   const ranEarly = weekSheets.some((s) => s.importedAt && localTodayISO(new Date(s.importedAt)) <= weekEnd);
   const earlyEnd = addDaysISO(weekEnd, 7), earlyWeek = formatWeekRange(addDaysISO(weekEnd, 1), earlyEnd);
-  const has = (name, yes) => <span role="img" aria-label={`${name}: ${yes ? "yes" : "not yet"}`} style={{ display: "inline-flex", alignItems: "center", gap: 5, color: T.textDim, fontWeight: IS_PHONE ? 400 : 600 }}>{name} {yes ? <Check size={IS_PHONE ? 14 : 16} style={{ color: T.tickGreen, strokeWidth: 3 }} /> : <X size={IS_PHONE ? 14 : 16} style={{ color: T.danger, strokeWidth: 3 }} />}</span>;
+  const has = (name, yes) => <span role="img" aria-label={`${name}: ${yes ? "yes" : "not yet"}`} style={{ display: "inline-flex", alignItems: "center", gap: 5, color: T.textDim, fontWeight: IS_PHONE ? 400 : 600 , flexDirection: IS_PHONE ? "row-reverse" : undefined }}>{name} {yes ? <Check size={IS_PHONE ? 14 : 16} style={{ color: T.tickGreen, strokeWidth: 3 }} /> : <X size={IS_PHONE ? 14 : 16} style={{ color: T.danger, strokeWidth: 3 }} />}</span>;
   const ranEarlyNote = ranEarly && <div style={{ ...line, color: T.warn, fontWeight: IS_PHONE ? 500 : 600, margin: IS_PHONE ? "4px 0 0" : "8px auto 0", ...(IS_PHONE ? { textAlign: "left", width: "100%", maxWidth: "none" } : {}) }}>This was run before the week finished. Run it again to pick up any later shifts.</div>;
   // A phone has one line at the top in every state: the week, and on the right whatever matters just then.
   const topLine = (name, right) => (
@@ -8065,7 +8068,7 @@ function RemoteRun({ T, S, onRunning, onCommitted, asked, onAsked, week, weekEnd
       <div style={{ fontSize: 20, fontWeight: 600, letterSpacing: "-0.01em", color: T.text }}>{name}</div>{right}
     </div>
   );
-  const thisWeek = IS_PHONE ? <>{topLine(week, <div style={{ display: "flex", gap: 14, fontSize: 13 }}>{has("Payroller", inPayroller)}{has("App", weekDone)}</div>)}{ranEarlyNote}</> : (
+  const thisWeek = IS_PHONE ? <>{topLine(week)}<div style={{ width: "100%", display: "flex", gap: 16, fontSize: 13, marginTop: -8, padding: "0 2px", boxSizing: "border-box" }}>{has("Payroller", inPayroller)}{has("App", weekDone)}</div>{ranEarlyNote}</> : (
     <div style={{ fontSize: 15, color: T.text, textAlign: "center" }}><strong>{week}</strong>
       <div style={{ display: "flex", justifyContent: "center", gap: 18, marginTop: 6, fontSize: 14 }}>{has("Payroller", inPayroller)}{has("App", weekDone)}</div>
       {ranEarlyNote}
@@ -8150,10 +8153,12 @@ function RemoteRun({ T, S, onRunning, onCommitted, asked, onAsked, week, weekEnd
       <button className="sb-btn-hover" style={{ ...(q || needsPC ? S.btnGhost : S.btnSecondary), ...wide }} onClick={() => send({ type: "restart" })}>Start again</button>
     </div>
   );
+  // The ticks already say it was all right, so a phone only offers what is worth reading on top of that.
+  const notes = status && status.result ? status.result.replace("Checked. Payroller already had everything right, so nothing was changed.", "").trim() : "";
   const canStart = !offerRun && !going && !(starting && waited < REMOTE_ASK_MS);
   const startButton = canStart && <button className="sb-btn-hover" style={S.btnPrimary} onClick={() => send({ type: "start" })}>{runWords}</button>;
   // Only once the last week is done, as Payroller offers its weeks in order.
-  const earlyButton = !offerRun && !going && !starting && weekDone && !!alive && <button className="sb-btn-hover" style={{ ...S.btnGhost, minHeight: 44 }} onClick={() => setAskEarly(true)}>Run {earlyWeek} early</button>;
+  const earlyButton = !offerRun && !going && !starting && weekDone && !!alive && <button className="sb-btn-hover sb-quiet" style={{ ...S.btnGhost, minHeight: 44, ...(IS_PHONE ? { color: T.textDim } : {}) }} onClick={() => setAskEarly(true)}>Run {earlyWeek} early</button>;
   const showSteps = steps && !offerRun, idle = !offerRun && !going && !starting;
   const pcState = !!seenAt && !corner && (
     <div role="status" style={{ ...line, display: "flex", alignItems: "center", justifyContent: "center", gap: 8, color: T.textDim }}>
@@ -8205,7 +8210,14 @@ function RemoteRun({ T, S, onRunning, onCommitted, asked, onAsked, week, weekEnd
       )}
       {starting && sent.type !== "cancel" && waited < REMOTE_ASK_MS && <RunClock from={sent.at} T={T} />}
       {!IS_PHONE && steps && !offerRun && status.weekEnd && status.weekEnd !== weekEnd && <div style={{ fontSize: 14, fontWeight: 600, color: T.text }}>{formatWeekRange(addDaysISO(status.weekEnd, -6), status.weekEnd)}</div>}
-      {steps && !offerRun && <RunSteps status={status} lost={lost} waiting={q ? "Waiting for your answer" : needsPC ? "Waiting for you on the PC" : ""} T={T} />}
+      {steps && !offerRun && <RunSteps status={status} lost={lost} waiting={q ? "Waiting for your answer" : needsPC ? "Waiting for you on the PC" : ""} T={T}
+        more={IS_PHONE && quiet && notes && <> · <button style={{ all: "unset", cursor: "pointer", color: T.accent, padding: "10px 0" }} onClick={() => setShowNotes(true)}>See details</button></>} />}
+      {showNotes && (
+        <AskBox T={T}>
+          <div style={{ ...line, fontSize: 14.5, whiteSpace: "pre-line", textAlign: "left" }}>{notes}</div>
+          <button className="sb-btn-hover" style={S.btnPrimary} onClick={() => setShowNotes(false)}>OK</button>
+        </AskBox>
+      )}
       {going && !starting && status.live && <LiveView code={code} run={status.startedAt} T={T} S={S} />}
       {status && !quiet && !offerRun && !starting && !q && !needsPC && (!steps || status.done || lost) && (
         <div role="status" style={{ ...line, color: bad ? T.warn : T.textDim, fontWeight: 600 }}>
@@ -8213,7 +8225,7 @@ function RemoteRun({ T, S, onRunning, onCommitted, asked, onAsked, week, weekEnd
         </div>
       )}
       {/* What a week done before turned out to need, kept with the finished steps. */}
-      {steps && quiet && !offerRun && !starting && status.result && <div role="status" style={{ ...line, fontWeight: 600, color: status.same ? T.textDim : T.text, whiteSpace: "pre-line" }}>{status.result}</div>}
+      {!IS_PHONE && steps && quiet && !offerRun && !starting && status.result && <div role="status" style={{ ...line, fontWeight: 600, color: status.same ? T.textDim : T.text, whiteSpace: "pre-line" }}>{status.result}</div>}
       {status && !quiet && !offerRun && !starting && !q && !needsPC && (bad ? wrongList : status.detail && <div style={{ ...line, color: T.textDim, whiteSpace: "pre-line" }}>{status.detail}</div>)}
       {showProblem && (
         <AskBox key="problem" T={T}>
