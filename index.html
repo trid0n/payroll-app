@@ -4722,10 +4722,16 @@ function App() {
         .sb-check::after { content: ""; position: absolute; left: 6.5px; top: 2.5px; width: 4px; height: 9px; border: solid ${T.accentContrastText}; border-width: 0 2.2px 2.2px 0; border-radius: 1px;
           transform: rotate(45deg) scale(0); transition: transform 0.22s cubic-bezier(.3,1.5,.5,1); }
         .sb-check:checked::after { transform: rotate(45deg) scale(1); }
-        .sb-stepspin { animation: sb-rot 0.9s linear infinite; }
+        .sb-orb circle, .sb-orb path { fill: none; stroke-width: 2; stroke-linecap: round; }
+        .sb-orbring { opacity: 0; transition: opacity 0.35s ease; }
+        .sb-orbtick { stroke-dasharray: 13; stroke-dashoffset: 13.5; opacity: 0; }
+        .sb-orbdone .sb-orbring { opacity: 1; }
+        .sb-orbdone .sb-orbtick { stroke-dashoffset: 0; opacity: 1; transition: stroke-dashoffset 0.35s ease 0.08s; }
+        .sb-orbline { position: absolute; inset: 0; border-radius: 1px; transform: scaleY(0); transform-origin: top; }
+        .sb-orbline.sb-orbdone { transform: none; transition: transform 0.5s linear; }
         .sb-stepline { animation: sb-stepline 0.35s ease both; }
         @keyframes sb-stepline { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
-        @media (prefers-reduced-motion: reduce) { .sb-stepspin { animation-duration: 4s; } .sb-stepline { animation: none; } }
+        @media (prefers-reduced-motion: reduce) { .sb-stepline { animation: none; } }
         @keyframes sb-tickpop {
           0%   { transform: scale(0.2); opacity: 0; }
           45%  { transform: scale(1.45); opacity: 1; }
@@ -7544,6 +7550,58 @@ function RunClock({ from, T }) {
   useEffect(() => { const t = setInterval(() => tick((n) => n + 1), 1000); return () => clearInterval(t); }, []);
   return <div style={{ fontSize: 12, color: T.textFaint, fontVariantNumeric: "tabular-nums" }}>Running for {runFor(Date.now() - from)}</div>;
 }
+/* The ball on the run's steps (Liam's pick, "Orbit"): one ball for the whole list. It goes round
+   the step being done, curls off it, down the line and onto the next, never stopping or jumping.
+   Its first version swapped one ball for another at each step and looked glitchy to him.
+   A step is ticked as the ball leaves it, so ones that finish together tick in turn. */
+function rideBall(ball, marks, target, onShown, start) {
+  const R = 9, TURN = 1.3, OFF = 0.6, w = (2 * Math.PI) / TURN, v = R * w;
+  const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const mid = (i) => { const m = marks()[i]; return m ? m.offsetTop + 10 : 0; };
+  const on = (a, y) => [10 + R * Math.sin(a), y - R * Math.cos(a)];
+  const curve = (p, c, q) => Array.from({ length: 12 }, (_, n) => { const t = (n + 1) / 12, u = 1 - t; return [0, 1].map((k) => u * u * p[k] + 2 * u * t * c[k] + t * t * q[k]); });
+  // Off the ring, down the line and onto the next, always heading the way it was already going.
+  const path = (i) => {
+    const a = mid(i), b = mid(i + 1), out = on(Math.PI - OFF, a), into = on(OFF, b), bend = R / Math.cos(OFF);
+    return [out, ...curve(out, [10, a + bend], [10, a + bend + 3]), [10, b - bend - 3], ...curve([10, b - bend - 3], [10, b - bend], into)];
+  };
+  const far = (pts) => pts.reduce((all, p, n) => { all.push(n ? all[n - 1] + Math.hypot(p[0] - pts[n - 1][0], p[1] - pts[n - 1][1]) : 0); return all; }, []);
+  // Covers d in at most `most` seconds, starting and ending at the ordinary speed.
+  const glide = (d, speed, most) => { const T = Math.max(0.05, Math.min(most, d / speed)), more = d - speed * T; return { T, at: (t) => { const u = Math.min(1, t / T); return speed * u * T + more * u * u * (3 - 2 * u); } }; };
+  let i = start, a = 0, move = null, from = 0, last = 0, frame = 0;
+  const place = ([x, y]) => { ball.style.transform = `translate(${x - 3}px, ${y - 3}px)`; };
+  const step = (now) => {
+    frame = requestAnimationFrame(step);
+    const dt = Math.min(0.05, last ? (now - last) / 1000 : 0), t = target(), n = marks().length;
+    last = now;
+    if (t < i || (calm && t !== i)) { i = t; a = 0; move = null; onShown(i); }
+    ball.style.opacity = i < n && t >= 0 ? 1 : 0;
+    if (i >= n) return;
+    if (move && move.pts) {
+      from += dt;
+      const d = move.at(from), k = Math.max(1, move.len.findIndex((l) => l >= d)), l0 = move.len[k - 1], f = Math.min(1, (d - l0) / (move.len[k] - l0 || 1));
+      if (from >= move.T) { move = null; a = OFF; i += 1; place(on(a, mid(i))); return; }
+      place([0, 1].map((q) => move.pts[k - 1][q] + (move.pts[k][q] - move.pts[k - 1][q]) * f));
+      return;
+    }
+    if (move) {
+      from += dt; a = move.a0 + move.at(from);
+      if (from >= move.T) {
+        onShown(i + 1);
+        const pts = path(i), len = far(pts);
+        move = { pts, len, ...glide(len[len.length - 1], v, 0.5) }; from = 0;
+      }
+    } else {
+      a = (a + (calm ? w / 3 : w) * dt) % (2 * Math.PI);
+      if (t > i && i === n - 1) { i = n; onShown(n); }
+      else if (t > i) { const end = Math.PI - OFF, d = (end - a + 4 * Math.PI) % (2 * Math.PI); move = { a0: a, ...glide(d, w, 0.55) }; from = 0; }
+    }
+    if (i < n) place(on(a, mid(i)));
+    else place(on(a, mid(n - 1)));
+  };
+  frame = requestAnimationFrame(step);
+  return () => { cancelAnimationFrame(frame); ball.style.opacity = 0; };
+}
 function RunSteps({ status, waiting, lost, T }) {
   const [, tick] = useState(0);
   const live = !status.done && !lost;
@@ -7570,23 +7628,35 @@ function RunSteps({ status, waiting, lost, T }) {
     if (k === "app" && s.s === "now" && !over(jib)) return { s: "wait" };
     return s;
   };
-  const step = (k, label, last) => {
-      const halted = k === culprit;
-      const s = status.steps[k].s === "now" && !live && !halted ? { s: "wait" } : inOrder(k);
-      const now = s.s === "now" && live, done = s.s === "done";
+  const real = (k) => status.steps[k].s === "now" && !live && k !== culprit ? { s: "wait" } : inOrder(k);
+  // Where it is really up to, and how far the ball has got, which can be a moment behind.
+  const going = rows.findIndex(([k]) => real(k).s === "now");
+  const target = live ? going : status.ok ? rows.length : -1;
+  const [shown, setShown] = useState(target);
+  const list = useRef(null), ball = useRef(null), aim = useRef(target);
+  aim.current = target;
+  const riding = live || (status.ok && shown < rows.length);
+  useEffect(() => {
+    if (!riding) return undefined;
+    return rideBall(ball.current, () => list.current.children, () => aim.current, setShown, shown < 0 ? target : shown);
+  }, [riding]);
+  const step = (k, label, i) => {
+    const halted = k === culprit, last = i === rows.length - 1;
+    let s = real(k);
+    if (target > shown && shown >= 0 && i >= shown && i <= target) s = i === shown ? { ...s, s: "now" } : { s: "wait" };
+      const now = s.s === "now" && !halted && (live || i === shown), done = s.s === "done";
       const detail = halted ? "Stopped here" : now && waiting && k !== "jibble" ? waiting : now && s.of ? s.who : s.t;
       const said = halted ? "stopped" : now ? "in progress" : done ? "done" : s.s === "skip" ? "skipped" : "not started";
       return (
         <li key={k} style={{ display: "flex", gap: 12 }}>
           <span role="img" aria-label={said} style={{ display: "flex", flexDirection: "column", alignItems: "center", flexShrink: 0, width: 20 }}>
-            <span key={s.s} className={now ? "sb-stepspin" : done ? "sb-tickpop" : undefined}
-              style={{ width: 20, height: 20, boxSizing: "border-box", borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center",
-                       border: `2px solid ${halted ? T.warn : done ? T.good : T.cardBorder}`, ...(now ? { borderTopColor: T.accent, borderRightColor: T.accent } : {}),
-                       background: done ? T.good : "transparent", color: done ? T.accentContrastText : halted ? T.warn : T.textFaint }}>
-              {done && <Check size={12} />}
-              {halted && <X size={11} />}
-            </span>
-            {!last && <span style={{ flex: 1, width: 2, minHeight: 10, margin: "3px 0", borderRadius: 1, background: done ? T.good : T.divider, transition: "background 0.5s ease" }} />}
+            <svg width="20" height="20" viewBox="0 0 20 20" className={done ? "sb-orb sb-orbdone" : "sb-orb"} style={{ flexShrink: 0 }}>
+              <circle cx="10" cy="10" r="9" stroke={halted ? T.warn : T.cardBorder} />
+              <circle className="sb-orbring" cx="10" cy="10" r="9" stroke={T.good} />
+              <path className="sb-orbtick" d="M6 10.4l2.8 2.8L14.2 7.6" stroke={T.good} />
+              {halted && <path d="M7 7l6 6M13 7l-6 6" stroke={T.warn} />}
+            </svg>
+            {!last && <span style={{ flex: 1, width: 2, minHeight: 10, margin: "3px 0", borderRadius: 1, background: T.divider, position: "relative" }}><span className={done ? "sb-orbline sb-orbdone" : "sb-orbline"} style={{ background: T.good }} /></span>}
           </span>
           <span style={{ flex: 1, minWidth: 0, paddingBottom: 12, lineHeight: "20px" }}>
             <span style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: 14, fontWeight: now || halted ? 700 : 500, color: now || halted ? T.text : done ? T.textDim : T.textFaint, transition: "color 0.4s ease" }}>
@@ -7605,9 +7675,12 @@ function RunSteps({ status, waiting, lost, T }) {
   };
   return (
     <div style={{ width: "100%", maxWidth: 340, textAlign: "left", border: `1px solid ${T.cardBorder}`, borderRadius: 12, padding: "14px 16px 4px", boxSizing: "border-box" }}>
-      <ol aria-label="Progress" style={{ listStyle: "none", margin: 0, padding: 0 }}>
-        {rows.map(([k, label], i) => step(k, label, i === rows.length - 1))}
+      <div style={{ position: "relative" }}>
+        <ol ref={list} aria-label="Progress" style={{ listStyle: "none", margin: 0, padding: 0 }}>
+        {rows.map(([k, label], i) => step(k, label, i))}
       </ol>
+        <span ref={ball} aria-hidden="true" style={{ position: "absolute", left: 0, top: 0, width: 6, height: 6, borderRadius: "50%", background: T.accent, boxShadow: `0 0 0 2px ${T.accentSoft}`, opacity: 0, transition: "opacity 0.35s ease", willChange: "transform", pointerEvents: "none" }} />
+      </div>
       {!!status.startedAt && <div style={{ borderTop: `1px solid ${T.divider}`, padding: "8px 0 6px", textAlign: "center", fontSize: 12, color: T.textFaint, fontVariantNumeric: "tabular-nums" }}>{live ? `Running for ${clock}` : lost ? `Ran for ${clock}` : `${status.ok ? "Finished" : "Ended"} ${endedAt} · took ${clock}`}</div>}
     </div>
   );

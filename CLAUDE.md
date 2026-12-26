@@ -1422,6 +1422,9 @@ does exactly what the toolbar button does.
 - **Anything the run needs from him pops up in the middle of the screen** (`AskBox`, Liam asked), with full-width buttons.
 - **A run that goes wrong pops up too** (`showProblem`, Liam asked), once, with each person it couldn't sort out. Not when
   he cancelled it or said Stop. The words are whatever the extension ended on, so write those for somebody at the phone.
+- **One ball marks the step being done** (`rideBall`, Liam's pick from three). It rides from circle to circle
+  without ever stopping or being swapped for another, and a step ticks as it leaves. Steps finishing
+  together tick in turn. He called the first version, with a second ball for the drop, glitchy.
 - **The list of steps on the phone** (`RunSteps`) only draws what the extension reports in
   `status.steps`, at Liam's request to see what is happening. Nothing in it is made up or
   timed, so don't add pretend progress. `reach` in `background.js` moves it along; `at` in
