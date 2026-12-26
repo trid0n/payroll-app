@@ -7951,6 +7951,7 @@ function RemoteRun({ T, S, onRunning, onCommitted, asked, onAsked, week, weekEnd
   const [showNotes, setShowNotes] = useState(false);
   const pickedAt = useRef(0);
   const [problemSeen, setProblemSeen] = useState(() => { try { return Number(localStorage.getItem("sb_problem_seen")) || 0; } catch (e) { return 0; } });
+  const [doneBefore] = useState(() => { try { return Number(localStorage.getItem("sb_done_seen")) || 0; } catch (e) { return 0; } });
   const [picks, setPicks] = useState({}); // question id -> answer, until the whole list is sent
   const [status, setStatus] = useState(null);
   const [sent, setSent] = useState(null); // { id, at, type, for } until the PC says it has seen it
@@ -8120,6 +8121,12 @@ function RemoteRun({ T, S, onRunning, onCommitted, asked, onAsked, week, weekEnd
       <RunSteps status={{ done: true, steps: Object.fromEntries(RUN_STEPS.filter(([k]) => k !== "tax").map(([k]) => [k, { s: "wait" }])) }} lost={false} waiting="" T={T} />
     </>
   );
+  /* A finished week shows its steps and times until the app is next opened (Liam): the two ticks
+     say the rest. One that finished while the app was shut is still shown the once, as its
+     corrections are only listed there. Anything that went wrong stays. */
+  const doneRun = status && status.done && status.ok && status.committed ? status.startedAt || 0 : 0;
+  const oldNews = !!doneRun && doneRun === doneBefore;
+  useEffect(() => { if (doneRun && !document.hidden) try { localStorage.setItem("sb_done_seen", String(doneRun)); } catch (e) { /* only means it shows again */ } });
   const problem = err && <div role="alert" style={{ ...line, color: T.warn, fontWeight: 600 }}>{err}</div>;
 
   if (!code) return (
@@ -8165,7 +8172,7 @@ function RemoteRun({ T, S, onRunning, onCommitted, asked, onAsked, week, weekEnd
   // Waiting on something only a person at the PC's screen can do.
   const needsPC = !!(status && !status.done && !starting && !q && /sign in|page isn't showing/i.test(status.text));
   // Kept for a while after the end, to see that every step went through.
-  const steps = !!(status && status.steps && !(starting && waited < REMOTE_ASK_MS) && (!status.done || Date.now() - status.at < 30 * 60 * 1000));
+  const steps = !oldNews && !!(status && status.steps && !(starting && waited < REMOTE_ASK_MS) && (!status.done || Date.now() - status.at < 30 * 60 * 1000));
   const bad = lost || !!(status && status.run && status.done && !status.ok);
   // In the header's corner on a phone, but the header is folded away during a run.
   const corner = IS_PHONE && !busy.current ? document.getElementById("sb-pcslot") : null;
