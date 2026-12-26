@@ -600,7 +600,7 @@ chrome.debugger.onEvent.addListener((source, method, p) => {
   if (method !== "Page.screencastFrame") return;
   toLive({ type: "live-frame", data: p.data });
   // The next picture only comes once this is answered, so this is what sets the pace.
-  setTimeout(() => chrome.debugger.sendCommand(source, "Page.screencastFrameAck", { sessionId: p.sessionId }).catch(() => {}), 80);
+  setTimeout(() => chrome.debugger.sendCommand(source, "Page.screencastFrameAck", { sessionId: p.sessionId }).catch(() => {}), 20);
 });
 chrome.debugger.onDetach.addListener((source, reason) => {
   if (!live?.tab || source.tabId !== live.tab) return;
