@@ -4642,8 +4642,8 @@ function App() {
         .sb-askbody { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 22px 18px 18px; overflow-y: auto; overscroll-behavior: contain; min-height: 0; }
         /* Watch live, tapped: the whole screen, turned sideways on an upright phone. Under the questions. */
         .sb-livebig { all: unset; position: fixed; inset: 0; z-index: 890; background: #000; cursor: pointer; }
-        .sb-livebig canvas { position: absolute; top: 50%; left: 50%; width: min(100vw, 160vh); aspect-ratio: 16 / 10; transform: translate(-50%, -50%); }
-        @media (orientation: portrait) { .sb-livebig canvas { width: min(100vh, 160vw); max-width: none; transform: translate(-50%, -50%) rotate(90deg); } }
+        .sb-livebig canvas { position: absolute; top: 50%; left: 50%; width: min(100vw, 177.78vh); aspect-ratio: 16 / 9; transform: translate(-50%, -50%); }
+        @media (orientation: portrait) { .sb-livebig canvas { width: min(100vh, 177.78vw); max-width: none; transform: translate(-50%, -50%) rotate(90deg); } }
         .sb-askfoot { padding: 12px 18px; flex-shrink: 0; }
         /* Full width and tall enough for a thumb. */
         .sb-ask .sb-btn-hover { width: 100%; min-height: 48px; box-sizing: border-box; justify-content: center; font-size: 15px !important; }
@@ -7648,7 +7648,7 @@ function LiveView({ code, run, T, S }) {
         if (!mine()) return;
         if (key && (!dec || dec.state === "closed")) dec = new VideoDecoder({ output: draw, error: () => { if (mine()) wantKey(); } });
         if (!dec || dec.state === "closed") { wantKey(); return; }
-        if (dec.state !== "configured") dec.configure({ codec: ["avc1.42e028", "vp8"][d[7]], optimizeForLatency: true });
+        if (dec.state !== "configured") dec.configure({ codec: ["avc1.640028", "avc1.42e028", "vp8"][d[7]], optimizeForLatency: true });
         dec.decode(new EncodedVideoChunk({ type: key ? "key" : "delta", timestamp: n * 100000, data }));
         last = n;
       };
@@ -7687,7 +7687,7 @@ function LiveView({ code, run, T, S }) {
     <div style={{ width: "100%", maxWidth: 340, display: "flex", flexDirection: "column", alignItems: "center", gap: 10 }}>
       {state !== "off" && (
         <button onClick={() => setBig(true)} aria-label="Payroller on the PC. Tap to make it bigger" disabled={state !== "on"}
-          style={{ all: "unset", boxSizing: "border-box", position: "relative", display: "block", width: "100%", aspectRatio: "16 / 10", border: `1px solid ${T.cardBorder}`, borderRadius: 12, overflow: "hidden", background: T.inputBg, cursor: "pointer" }}>
+          style={{ all: "unset", boxSizing: "border-box", position: "relative", display: "block", width: "100%", aspectRatio: "16 / 9", border: `1px solid ${T.cardBorder}`, borderRadius: 12, overflow: "hidden", background: T.inputBg, cursor: "pointer" }}>
           <canvas ref={(c) => { screens.current.small = c; }} style={{ display: "block", width: "100%", height: "100%", objectFit: "contain", opacity: state === "on" ? 1 : 0, transition: "opacity 0.4s ease" }} />
           {state === "joining" && <span role="status" style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 13, color: T.textDim }}>Connecting to the PC…</span>}
         </button>

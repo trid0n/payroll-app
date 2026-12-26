@@ -1506,14 +1506,15 @@ tab on the phone, only while somebody is watching.
 
 - `hook` in `background.js` attaches the `debugger` permission and Chrome hands over a picture each
   time the page changes (`Page.startScreencast`). `live.html`/`live.js`, an offscreen page, turns
-  them into H.264 video, about 25 pictures a second (Liam asked for it fast, as a run is short); `LiveView` in `index.html` plays it on a canvas.
+  them into H.264 video, 1080p at about 25 pictures a second (Liam asked for fast, and as clear as YouTube); `LiveView` in `index.html` plays it on a canvas.
 - **It goes through Supabase Realtime**, on a channel of its own (`link(…, "video")`), every piece
   locked with the pairing code (`locker`). Nothing is stored. It was a WebRTC call straight to the
   phone until 26 Dec 2026, which never showed on Liam's 5G: that needs a paid relay (TURN). He
   turned down one picture a second, so keep it real video.
 - The phone asks with `remote-watch`, then says `here` every 3 seconds; 15 seconds of silence ends
   it. A missing piece makes the phone ask for a whole picture (`key`) rather than draw a mess.
-- Measured through the real project: 25 a second, none lost, 260 KB/s with the whole page scrolling.
+- Measured through the real project: none lost, 630 KB/s with the whole page
+  scrolling and 9 KB/s while it is still.
   Supabase's limits are 256 KB a message, which `PIECE` stays under, and 100 messages a second.
 - **It starts by itself** with a run (Liam asked), stops when the app is left and comes back with
   it. Stop watching keeps it off for the rest of that run (`liveOffFor`).

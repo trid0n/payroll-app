@@ -22,16 +22,16 @@
    through Supabase. Nothing is kept. Not a video call straight to the phone, as this was at
    first: mobile networks don't let one through without a paid relay in the middle. */
 (() => {
-  const W = 1280, H = 800, GAP_MS = 38, AGAIN_MS = 500, GONE_MS = 15000;
+  const W = 1920, H = 1080, GAP_MS = 38, AGAIN_MS = 250, GONE_MS = 15000;
   const PIECE = 90000; // bytes. Supabase takes 256KB a message, and locking adds a third
-  const CODECS = [{ codec: "avc1.42e028", avc: { format: "annexb" } }, { codec: "vp8" }]; // the phone goes by the place in this list
+  const CODECS = [{ codec: "avc1.640028", avc: { format: "annexb" } }, { codec: "avc1.42e028", avc: { format: "annexb" } }, { codec: "vp8" }]; // the phone goes by the place in this list
   const canvas = new OffscreenCanvas(W, H), ctx = canvas.getContext("2d");
   let on = null, timer = null;
 
   const clear = (text) => {
     ctx.fillStyle = "#0E131D"; ctx.fillRect(0, 0, W, H);
     if (!text) return;
-    ctx.fillStyle = "#A6B4C7"; ctx.font = "32px sans-serif"; ctx.textAlign = "center";
+    ctx.fillStyle = "#A6B4C7"; ctx.font = "44px sans-serif"; ctx.textAlign = "center";
     ctx.fillText(text, W / 2, H / 2);
   };
   // Sent again while nothing changes, or a still page would stay as blurry as its first picture.
@@ -41,7 +41,7 @@
     const now = performance.now(), early = GAP_MS - (now - on.sentAt);
     timer = setTimeout(push, early > 0 ? early : AGAIN_MS);
     // A slow connection gets fewer pictures, not ever later ones.
-    if (early > 0 || !on.line.up() || on.enc.encodeQueueSize > 1 || on.line.behind() > 150000) return;
+    if (early > 0 || !on.line.up() || on.enc.encodeQueueSize > 1 || on.line.behind() > 300000) return;
     on.sentAt = now;
     const frame = new VideoFrame(canvas, { timestamp: Math.round(now * 1000) });
     on.enc.encode(frame, { keyFrame: on.key });
@@ -68,7 +68,7 @@
   const start = async (code) => {
     stop();
     const box = await sbRemote.locker(code);
-    const size = { width: W, height: H, bitrate: 1200000, framerate: 25, latencyMode: "realtime" };
+    const size = { width: W, height: H, bitrate: 5000000, framerate: 25, latencyMode: "realtime" };
     let which = 0;
     while (which < CODECS.length && !(await VideoEncoder.isConfigSupported({ ...CODECS[which], ...size }).catch(() => ({}))).supported) which++;
     if (which === CODECS.length) return false;

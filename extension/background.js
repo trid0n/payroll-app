@@ -571,7 +571,7 @@ const hook = async (tabId) => {
     if (!canShow(frameTree.frame.url)) return await unhook();
     if (live) live.frame = frameTree.frame.id;
     await chrome.debugger.sendCommand(target, "Page.enable");
-    await chrome.debugger.sendCommand(target, "Page.startScreencast", { format: "jpeg", quality: 70, maxWidth: 1280, maxHeight: 800 });
+    await chrome.debugger.sendCommand(target, "Page.startScreencast", { format: "jpeg", quality: 92, maxWidth: 1920, maxHeight: 1080 });
   } catch (e) { await unhook(); }
 };
 const watch = async (pair) => {
