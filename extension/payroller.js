@@ -283,8 +283,8 @@
   const kmRows = (c) => allowanceRows(c).filter((r) => r.type === KM_TYPE);
   const isRow = (r, w) => sameRate(r.rate.value, w.rate) && r.option === w.option;
   const fixKm = async (c, person, rates, notes) => {
-    // No real payslip of a crossing week has been seen, so it is agreed to before saving.
-    if (crossing(person)) notes.push(`crosses 5,000km this week, so ${person.km.under}km at the under rates and ${person.km.over}km at $${rates.over}, is that right?`);
+    // Said, not asked: the app's split is to be trusted (Liam).
+    if (crossing(person)) notes.push(`crosses 5,000km this week, so ${person.km.under}km at the under rates and ${person.km.over}km at $${rates.over}`);
     const wanted = kmWanted(person, rates);
     if (!wanted.length) { kmRows(c).forEach((r) => type(r.units, 0)); return; }
     const wrongRow = () => {
@@ -407,7 +407,7 @@
     const notes = [];
     const allowances = [...person.breaks, person.sleepovers].map((a) => ({ name: "a break or sleepover", hours: a.units, rate: a.rate }));
     const bad = [person.hourly, ...person.extra, ...allowances].find((r) => r.hours && !(num(r.rate) > 0));
-    if (bad) return { state: "skipped", notes: [`no rate for ${bad.name || "Hourly"} in the app`] };
+    if (bad) return { state: "skipped", stuck: true, notes: [`no rate for ${bad.name || "Hourly"} in the app. Set it on the Edit Rates tab, then start again`] };
     if (mismatch(c, person, rates)) {
       if (cents(hourInput(c).value) !== cents(person.hourly.hours)) type(hourInput(c), person.hourly.hours);
       await fixExtra(c, person);
@@ -558,7 +558,7 @@
     const all = [...read.values()];
     for (const p of week.people.filter(works)) {
       const n = all.filter((r) => r.person === p).length;
-      if (n !== 1) all.push({ name: p.names[0], wrong: n ? "is in this pay run twice" : "is missing from this pay run" });
+      if (n !== 1) all.push({ name: p.names[0], person: p, twice: n > 1, missing: !n, wrong: n ? "is in this pay run twice" : "is missing from this pay run" });
     }
     return all.filter((r) => r.wrong);
   };
@@ -710,9 +710,12 @@
     attention: ["warn", "filled, needs a look"], skipped: ["warn", "left alone"], failed: ["warn", "stopped part-way: check this person"],
   };
   const newLine = () => { const d = document.createElement("div"); $(".out").append(d); return d; };
-  const show = (line, name, res, action) => {
-    const [cls, text] = LABEL[res.state];
+  /* actions are what can be done about it: { label, run }. The first is a button here, and
+     settle offers all of them, on the phone too. "stuck" has none, as only a fix elsewhere will do. */
+  const show = (line, name, res, ...actions) => {
+    const [cls, text] = LABEL[res.state], action = cls === "warn" && actions.find((a) => a.button);
     line.className = cls === "warn" ? "r bad" : "r";
+    line.ask = { text: `${name}: ${res.notes.join(", ")}`, actions: res.stuck ? [] : actions };
     line.replaceChildren();
     if (cls === "ok" && !res.notes.length) return; // nothing to say about a clean one
     const head = document.createElement("div");
@@ -747,13 +750,18 @@
   // instead never ended, as running it again came to the same place. Asked once, as a week
   // with a flat tax in it is filled twice.
   const toAgree = new Set(), agreed = new Set();
+  // Left as they are, because he said so. For that week only.
+  const passed = new Set();
+  const passKey = (name) => `${week.sentAt}|${name}`;
+  const pass = (line, name, label = "Leave as they are") => ({ label, run: () => { passed.add(passKey(name)); show(line, name, { state: "done", notes: [] }); } });
   const idlePaid = (c) => { try { return paysTracked(c).length > 0; } catch (e) { return true; } };
   const runOne = async (name, line, { mayExclude = true, force = false } = {}) => {
     const person = matchPerson(name, week.people);
-    const again = { label: "Try again", run: () => runOne(name, line, { mayExclude, force }) };
-    if (!person) return show(line, name, { state: "skipped", notes: ["the timesheet app doesn't know this name"] });
+    const again = { button: true, label: "Try again", run: () => runOne(name, line, { mayExclude, force }) };
+    if (passed.has(passKey(name))) return show(line, name, { state: "done", notes: [] });
+    if (!person) return show(line, name, { state: "skipped", notes: ["the timesheet app doesn't know this name"] }, pass(line, name));
     const c = liveCard(name);
-    if (!onPage(name) && !(await sweep(() => onPage(name)))) return show(line, name, { state: "skipped", notes: ["no longer in this pay run"] });
+    if (!onPage(name) && !(await sweep(() => onPage(name)))) return show(line, name, { state: "skipped", notes: ["no longer in this pay run"] }, again);
     if (!hourInput(c) || !rateInput(c)) return show(line, name, { state: "skipped", notes: ["open their card first, it is collapsed"] }, again);
     if (!works(person)) {
       if (leaveIdle && !idlePaid(c)) return show(line, name, { state: "excluded", notes: [] }); // says nothing
@@ -765,11 +773,12 @@
         ...extraRows(c).map((r) => `${r.hours.value || 0}h ${r.name.value}`),
         ...allowanceRows(c).filter((r) => num(r.units.value)).map((r) => `${r.units.value} x $${r.rate.value}`),
       ];
-      const anyway = { label: "Exclude anyway", run: () => runOne(name, line, { force: true }) };
-      if (!force && other) return show(line, name, { state: "skipped", notes: [`no shifts this week, but their card has leave or another payment on it${paysOther(c).length ? `: ${paysOther(c).join(", ")}` : ""}`] }, anyway);
-      if (!force && !mayExclude) return show(line, name, { state: "skipped", notes: ["no shifts this week"] }, anyway);
+      const anyway = { button: true, label: "Exclude anyway", run: () => runOne(name, line, { force: true }) };
+      const keep = pass(line, name, "Leave them in");
+      if (!force && other) return show(line, name, { state: "skipped", notes: [`no shifts this week, but their card has leave or another payment on it${paysOther(c).length ? `: ${paysOther(c).join(", ")}` : ""}`] }, anyway, keep);
+      if (!force && !mayExclude) return show(line, name, { state: "skipped", notes: ["no shifts this week"] }, anyway, keep);
       const res = await attempt(async () => { await exclude(name); return { state: "excluded", notes: had.length ? [`their card had ${had.join(", ")}`] : [] }; }, name);
-      return show(line, name, res, res.state === "failed" ? anyway : null);
+      return show(line, name, res, anyway, keep);
     }
     const near = (() => { try { return closeEnough(differences(c, person, week.kmRates)); } catch (e) { return false; } })();
     if (near) return show(line, name, { state: "done", notes: [] });
@@ -779,7 +788,71 @@
       if (plain !== n) toAgree.add(`${name}: ${plain}`);
       return plain;
     });
-    show(line, name, res, res.state === "failed" ? again : null);
+    if (res.state !== "attention") return show(line, name, res, again);
+    // Filled right, but with something on the card the app has no figure for.
+    const known = `${passKey(name)}|${res.notes.join()}`;
+    if (agreed.has(known)) return show(line, name, { state: "done", notes: res.notes });
+    show(line, name, res, { label: "That's fine", run: () => { agreed.add(known); show(line, name, { state: "done", notes: res.notes }); } }, again);
+  };
+  const tryInclude = async (person, line, added) => {
+    const name = person.names[0];
+    const res = await attempt(async () => {
+      const there = await include(person);
+      if (!there) return { state: "skipped", notes: ["has shifts, but Payroller has nobody by this name to include"] };
+      if (added) { added.add(there); return null; }
+      await runOne(there, line);
+      return null;
+    });
+    if (res) show(line, name, res, { button: true, label: "Try again", run: () => tryInclude(person, line) }, pass(line, name, "Carry on without them, unpaid"));
+    else if (added) line.remove();
+  };
+  /* Everything that needs his say, in one go, here and on the phone (Liam: without going back
+     to the PC). Answers in order, or null for Stop. */
+  const askAll = async (items) => {
+    asking = true;
+    const kept = [...$(".out").children], picks = items.map(() => null);
+    say("Not saved yet. These need your OK:", "warn");
+    const answers = await new Promise((done) => {
+      const all = document.createElement("div");
+      items.forEach((item, i) => {
+        const row = document.createElement("div"); row.className = "r"; row.textContent = item.text;
+        const buttons = document.createElement("div");
+        item.options.forEach((label, n) => {
+          const b = document.createElement("button"); b.className = "s"; b.style.marginRight = "8px"; b.textContent = label;
+          b.onclick = () => {
+            picks[i] = n;
+            for (const x of buttons.children) x.className = x === b ? "" : "s";
+            if (picks.every((p) => p !== null)) { ask({ type: "run-answered" }); done(picks); }
+          };
+          buttons.append(b);
+        });
+        row.append(buttons); all.append(row);
+      });
+      const halt = document.createElement("button"); halt.className = "s"; halt.textContent = "Stop, save nothing";
+      halt.onclick = () => { ask({ type: "run-answered" }); done(null); };
+      all.append(halt); $(".out").replaceChildren(all);
+      const round = Date.now();
+      askPhone({ text: "Everything is filled in, but not saved yet. These need your OK:",
+        items: items.map((item, i) => ({ id: `${round}-${i}`, text: item.text, options: item.options.map((label, n) => ({ label, value: String(n) })) })), options: [] },
+      (v) => done(items.map((_, i) => Number(v[`${round}-${i}`]))));
+    });
+    asking = false;
+    $(".out").replaceChildren(...kept);
+    return answers;
+  };
+  // "ok" once nothing is left to sort out, "stop" if he said so, "stuck" if no answer would fix it.
+  const settle = async () => {
+    for (;;) {
+      const lines = [...$(".out").querySelectorAll(".bad")], asks = [...toAgree].filter((t) => !agreed.has(t));
+      if (!lines.length && !asks.length) return "ok";
+      if (lines.some((l) => !l.ask?.actions.length)) return "stuck";
+      const got = await askAll([...lines.map((l) => ({ text: l.ask.text, options: l.ask.actions.map((a) => a.label) })),
+        ...asks.map((text) => ({ text: `${text}. Is that right?`, options: ["Yes", "No, stop"] }))]);
+      if (!got || asks.some((_, i) => got[lines.length + i] !== 0)) return "stop";
+      asks.forEach((t) => agreed.add(t));
+      at("fill"); say("Carrying on…");
+      for (const [i, l] of lines.entries()) { await pace(); await l.ask.actions[got[i]].run(); }
+    }
   };
   // Second lock on the same door: while a fill runs, nothing can submit the pay
   // run, whatever set it off, except the one Review click in reviewAndSave.
@@ -833,15 +906,7 @@
     const start = await everyone();
     const there = new Set(start.map((n) => matchPerson(n, week.people)).filter(Boolean));
     const added = new Set();
-    for (const p of week.people.filter((x) => works(x) && !there.has(x))) {
-      const res = await attempt(async () => {
-        const name = await include(p);
-        if (!name) return { state: "skipped", notes: ["has shifts, but Payroller has nobody by this name to include"] };
-        added.add(name);
-        return null;
-      });
-      if (res) show(newLine(), p.names[0], res);
-    }
+    for (const p of week.people.filter((x) => works(x) && !there.has(x) && !passed.has(passKey(x.names[0])))) await tryInclude(p, newLine(), added);
     const names = added.size ? await everyone() : start;
     // A half-imported week looks like most people not working. Better to ask
     // than to empty the pay run.
@@ -854,22 +919,27 @@
       await new Promise((r) => setTimeout(r, PERSON_GAP_MS));
       await pace();
       const line = newLine();
-      if (names.filter((n) => n === name).length > 1) { show(line, name, { state: "skipped", notes: ["two people here have this name"] }); continue; }
+      if (names.filter((n) => n === name).length > 1) {
+        if (!passed.has(passKey(name))) show(line, name, { state: "skipped", notes: ["two people here have this name"] }, pass(line, name));
+        continue;
+      }
       await runOne(name, line, { mayExclude });
     }
-    const asks = [...toAgree].filter((t) => !agreed.has(t));
-    if (!root.querySelector(".bad") && asks.length) {
-      const shown = [...$(".out").children];
-      if (!(await okToGoOn(`Everything is filled in. Before it's saved, is this right?\n\n${asks.join("\n")}`))) return stop("You chose Stop, so nothing was saved.");
-      asks.forEach((t) => agreed.add(t));
-      $(".out").replaceChildren(...shown);
-    }
-    if (!root.querySelector(".bad")) {
+    let how;
+    while ((how = await settle()) === "ok") {
       at("save");
       say("Checking everyone once more…");
-      for (const r of await recheck()) show(newLine(), r.name, { state: "failed", notes: [r.wrong] });
+      const wrong = (await recheck()).filter((r) => !passed.has(passKey(r.name)));
+      if (!wrong.length) break;
+      for (const r of wrong) {
+        const line = newLine(), missing = !!r.missing;
+        show(line, r.name, { state: "failed", stuck: r.twice, notes: [r.wrong] },
+          { button: true, label: "Try again", run: () => (missing ? tryInclude(r.person, line) : runOne(r.name, line)) },
+          ...(missing ? [pass(line, r.name, "Carry on without them, unpaid")] : []));
+      }
     }
-    if (root.querySelector(".bad")) return stop(running ? "Not saved, as these need a look. Sort them out in Payroller on the PC, then run it again." : "Not saved. Sort these out, then press Fill again, or press Review yourself if they're fine.");
+    if (how === "stop") return stop("You chose Stop, so nothing was saved.");
+    if (how === "stuck") return stop(running ? "Not saved, as these need a look. Sort them out in Payroller on the PC, then run it again." : "Not saved. Sort these out, then press Fill again, or press Review yourself if they're fine.");
     say("No problems. Saving…");
     await pace();
     const left = await reviewAndSave();

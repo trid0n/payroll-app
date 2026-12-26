@@ -144,7 +144,7 @@ const pageIsOpen = async () => (await chrome.runtime.getContexts({ contextTypes:
 const appIsHidden = async () => !!(await chrome.storage.session.get(HIDDEN))[HIDDEN];
 const needPage = async () => {
   if (await pageIsOpen()) return;
-  await chrome.offscreen.createDocument({ url: "live.html", reasons: ["IFRAME_SCRIPTING", "WEB_RTC"],
+  await chrome.offscreen.createDocument({ url: "live.html", reasons: ["IFRAME_SCRIPTING"],
     justification: "Runs the timesheet app during a pay run, and sends live video of it to the paired phone." });
 };
 // Shared with Watch live, so it only goes once neither needs it.
@@ -419,7 +419,7 @@ const pairing = async (type) => {
     await chrome.storage.local.remove("pair");
     await holdLine();
     await endLive();
-    await Promise.all([sbRemote.drop(sbRemote.ASK), sbRemote.drop(sbRemote.STATUS), sbRemote.drop(sbRemote.ALIVE), sbRemote.drop(sbRemote.WATCH), sbRemote.drop(sbRemote.VIDEO)]).catch(() => {});
+    await Promise.all([sbRemote.drop(sbRemote.ASK), sbRemote.drop(sbRemote.STATUS), sbRemote.drop(sbRemote.ALIVE), sbRemote.drop(sbRemote.WATCH)]).catch(() => {});
   }
   return { code: (await getPair())?.code };
 };
@@ -557,7 +557,6 @@ const endLive = async () => {
   live = null;
   await toLive({ type: "live-stop" });
   await inPage(dropPage);
-  sbRemote.drop(sbRemote.VIDEO).catch(() => {});
 };
 const hook = async (tabId) => {
   if (!live || live.tab || clicking) return;
@@ -583,9 +582,7 @@ const watch = async (pair) => {
     if (m && Math.abs(Date.now() - m.at) < ASK_MS) {
       await endLive();
       await inPage(async () => { await needPage(); live = { tab: null }; });
-      const sdp = await toLive({ type: "live-offer", sdp: m.sdp });
-      if (!sdp) return await endLive();
-      await sbRemote.put(pair.code, sbRemote.VIDEO, { for: m.id, sdp });
+      if (!(await toLive({ type: "live-start", code: pair.code }))) return await endLive();
     }
     const run = await getRun();
     if (!run) await endLive(); // it ended while this was being set up

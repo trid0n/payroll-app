@@ -3903,17 +3903,13 @@ function App() {
     }
     const who = (list) => list.map((s) => `${s.name} (${formatWeekRange(s.dateISO, s.dateISO).split(" - ")[0]})`).join(", ");
     const counts = (s) => fixedHoursFor(s.name) === null; // what they clocked isn't used, so it can't hold up the week
-    const unfinished = unfinishedShifts.filter(counts);
-    if (unfinished.length) {
-      refetchAuto.current = true;
-      stopAuto(`No clock-out in Jibble for ${who(unfinished)}, so those hours are missing. Fix it in Jibble, then press the button again.`);
-      return;
-    }
-    // Usually a clock-out that came days late.
-    const long = shifts.filter((s) => s.hours > 24 && counts(s));
-    if (long.length) {
-      refetchAuto.current = true;
-      stopAuto(`Over 24 hours in one shift for ${who(long)}. Fix it in Jibble and press the button again, or if it's right, send the week yourself from the last card.`);
+    // Asked rather than stopped at, so it can be sorted out from the phone (Liam).
+    const ok = auto.ok || {}, unfinished = unfinishedShifts.filter(counts);
+    const long = shifts.filter((s) => s.hours > 24 && counts(s)); // usually a clock-out that came days late
+    const gap = unfinished.length && !ok.unfinished ? { kind: "unfinished", yes: "Carry on without those hours", text: `No clock-out in Jibble for ${who(unfinished)}, so those hours are missing.` }
+      : long.length && !ok.long ? { kind: "long", yes: "It's right, carry on", text: `Over 24 hours in one shift for ${who(long)}.` } : null;
+    if (gap) {
+      if (!auto.gap || auto.gap.text !== gap.text) setAuto({ ...auto, gap });
       return;
     }
     if (unmatchedCsvPeople.length || reviewOpen) return; // theirs to answer; this runs again after
@@ -3923,12 +3919,13 @@ function App() {
   const autoText = !auto ? "" : auto.state === "stopped" ? `Stopped: ${auto.text}`
     : auto.state === "asking" ? auto.text
     : auto.state === "sent" ? "Sent to Payroller. It carries on in that tab."
+    : auto.gap ? auto.gap.text
     : unmatchedCsvPeople.length ? "Waiting for you: a name in Jibble isn't on the roster. Press the people icon to see everyone, pick who it is, and it carries on."
     : reviewOpen ? "Waiting for you: answer the questions below and it carries on."
     : (jibble && jibble.text) || "Doing the week…";
 
   // The extension runs this tab in the background, so it has to ask to be seen.
-  const autoNeedsYou = !!auto && (auto.state === "asking" || (auto.state === "running" && shifts.length > 0 && (unmatchedCsvPeople.length > 0 || reviewOpen)));
+  const autoNeedsYou = !!auto && (auto.state === "asking" || (auto.state === "running" && shifts.length > 0 && (!!auto.gap || unmatchedCsvPeople.length > 0 || reviewOpen)));
   useEffect(() => {
     if (autoNeedsYou) window.postMessage({ source: "sb-timesheet", type: "autoLook" }, window.location.origin);
   }, [autoNeedsYou]);
@@ -3940,6 +3937,7 @@ function App() {
   const autoQuestion = (() => {
     if (!autoNeedsYou) return null;
     if (auto.state === "asking") return { id: "again", text: auto.text, options: [{ label: "OK, carry on", value: "yes" }, { label: "Stop", value: "no" }] };
+    if (auto.gap) return { id: `gap::${auto.gap.text}`, text: auto.gap.text, options: [{ label: auto.gap.yes, value: "yes" }, { label: "I've fixed it in Jibble, fetch it again", value: "again" }, { label: "Stop", value: "no" }] };
     const who = unmatchedCsvPeople[0];
     if (who) return { id: `name::${who.key}`, text: `"${who.name}" in Jibble isn't on the roster. Who is it?`, options: [...roster.map((r) => ({ label: r.name, value: r.id })), { label: "Leave out, every week", value: IGNORED_NAME }] };
     const items = pendingHolidayQuestions.map((h) => ({ id: `holiday::${h.date}`, text: h.was ? `Business Victoria has moved ${h.name} from ${holidayDay(h.was)} to ${holidayDay(h.date)}. Change it on your list too?` : `${formatDateSmart(h.date, dayNameFromISO(h.date))} is a public holiday on Business Victoria's list (${h.name}), but not on yours yet. Pay it as a public holiday?` })).concat(pendingOvernightQuestions.map((night) => {
@@ -3968,6 +3966,12 @@ function App() {
     if (!allowed(value)) return;
     if (id === "again") {
       if (value === "yes") startAutoRef.current({ ...auto.week, approved: true }); else stopAuto("nothing was changed.", true);
+      return;
+    }
+    if (id.startsWith("gap::")) {
+      if (value === "no") { refetchAuto.current = true; stopAuto("nothing was changed.", true); }
+      else if (value === "yes") setAuto({ ...auto, gap: null, ok: { ...auto.ok, [auto.gap.kind]: true } });
+      else { setAuto({ state: "running", week: auto.week }); resetImport(); fetchJibble(auto.week.to); }
       return;
     }
     if (value === IGNORED_NAME) ignorePerson(unmatchedCsvPeople[0]); else setPersonMapping(id.slice("name::".length), value);
@@ -4636,6 +4640,10 @@ function App() {
           display: flex; align-items: center; justify-content: center; background: rgba(7,10,16,0.55); animation: sb-askin 0.25s ease; }
         .sb-ask { display: flex; flex-direction: column; width: 100%; max-width: 360px; max-height: 100%; box-sizing: border-box; border-radius: 18px; overflow: hidden; outline: none; }
         .sb-askbody { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 22px 18px 18px; overflow-y: auto; overscroll-behavior: contain; min-height: 0; }
+        /* Watch live, tapped: the whole screen, turned sideways on an upright phone. Under the questions. */
+        .sb-livebig { all: unset; position: fixed; inset: 0; z-index: 890; background: #000; cursor: pointer; }
+        .sb-livebig canvas { position: absolute; top: 50%; left: 50%; width: min(100vw, 160vh); aspect-ratio: 16 / 10; transform: translate(-50%, -50%); }
+        @media (orientation: portrait) { .sb-livebig canvas { width: min(100vh, 160vw); max-width: none; transform: translate(-50%, -50%) rotate(90deg); } }
         .sb-askfoot { padding: 12px 18px; flex-shrink: 0; }
         /* Full width and tall enough for a thumb. */
         .sb-ask .sb-btn-hover { width: 100%; min-height: 48px; box-sizing: border-box; justify-content: center; font-size: 15px !important; }
@@ -4848,11 +4856,10 @@ function App() {
       <div className={`sb-pagepad${IS_PHONE && activeTab === "sec-import" ? " sb-runpage" : ""}`} style={{ maxWidth: 1440, margin: "0 auto", padding: "24px", display: "flex", flexDirection: "column", gap: 18 }}>
         {!storageReady && <div style={{ fontSize: 13, color: T.textDim }}>Loading saved settings…</div>}
         {autoCommitted && <div className="sb-card" style={S.cardStyle}><span style={{ color: T.good, fontSize: 13, fontWeight: 600 }}>{autoCommitted}</span></div>}
-        {autoText && <div className="sb-card" style={S.cardStyle} role="status"><span style={{ color: auto.state === "stopped" || auto.state === "asking" ? T.warn : T.textDim, fontSize: 13, fontWeight: 600 }}>{autoText}</span>
-          {auto.state === "asking" && (
-            <div style={{ display: "flex", gap: 10, justifyContent: "center", marginTop: 12 }}>
-              <button className="sb-btn-hover" style={S.btnPrimary} onClick={() => startAutoRef.current({ ...auto.week, approved: true })}>OK, carry on</button>
-              <button className="sb-btn-hover" style={S.btnSecondary} onClick={() => stopAuto("nothing was changed.", true)}>Stop</button>
+        {autoText && <div className="sb-card" style={S.cardStyle} role="status"><span style={{ color: auto.state === "stopped" || auto.state === "asking" || auto.gap ? T.warn : T.textDim, fontSize: 13, fontWeight: 600 }}>{autoText}</span>
+          {autoQuestion && (auto.state === "asking" || auto.gap) && (
+            <div style={{ display: "flex", gap: 10, justifyContent: "center", flexWrap: "wrap", marginTop: 12 }}>
+              {autoQuestion.options.map((o, i) => <button key={o.value} className="sb-btn-hover" style={i ? S.btnSecondary : S.btnPrimary} onClick={() => answerRef.current(autoQuestion.id, o.value)}>{o.label}</button>)}
             </div>
           )}
         </div>}
@@ -7597,66 +7604,95 @@ let liveOffFor = null; // the run it was stopped for. Out here to outlive a chan
 function LiveView({ code, run, T, S }) {
   const [state, setState] = useState("off"); // off, joining or on
   const [problem, setProblem] = useState("");
-  const video = useRef(null), call = useRef(null), turn = useRef(0);
-  const stop = (why = "") => {
-    turn.current++;
-    const pc = call.current;
-    call.current = null;
-    if (pc) pc.close();
-    setState("off"); setProblem(why);
-  };
+  const [big, setBig] = useState(false);
+  const screens = useRef({}), call = useRef(null);
+  const hangUp = () => { const c = call.current; call.current = null; if (c) c.end(); };
+  const stop = (why = "") => { hangUp(); setBig(false); setState("off"); setProblem(why); };
+  /* The PC's video, a few pictures a second, comes over a line through Supabase, as a phone on
+     mobile data usually can't be reached directly. Each picture only holds what changed since
+     the last, so if one goes missing it waits for a whole one ("key") rather than show a mess. */
   const start = async () => {
     setState("joining"); setProblem("");
-    const fail = "Couldn't get the video. Your mobile network may not allow it; your home Wi-Fi should. Payroll carries on either way.";
-    let pc;
-    const go = ++turn.current;
+    let line = null, timer = null, dec = null;
+    const me = call.current = { end: () => { clearInterval(timer); if (line) line.close(); if (dec && dec.state !== "closed") dec.close(); } };
+    const mine = () => call.current === me;
     try {
+      if (!window.VideoDecoder) { stop("This phone's software is too old to show the video. Payroll carries on either way."); return; }
       await loadRemote();
-      if (go !== turn.current) return; // stopped, or left, while that loaded
-      const R = window.sbRemote, id = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-      pc = call.current = new RTCPeerConnection({ iceServers: R.ICE });
-      const mine = () => call.current === pc;
-      pc.addTransceiver("video", { direction: "recvonly" });
-      pc.createDataChannel("watching").onclose = () => { if (mine()) stop("The video ended."); };
-      pc.ontrack = (ev) => { if (mine() && video.current) { video.current.srcObject = new MediaStream([ev.track]); video.current.play().catch(() => {}); } };
-      pc.onconnectionstatechange = () => {
-        if (!mine()) return;
-        if (pc.connectionState === "connected") setState("on");
-        if (pc.connectionState === "failed") stop(fail);
+      const R = window.sbRemote, box = await R.locker(code);
+      if (!mine()) return; // stopped, or left, while that loaded
+      let last = -1, parts = [], seen = 0, askedAt = 0, waitFrom = Date.now(), keyAt = 0, queue = Promise.resolve();
+      const wantKey = () => { last = -1; if (Date.now() - keyAt > 1000) { keyAt = Date.now(); line.say("here", { key: true }); } };
+      const draw = (frame) => {
+        if (mine()) {
+          for (const c of Object.values(screens.current)) {
+            if (!c) continue;
+            if (c.width !== frame.displayWidth) { c.width = frame.displayWidth; c.height = frame.displayHeight; }
+            c.getContext("2d").drawImage(frame, 0, 0);
+          }
+          seen = Date.now(); setState("on");
+        }
+        frame.close();
       };
-      await pc.setLocalDescription(await pc.createOffer());
-      await R.gathered(pc);
-      await R.put(code, R.WATCH, { id, at: Date.now(), sdp: pc.localDescription.sdp });
-      const give = Date.now() + 45000;
-      let answered = false;
-      while (mine() && pc.connectionState !== "connected") {
-        if (Date.now() > give) { stop(answered ? fail : "The PC didn't answer. Try again."); return; }
-        await new Promise((r) => setTimeout(r, 1000));
-        if (answered || !mine()) continue;
-        const a = await R.get(code, R.VIDEO).catch(() => null);
-        if (a && a.for === id && mine()) { answered = true; await pc.setRemoteDescription({ type: "answer", sdp: a.sdp }); }
-      }
-    } catch (e) { if (pc ? call.current === pc : go === turn.current) stop(fail); }
+      const take = async (p) => {
+        const d = await box.unlock(p).catch(() => null); // anybody else's is ignored
+        if (!d || !mine()) return;
+        const n = new DataView(d.buffer).getUint32(0), key = d[4], part = d[5], of = d[6];
+        if (part === 0) parts = [];
+        if (part !== parts.length || (parts.length && parts.n !== n)) { parts = []; wantKey(); return; }
+        parts.n = n; parts.push(d.subarray(8));
+        if (parts.length < of) return;
+        if (!key && n !== last + 1) { wantKey(); return; }
+        const data = new Uint8Array(await new Blob(parts).arrayBuffer());
+        parts = [];
+        if (!mine()) return;
+        if (key && (!dec || dec.state === "closed")) dec = new VideoDecoder({ output: draw, error: () => { if (mine()) wantKey(); } });
+        if (!dec || dec.state === "closed") { wantKey(); return; }
+        if (dec.state !== "configured") dec.configure({ codec: ["avc1.42e028", "vp8"][d[7]], optimizeForLatency: true });
+        dec.decode(new EncodedVideoChunk({ type: key ? "key" : "delta", timestamp: n * 100000, data }));
+        last = n;
+      };
+      line = R.link(code, (word, p) => {
+        if (!mine()) return;
+        if (word === "joined") line.say("here", { key: true });
+        if (word === "v") queue = queue.then(() => take(p)).catch(() => { if (mine()) wantKey(); });
+      }, "video");
+      const look = () => {
+        if (!mine()) return;
+        line.say("here", { key: last < 0 });
+        const now = Date.now();
+        if (now - Math.max(seen, waitFrom) < 8000 && askedAt) return;
+        // Gone quiet, or not started: ask the PC for it, and again every so often.
+        if (seen && now - seen > 8000) { seen = 0; waitFrom = now; askedAt = 0; setState("joining"); }
+        if (!seen && now - waitFrom > 60000) { stop("The PC didn't send the video. Its extension may need reloading. Payroll carries on either way."); return; }
+        if (now - askedAt > 15000) { askedAt = now; R.put(code, R.WATCH, { id: `${now}`, at: now }).catch(() => { askedAt = now - 10000; }); }
+      };
+      look();
+      timer = setInterval(look, 3000);
+    } catch (e) { if (mine()) stop("Couldn't get the video. Payroll carries on either way."); }
   };
   useEffect(() => {
     const seen = () => { if (document.hidden) stop(); else if (!call.current && liveOffFor !== run) start(); };
     seen();
     document.addEventListener("visibilitychange", seen);
-    return () => { document.removeEventListener("visibilitychange", seen); turn.current++; if (call.current) { call.current.close(); call.current = null; } };
+    return () => { document.removeEventListener("visibilitychange", seen); hangUp(); };
   }, [run]);
-  const bigger = () => {
-    const v = video.current;
-    if (v.webkitEnterFullscreen) v.webkitEnterFullscreen(); else if (v.requestFullscreen) v.requestFullscreen().catch(() => {});
-  };
+  // It starts as a copy of the small one, so it isn't blank until the next picture.
+  const bigScreen = useCallback((c) => {
+    const small = screens.current.small;
+    screens.current.big = c;
+    if (c && small && small.width) { c.width = small.width; c.height = small.height; c.getContext("2d").drawImage(small, 0, 0); }
+  }, []);
   return (
     <div style={{ width: "100%", maxWidth: 340, display: "flex", flexDirection: "column", alignItems: "center", gap: 10 }}>
       {state !== "off" && (
-        <button onClick={bigger} aria-label="Payroller on the PC. Tap to make it bigger" disabled={state !== "on"}
+        <button onClick={() => setBig(true)} aria-label="Payroller on the PC. Tap to make it bigger" disabled={state !== "on"}
           style={{ all: "unset", boxSizing: "border-box", position: "relative", display: "block", width: "100%", aspectRatio: "16 / 10", border: `1px solid ${T.cardBorder}`, borderRadius: 12, overflow: "hidden", background: T.inputBg, cursor: "pointer" }}>
-          <video ref={video} muted playsInline autoPlay style={{ display: "block", width: "100%", height: "100%", objectFit: "contain", opacity: state === "on" ? 1 : 0, transition: "opacity 0.4s ease" }} />
+          <canvas ref={(c) => { screens.current.small = c; }} style={{ display: "block", width: "100%", height: "100%", objectFit: "contain", opacity: state === "on" ? 1 : 0, transition: "opacity 0.4s ease" }} />
           {state === "joining" && <span role="status" style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 13, color: T.textDim }}>Connecting to the PC…</span>}
         </button>
       )}
+      {big && createPortal(<button className="sb-livebig" aria-label="Payroller on the PC. Tap to make it smaller" onClick={() => setBig(false)}><canvas ref={bigScreen} /></button>, document.body)}
       {problem && <div role="alert" style={{ fontSize: 13, lineHeight: 1.5, textAlign: "center", color: T.textDim }}>{problem}</div>}
       <button className="sb-btn-hover" style={S.btnSecondary} onClick={() => { liveOffFor = state === "off" ? null : run; if (state === "off") start(); else stop(); }}>{state === "off" ? "Watch live" : "Stop watching"}</button>
     </div>
@@ -8054,7 +8090,7 @@ function RemoteRun({ T, S, onRunning, onCommitted, asked, onAsked, week, weekEnd
             <div key={i.id} role="group" aria-label={i.text} style={{ ...col, gap: 8, marginBottom: 8 }}>
               <div style={{ ...line, fontWeight: 600 }}>{i.text}</div>
               <div className="sb-askpair">
-                {q.options.map((o) => (
+                {(i.options || q.options).map((o) => (
                   <button key={o.value} className="sb-btn-hover" aria-pressed={picks[i.id] === o.value} style={picks[i.id] === o.value ? S.btnPrimary : S.btnSecondary}
                     onClick={() => setPicks((p) => ({ ...p, [i.id]: o.value }))}>{o.label}</button>
                 ))}

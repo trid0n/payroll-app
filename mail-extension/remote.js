@@ -71,23 +71,25 @@ globalThis.sbRemote = (() => {
   };
   const drop = (row) => call(`?id=eq.${row}`, { method: "DELETE" });
 
-  /* Watch live. The video goes straight from the PC to the phone, encrypted. These rows only
-     carry the two notes that set it up, and the server only tells each end its own address. */
-  const ICE = [{ urls: "stun:stun.l.google.com:19302" }];
-  const gathered = (pc) => new Promise((done) => {
-    const check = () => { if (pc.iceGatheringState === "complete") done(); };
-    pc.addEventListener("icegatheringstatechange", check);
-    setTimeout(done, 3000); // what it has by then is usually enough
-    check();
-  });
-  /* A line held open between the two ends, through the same Supabase project. Only single
-     words go over it, nothing is stored, and the channel's name comes from the pairing code,
-     so nobody else can find it. */
-  const link = (code, heard) => {
+  // Watch live's pieces of video, locked like the messages but without a row to belong to.
+  const locker = async (code) => {
+    const key = await keyFor(code), additionalData = bytes("live-video");
+    return {
+      lock: async (data) => {
+        const iv = crypto.getRandomValues(new Uint8Array(12));
+        return { iv: toB64(iv), box: toB64(await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData }, key, data)) };
+      },
+      unlock: async (p) => new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv: fromB64(p.iv), additionalData }, key, fromB64(p.box))),
+    };
+  };
+  /* A line held open between the two ends, through the same Supabase project. Nothing is
+     stored, and the channel's name comes from the pairing code, so nobody else can find it.
+     Single words go over "line"; "video" is Watch live's own, so it can't hold those up. */
+  const link = (code, heard, room = "line") => {
     let ws = null, channel = "", joined = false, shut = false, n = 0, tries = 0, lastHeard = Date.now(), retry = null;
     const out = (topic, event, payload) => { if (ws?.readyState === 1) ws.send(JSON.stringify({ topic, event, payload, ref: String(++n), join_ref: "1" })); };
     const open = async () => {
-      channel = channel || `realtime:sb-${[...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes(`sb-line|${code}`)))].map((b) => b.toString(16).padStart(2, "0")).join("")}`;
+      channel = channel || `realtime:sb-${[...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes(`sb-${room}|${code}`)))].map((b) => b.toString(16).padStart(2, "0")).join("")}`;
       if (shut) return;
       const mine = ws = new WebSocket(`${BASE.replace("https", "wss").replace("/rest/v1/payroll_config", "")}/realtime/v1/websocket?apikey=${ANON}&vsn=1.0.0`);
       mine.onopen = () => out(channel, "phx_join", { config: { broadcast: { ack: false, self: false }, presence: { enabled: false }, private: false } });
@@ -97,7 +99,7 @@ globalThis.sbRemote = (() => {
         const m = JSON.parse(ev.data);
         if (m.topic !== channel) return;
         if (m.event === "phx_reply" && m.payload.status === "ok" && !joined) { joined = true; tries = 0; heard("joined"); }
-        if (m.event === "broadcast") heard(m.payload.event);
+        if (m.event === "broadcast") heard(m.payload.event, m.payload.payload);
         if (m.event === "phx_error" || m.event === "phx_close") mine.close();
       };
       mine.onclose = () => { if (ws === mine) { ws = null; again(); } };
@@ -110,10 +112,11 @@ globalThis.sbRemote = (() => {
     }, 20000);
     open();
     return {
-      code, up: () => joined, say: (word) => joined && out(channel, "broadcast", { type: "broadcast", event: word, payload: {} }),
+      code, up: () => joined, say: (word, payload = {}) => joined && out(channel, "broadcast", { type: "broadcast", event: word, payload }),
+      behind: () => (ws ? ws.bufferedAmount : 0), // bytes still waiting to go out
       check: () => joined ? Date.now() - lastHeard < 45000 : Date.now() - lastHeard < 90000, // false: it died while the PC slept, so start afresh
       close: () => { shut = true; joined = false; clearInterval(beat); clearTimeout(retry); if (ws) ws.close(); },
     };
   };
-  return { link, newCode, tidy, put, putOpen, read, get, take, drop, gathered, ICE, ASK: "remote-ask", STATUS: "remote-status", ALIVE: "remote-alive", WATCH: "remote-watch", VIDEO: "remote-video", MAIL_ASK: "remote-mail-ask", MAIL: "remote-mail" };
+  return { link, newCode, tidy, put, putOpen, read, get, take, drop, locker, ASK: "remote-ask", STATUS: "remote-status", ALIVE: "remote-alive", WATCH: "remote-watch", MAIL_ASK: "remote-mail-ask", MAIL: "remote-mail" };
 })();

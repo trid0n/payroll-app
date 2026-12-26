@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Support Beyond - Payroller filler",
-  "version": "4.17",
+  "version": "4.18",
   "description": "Brings the week in from Jibble and fills it into Payroller. Saves a clean pay run, never sends payslips.",
   "permissions": ["storage", "alarms", "power", "debugger", "background", "offscreen"],
   "host_permissions": ["https://payroll-app-trid0n1.vercel.app/*", "https://jibble-prod-storage.s3.amazonaws.com/*", "https://grspmjuuqfvjkwlswioj.supabase.co/*", "https://business.vic.gov.au/*", "https://calculate.fairwork.gov.au/*"],

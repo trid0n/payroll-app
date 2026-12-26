@@ -1137,9 +1137,12 @@ extension. Plain files, no build step, installed from this folder via
   committing it. A week he saves by hand is still committed by hand.
 - **A week Brytnie works is saved twice**, with her tax set in between. See "Setting her
   tax automatically".
-- **A crossing week, and a sleepover row it had to add** (its tax Option is assumed to be the same as
-  a break's), are asked about before saving (`toAgree`), on the phone or the PC. They used to stop the run,
-  and running it again only stopped there again (26 Dec 2026).
+- **Whatever needs his OK is asked, not stopped at** (`settle`, `askAll`), all in one list, on the phone
+  and in the panel, so he never has to go to the PC for it (Liam, 26 Dec 2026). Each line carries what
+  can be done about it (`line.ask.actions`): try again, exclude, leave as they are, carry on without
+  them. An added sleepover row is asked about too, as its tax Option is assumed to be the same as a
+  break's. It only stops where no answer would fix it, such as a rate missing from the app.
+- **A week crossing 5,000km is not asked about.** He said to trust the app's split. It is only listed.
 - **Clean people aren't listed.** Only problems and unusual changes are: a changed
   ordinary rate, a removed allowance, figures on someone excluded. Those last three
   don't stop the save.
@@ -1164,7 +1167,7 @@ extension. Plain files, no build step, installed from this folder via
 - **No shifts means excluded** (⋮ → Exclude from this pay run); **shifts but not in
   the run means included**. The app therefore sends the whole roster with a
   `works` flag, which is also how "no shifts" is told from a name it has never
-  heard of. Not automatic, only listed with an "Exclude anyway" button: someone
+  heard of. Not automatic, but asked about: someone
   with no shifts but leave or an untracked payment on their card, and everybody, if
   more than half the run would go (a half-imported week). It never uses
   "+ Add a new employee".
@@ -1334,9 +1337,10 @@ screen shows no dates at all**, which is why the screens either side of it are u
 status "Saved", and the gross total Review showed. Otherwise the week is not
 auto-committed and it says so.
 
-**It also stops for:** a shift with no clock-out (the parser drops those, as they have no
-hours; `unfinished` names them), one shift over 24 hours, two pay runs for the week, or any
-other week offered. Everything the filler stops for still applies.
+**It asks about** a shift with no clock-out (the parser drops those, as they have no hours;
+`unfinished` names them) and one shift over 24 hours (`auto.gap`): carry on, fetch the week again
+once it is fixed in Jibble, or stop. **It still stops for** two pay runs for the week, or any
+other week offered.
 
 **Redoing a committed week updates its entry** (Liam asked), by hand or by the extension.
 `sheetsForWeek` matches on the payroll week, not exact dates, as the first day worked can change.
@@ -1502,20 +1506,22 @@ tab on the phone, only while somebody is watching.
 
 - `hook` in `background.js` attaches the `debugger` permission and Chrome hands over a picture each
   time the page changes (`Page.startScreencast`). `live.html`/`live.js`, an offscreen page, turns
-  them into a WebRTC video call; `LiveView` in `index.html` is the phone's end.
-- The video goes straight from the PC to the phone and nothing is kept. Only the two notes that set
-  it up go through the database (`remote-watch`, `remote-video`), locked like the rest, because
-  they hold internet addresses. Google's STUN server tells each end its own address.
+  them into H.264 video, about 10 pictures a second; `LiveView` in `index.html` plays it on a canvas.
+- **It goes through Supabase Realtime**, on a channel of its own (`link(…, "video")`), every piece
+  locked with the pairing code (`locker`). Nothing is stored. It was a WebRTC call straight to the
+  phone until 26 Dec 2026, which never showed on Liam's 5G: that needs a paid relay (TURN). He
+  turned down one picture a second, so keep it real video.
+- The phone asks with `remote-watch`, then says `here` every 3 seconds; 15 seconds of silence ends
+  it. A missing piece makes the phone ask for a whole picture (`key`) rather than draw a mess.
+- Measured through the real project: 23 KB/s while everything moves, 32 KB for a whole picture.
+  Supabase's limits are 256 KB a message, which `PIECE` stays under, and 100 messages a second.
 - **It starts by itself** with a run (Liam asked), stops when the app is left and comes back with
   it. Stop watching keeps it off for the rest of that run (`liveOffFor`).
 - **It only looks. Never send it anything that clicks or types.** It is never attached to a sign-in
   page (`canShow`), which also leaves the debugger free for `realClick`; only one can be attached.
 - Nothing about it may hold up or stop a run: `watch` is never awaited by `poll`.
-- It uses `MediaStreamTrackGenerator`, as a canvas in a page that is never drawn can't be relied
-  on to send anything.
-- There is no relay (TURN) server, so a strict mobile network can block it. That needs a paid or
-  signed-up service; ask first.
-- **Not yet seen live:** any of it on his iPhone, on mobile data, or on real Payroller. Chrome's
+- The sending end was tested in the real extension in Edge, and the phone's end in the browser pane.
+  **Not yet seen live:** any of it on his iPhone, or on real Payroller. Chrome's
   "started debugging" bar makes the page shorter as it appears, which could shut an open menu
   mid-fill; `intoView` retries those.
 
