@@ -7646,9 +7646,9 @@ function rideBall(ball, marks, target, onShown, onEnd, start, size, held) {
       a += w * dt;
       if (t > i && i < mids.length - 1 && was <= Math.PI && a > Math.PI) { mode = "knock"; back = 0; v = w * KNOCK; }
       else if (held() && t === i && !calm && was <= Math.PI && a > Math.PI) { mode = "rock"; v = 8; }
-      // The last step: once round, then it melts into the ring at the top. The tick starts while it is
-      // still rolling up, so both are done together (Liam).
-      if (t > i && i === mids.length - 1 && !ticked && was <= 1.5 * Math.PI && a > 1.5 * Math.PI) { ticked = true; onShown(i + 1); }
+      // The last step: once round, then it melts into the ring at the top. The tick starts
+      // almost as soon as it sets off round, or as soon as the step is done if it is already going (Liam).
+      if (t > i && i === mids.length - 1 && !ticked && a > 0.3) { ticked = true; onShown(i + 1); }
       if (t > i && i === mids.length - 1 && a >= 2 * Math.PI) {
         const top = `translate(${C - HALF}px, ${mid(i) - R - HALF}px)`;
         ball.animate([{ transform: top }, { transform: `${top} scale(0)` }], { duration: 350, easing: "ease-in" });
