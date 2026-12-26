@@ -2540,7 +2540,7 @@ function App() {
     background: active ? HEADER_TEXT : "rgba(255,255,255,0.06)",
     border: `1px solid ${active ? HEADER_TEXT : "rgba(255,255,255,0.14)"}`,
     color: active ? T.header : HEADER_TEXT,
-    borderRadius: 999, padding: "6px 13px", fontSize: 12, fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap",
+    borderRadius: 999, padding: IS_PHONE ? "6px 8px" : "6px 13px", fontSize: 12, fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap",
   });
   // Section collapsing is gone: only the active tab's section is rendered at all,
   // so its header chevron could never do anything but point at open. The nav pills
@@ -4932,9 +4932,9 @@ function App() {
                   style={navPill(activeTab === n.id)}>{n.label}{waitingOn[n.id] > 0 && <span className="sb-waiting" style={{ marginLeft: 6 }} aria-label={`, ${waitingOn[n.id]} to review`}>{waitingOn[n.id]}</span>}</button>
               ))}
               <a href="/guide.html" onClick={openGuide} className="sb-navpill" tabIndex={navMoreOpen ? 0 : -1} style={{ ...navPill(activeTab === "sec-guide"), textDecoration: "none" }}>Setup guide</a>
+              {/* RemoteRun puts the early run in here, off the main page so it can't be pressed by accident (Liam). */}
+              {IS_PHONE && <div id="sb-earlyslot" style={{ display: "contents" }} />}
             </div>
-            {/* RemoteRun puts the early run in here, off the main page so it can't be pressed by accident (Liam). */}
-            {IS_PHONE && <div id="sb-earlyslot" style={{ display: "flex", justifyContent: "center" }} />}
           </div>
         </div>
         </div></div>
@@ -8031,12 +8031,12 @@ function AskBox({ T, foot, children }) {
       </div>
     </div>, document.body);
 }
-// The early run, sitting under the page buttons and looking like one (navPill).
+// The early run, sitting among the page buttons and looking like one (navPill).
 const EARLY_CHIP = {
   background: "rgba(255,255,255,0.06)",
   border: "1px solid rgba(255,255,255,0.14)",
   color: HEADER_TEXT,
-  borderRadius: 999, padding: "6px 13px", fontSize: 12, fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap",
+  borderRadius: 999, padding: "6px 8px", fontSize: 12, fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap",
 };
 function RemoteRun({ T, S, onRunning, onCommitted, asked, onAsked, week, weekEnd, weekSheets }) {
   const [code, setCode] = useState(readRemoteCode);
@@ -8330,7 +8330,7 @@ function RemoteRun({ T, S, onRunning, onCommitted, asked, onAsked, week, weekEnd
   const canStart = !offerRun && !going && !(starting && waited < REMOTE_ASK_MS);
   const startButton = canStart && <button className="sb-btn-hover" style={S.btnPrimary} onClick={() => send({ type: "start" })}>{runWords}</button>;
   // Only once the last week is done, as Payroller offers its weeks in order.
-  const earlyButton = !offerRun && !going && !starting && weekDone && !!alive && <button className={IS_PHONE ? "sb-navpill" : "sb-btn-hover"} style={IS_PHONE ? { ...EARLY_CHIP, marginTop: 6 } : { ...S.btnGhost, minHeight: 44 }} onClick={() => setAskEarly(true)}>Run {earlyWeek} early</button>;
+  const earlyButton = !offerRun && !going && !starting && weekDone && !!alive && <button className={IS_PHONE ? "sb-navpill" : "sb-btn-hover"} style={IS_PHONE ? EARLY_CHIP : { ...S.btnGhost, minHeight: 44 }} onClick={() => setAskEarly(true)}>{IS_PHONE ? "Run early" : `Run ${earlyWeek} early`}</button>;
   const showSteps = steps && !offerRun, idle = !offerRun && !going && !starting;
   /* A phone has the one list from before the press to the end, so pressing Run sets it going rather
      than swapping screens (Liam). Until the PC answers, the first step says it is being asked. */
