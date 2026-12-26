@@ -8368,13 +8368,18 @@ function OfficialChecked({ official, about, looking, onLook, T, S }) {
   const hasExtension = !!document.documentElement.dataset.sbVersion;
   const day = (ms) => new Date(ms).toLocaleDateString("en-AU", { day: "numeric", month: "short", year: "numeric" });
   const wrong = ((official && official.problems) || []).filter((p) => p.toLowerCase().includes(about));
+  // The site being down sorts itself out, so it is said plainly and not as a warning. A page that
+  // came through but didn't read properly is a real fault, and keeps its own words.
+  const down = wrong.length > 0 && wrong.every((p) => /Failed to fetch$| said \d+$/.test(p));
+  const rates = about === "pay rates";
   const quiet = official && Date.now() - official.checkedAt > 14 * 24 * 60 * 60 * 1000;
   const text = looking === "Checking…" ? looking : !official ? looking || "Not checked yet. The extension on the PC checks once a day."
+    : down ? `${rates ? "Fair Work" : "Business Victoria"}'s website can't be reached right now, so this uses the last ${rates ? "pay guide" : "dates"} it read. It will try again by itself.`
     : wrong.length ? `The last check had a problem. ${wrong.join(". ")}.`
     : quiet ? `The PC hasn't checked since ${day(official.checkedAt)}.` : looking;
   if (!text && !hasExtension) return null;
   return (
-    <div role="status" style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 10, flexWrap: "wrap", fontSize: 12.5, color: wrong.length || quiet ? T.warn : T.textDim }}>
+    <div role="status" style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 10, flexWrap: "wrap", fontSize: 12.5, color: (wrong.length && !down) || quiet ? T.warn : T.textDim }}>
       {text && <span>{text}</span>}
       {hasExtension && looking !== "Checking…" && <button type="button" className="sb-btn-hover" style={S.btnGhost} onClick={onLook}>Check now</button>}
     </div>
