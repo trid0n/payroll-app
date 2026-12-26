@@ -1393,8 +1393,11 @@ matched, or the last run's status. A week typed in by hand shows a cross, as not
 Nor Undo, nor a light and dark switch: the phone goes by the one set on the PC, and so does the guide.
 
 Liam: "can I have automation to run the extension on behalf of my pc from my phone". The
-app shows **Run payroll on the home PC** wherever the extension isn't installed
-(`RemoteRun` in `index.html`). The PC picks the press up at once, or within 30 seconds by an alarm, and
+app shows **Run this week's payroll** wherever the extension isn't installed
+(`RemoteRun` in `index.html`). It reads **Check this week's payroll** once the week is in Payroller, and
+**Check STP submitted week** once reported (`runWords`, Liam's words). STP is reported by hand, so
+`tellWeeks` reads it off Payroller's pay runs list whenever that is on the PC's screen, and it goes over
+as `weeks` with the PC's check-in. The PC picks the press up at once, or within 30 seconds by an alarm, and
 does exactly what the toolbar button does.
 
 - **Two rows in `payroll_config`**, `remote-ask` (phone to PC) and `remote-status` (PC to

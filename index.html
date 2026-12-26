@@ -7558,41 +7558,58 @@ function RunSteps({ status, waiting, lost, T }) {
   const rows = RUN_STEPS.filter(([k]) => status.steps[k]);
   // Jibble can be going at the same time as another step, and only one of them stopped it.
   const culprit = live ? null : (rows.find(([k]) => status.steps[k].s === "now") || [])[0];
+  const step = (k, label, last, side) => {
+    const Tag = side ? "div" : "li";
+      const halted = k === culprit;
+      const s = status.steps[k].s === "now" && !live && !halted ? { s: "wait" } : status.steps[k];
+      const now = s.s === "now" && live, done = s.s === "done";
+      const detail = halted ? "Stopped here" : now && waiting && k !== "jibble" ? waiting : now && s.of ? s.who : s.t;
+      const said = halted ? "stopped" : now ? "in progress" : done ? "done" : s.s === "skip" ? "skipped" : "not started";
+      return (
+        <Tag key={k} style={{ display: "flex", gap: side ? 9 : 12, flex: side ? "1 1 0" : undefined, minWidth: 0 }}>
+          <span role="img" aria-label={said} style={{ display: "flex", flexDirection: "column", alignItems: "center", flexShrink: 0, width: 20 }}>
+            <span key={s.s} className={now ? "sb-stepspin" : done ? "sb-tickpop" : undefined}
+              style={{ width: 20, height: 20, boxSizing: "border-box", borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center",
+                       border: `2px solid ${halted ? T.warn : done ? T.good : T.cardBorder}`, ...(now ? { borderTopColor: T.accent, borderRightColor: T.accent } : {}),
+                       background: done ? T.good : "transparent", color: done ? T.accentContrastText : halted ? T.warn : T.textFaint }}>
+              {done && <Check size={12} />}
+              {halted && <X size={11} />}
+            </span>
+            {!last && <span style={{ flex: 1, width: 2, minHeight: 10, margin: side ? "3px 0 0" : "3px 0", borderRadius: 1, background: done ? T.good : T.divider, transition: "background 0.5s ease" }} />}
+          </span>
+          <span style={{ flex: 1, minWidth: 0, paddingBottom: 12, lineHeight: "20px" }}>
+            <span style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: 14, fontWeight: now || halted ? 700 : 500, color: now || halted ? T.text : done ? T.textDim : T.textFaint, transition: "color 0.4s ease" }}>
+              <span>{k === "tax" && s.name ? `Set ${s.name}'s tax` : label}</span>
+              {now && !!s.of && <span style={{ fontVariantNumeric: "tabular-nums", color: T.accent }}>{s.n} of {s.of}</span>}
+            </span>
+            {detail && <span key={detail} className="sb-stepline" style={{ display: "block", fontSize: 12.5, lineHeight: 1.45, color: halted ? T.warn : T.textDim }}>{detail}</span>}
+            {now && !!s.of && (
+              <span style={{ display: "block", height: 4, borderRadius: 2, marginTop: 7, background: T.divider, overflow: "hidden" }}>
+                <span style={{ display: "block", height: "100%", borderRadius: 2, background: T.accent, width: `${(s.n / s.of) * 100}%`, transition: "width 0.8s ease" }} />
+              </span>
+            )}
+          </span>
+        </Tag>
+      );
+  };
+  /* Payroller is checked while Jibble's week is fetched (Liam), so they sit side by side, and
+     the right one's line comes round to join the left one's before the next step. */
+  const together = rows.length > 2 && rows[0][0] === "pay" && rows[1][0] === "jibble";
+  const joined = together && status.steps.jibble.s === "done" ? T.good : T.divider;
+  const both = together && (
+    <li key="both">
+      <div style={{ fontSize: 11.5, lineHeight: 1.3, color: T.textFaint, textAlign: "center", paddingBottom: 8 }}>At the same time</div>
+      <div style={{ display: "flex" }}>{step("pay", "Check Payroller", false, true)}{step("jibble", "Get the week from Jibble", false, true)}</div>
+      <div aria-hidden="true" style={{ height: 12, marginLeft: 9, boxSizing: "border-box", width: "calc(50% + 2px)", borderStyle: "solid", borderWidth: "0 2px 2px", borderColor: `transparent ${joined} ${joined} ${status.steps.pay.s === "done" ? T.good : T.divider}`, borderBottomRightRadius: 10, transition: "border-color 0.5s ease" }} />
+      <div aria-hidden="true" style={{ height: 8, width: 2, margin: "0 0 3px 9px", background: status.steps.pay.s === "done" ? joined : T.divider, transition: "background 0.5s ease" }} />
+    </li>
+  );
   return (
     <div style={{ width: "100%", maxWidth: 340, textAlign: "left", border: `1px solid ${T.cardBorder}`, borderRadius: 12, padding: "14px 16px 4px", boxSizing: "border-box" }}>
       <ol aria-label="Progress" style={{ listStyle: "none", margin: 0, padding: 0 }}>
-        {rows.map(([k, label], i) => {
-          const halted = k === culprit;
-          const s = status.steps[k].s === "now" && !live && !halted ? { s: "wait" } : status.steps[k];
-          const now = s.s === "now" && live, done = s.s === "done";
-          const detail = halted ? "Stopped here" : now && waiting && k !== "jibble" ? waiting : now && s.of ? s.who : s.t;
-          const said = halted ? "stopped" : now ? "in progress" : done ? "done" : s.s === "skip" ? "skipped" : "not started";
-          return (
-            <li key={k} style={{ display: "flex", gap: 12 }}>
-              <span role="img" aria-label={said} style={{ display: "flex", flexDirection: "column", alignItems: "center", flexShrink: 0, width: 20 }}>
-                <span key={s.s} className={now ? "sb-stepspin" : done ? "sb-tickpop" : undefined}
-                  style={{ width: 20, height: 20, boxSizing: "border-box", borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center",
-                           border: `2px solid ${halted ? T.warn : done ? T.good : T.cardBorder}`, ...(now ? { borderTopColor: T.accent, borderRightColor: T.accent } : {}),
-                           background: done ? T.good : "transparent", color: done ? T.accentContrastText : halted ? T.warn : T.textFaint }}>
-                  {done && <Check size={12} />}
-                  {halted && <X size={11} />}
-                </span>
-                {i < rows.length - 1 && <span style={{ flex: 1, width: 2, minHeight: 10, margin: "3px 0", borderRadius: 1, background: done ? T.good : T.divider, transition: "background 0.5s ease" }} />}
-              </span>
-              <span style={{ flex: 1, minWidth: 0, paddingBottom: 12, lineHeight: "20px" }}>
-                <span style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: 14, fontWeight: now || halted ? 700 : 500, color: now || halted ? T.text : done ? T.textDim : T.textFaint, transition: "color 0.4s ease" }}>
-                  <span>{k === "tax" && s.name ? `Set ${s.name}'s tax` : label}</span>
-                  {now && !!s.of && <span style={{ fontVariantNumeric: "tabular-nums", color: T.accent }}>{s.n} of {s.of}</span>}
-                </span>
-                {detail && <span key={detail} className="sb-stepline" style={{ display: "block", fontSize: 12.5, lineHeight: 1.45, color: halted ? T.warn : T.textDim }}>{detail}</span>}
-                {now && !!s.of && (
-                  <span style={{ display: "block", height: 4, borderRadius: 2, marginTop: 7, background: T.divider, overflow: "hidden" }}>
-                    <span style={{ display: "block", height: "100%", borderRadius: 2, background: T.accent, width: `${(s.n / s.of) * 100}%`, transition: "width 0.8s ease" }} />
-                  </span>
-                )}
-              </span>
-            </li>
-          );
+        {(together ? [["both"], ...rows.slice(2)] : rows).map(([k, label], i, list) => {
+          if (k === "both") return both;
+          return step(k, label, i === list.length - 1);
         })}
       </ol>
       {!!status.startedAt && <div style={{ borderTop: `1px solid ${T.divider}`, padding: "8px 0 6px", textAlign: "center", fontSize: 12, color: T.textFaint, fontVariantNumeric: "tabular-nums" }}>{live ? `Running for ${clock}` : lost ? `Ran for ${clock}` : `${status.ok ? "Finished" : "Ended"} ${endedAt} · took ${clock}`}</div>}
@@ -7927,8 +7944,11 @@ function RemoteRun({ T, S, onRunning, onCommitted, asked, onAsked, week, weekEnd
   const weekDone = weekSheets.length > 0;
   // Only what is known: a week the extension saved, or one whose payslips matched. The last run counts
   // too, for one saved but not committed, or one it stopped at because the ATO already has it. A week typed into Payroller by hand shows a cross.
-  const inPayroller = weekSheets.some((s) => s.inPayroller) || !!(status && status.run && (status.committed || status.uncommitted || /already reported to the ATO/.test(status.text))
+  const saidThere = alive && alive.weeks && alive.weeks[weekEnd]; // "saved" or "stp", off Payroller's own list
+  const inPayroller = !!saidThere || weekSheets.some((s) => s.inPayroller) || !!(status && status.run && (status.committed || status.uncommitted || /already reported to the ATO/.test(status.text))
     && (status.weekEnd || lastCompletedWeekEnd(localTodayISO(new Date(status.startedAt)))) === weekEnd);
+  // Running a week that is there already only checks it, so the button says so (Liam).
+  const runWords = saidThere === "stp" ? "Check STP submitted week" : inPayroller ? "Check this week's payroll" : "Run this week's payroll";
   // Its ticks would otherwise say it is all done, with whatever was worked afterwards missing.
   const ranEarly = weekSheets.some((s) => s.importedAt && localTodayISO(new Date(s.importedAt)) <= weekEnd);
   const earlyEnd = addDaysISO(weekEnd, 7), earlyWeek = formatWeekRange(addDaysISO(weekEnd, 1), earlyEnd);
@@ -7944,7 +7964,7 @@ function RemoteRun({ T, S, onRunning, onCommitted, asked, onAsked, week, weekEnd
   if (!code) return (
     <div style={col}>
       {!pairingOpen && thisWeek}
-      {!pairingOpen && <button className="sb-btn-hover" style={IS_PHONE ? S.btnPrimary : S.btnSecondary} onClick={() => setPairingOpen(true)}>Run payroll on the home PC</button>}
+      {!pairingOpen && <button className="sb-btn-hover" style={IS_PHONE ? S.btnPrimary : S.btnSecondary} onClick={() => setPairingOpen(true)}>{runWords}</button>}
       {pairingOpen && (
         <form style={{ ...col, gap: 14, maxWidth: 360, boxSizing: "border-box", padding: "20px 18px 18px", border: `1px solid ${T.cardBorder}`, borderRadius: 14 }} onSubmit={(e) => { e.preventDefault(); pair(); }}>
           <div style={{ fontFamily: "ui-serif, Georgia, serif", fontSize: 19, fontWeight: 600, color: T.text }}>Connect to the home PC</div>
@@ -8033,7 +8053,7 @@ function RemoteRun({ T, S, onRunning, onCommitted, asked, onAsked, week, weekEnd
           <button className="sb-btn-hover" style={S.btnGhost} onClick={onAsked}>Not now</button>
         </div>
       )}
-      {!offerRun && !going && !(starting && waited < REMOTE_ASK_MS) && <button className="sb-btn-hover" style={S.btnPrimary} onClick={() => send({ type: "start" })}>Run payroll on the home PC</button>}
+      {!offerRun && !going && !(starting && waited < REMOTE_ASK_MS) && <button className="sb-btn-hover" style={S.btnPrimary} onClick={() => send({ type: "start" })}>{runWords}</button>}
       {/* Only once the last week is done, as Payroller offers its weeks in order. */}
       {!offerRun && !going && !starting && weekDone && !!alive && <button className="sb-btn-hover" style={{ ...S.btnGhost, minHeight: 44 }} onClick={() => setAskEarly(true)}>Run {earlyWeek} early</button>}
       {askEarly && (

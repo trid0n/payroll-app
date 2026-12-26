@@ -1528,4 +1528,16 @@
     refresh();
   };
   createRun().catch(() => {}); // the extension was reloaded under this page
+
+  /* Whenever the pay runs list is on screen, run or not, the phone is told which weeks are
+     saved and which are reported, as reporting is done by hand. Only looks at the page. */
+  let toldWeeks = "";
+  const tellWeeks = setInterval(() => {
+    if (location.pathname !== LIST) return;
+    const rows = payRows();
+    if (!rows.length || !rows.every((r) => r.ending)) return;
+    const weeks = Object.fromEntries(rows.map((r) => [r.ending, isLodged(r) ? "stp" : r.status === "Saved" ? "saved" : ""]));
+    if (JSON.stringify(weeks) === toldWeeks) return;
+    try { ask({ type: "pay-weeks", weeks }).then(() => { toldWeeks = JSON.stringify(weeks); }, () => {}); } catch (e) { clearInterval(tellWeeks); } // extension reloaded
+  }, 2000);
 })();

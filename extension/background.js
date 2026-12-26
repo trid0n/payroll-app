@@ -328,7 +328,7 @@ chrome.alarms.get("ask").then((a) => a || chrome.alarms.create("ask", { periodIn
 // says when a run last moved. Saying "off" is left to the silence.
 const beat = async () => {
   const pair = await getPair();
-  if (pair) await sbRemote.put(pair.code, sbRemote.ALIVE, { at: Date.now(), line: !!line?.up(), early: true });
+  if (pair) await sbRemote.put(pair.code, sbRemote.ALIVE, { at: Date.now(), line: !!line?.up(), early: true, weeks: (await chrome.storage.local.get("payWeeks")).payWeeks || {} });
 };
 chrome.alarms.onAlarm.addListener(({ name }) => { if (name.startsWith("app-")) { appAlarm(name); return; } holdLine(); beat().catch(() => {}); poll(); lookUp(); });
 
@@ -682,7 +682,7 @@ const handleRun = async (msg, tab) => {
     // What a week done before turned out to need. Before the app hears of it, as it can commit first.
     if (msg.type === "run-result") {
       await report({ same: !!msg.same, result: msg.same ? "Checked. Payroller already had everything right, so nothing was changed." + (msg.text || "") : msg.text || "",
-        ...(msg.same ? { steps: (old) => ({ ...reach("commit", { t: "" })(old), save: { s: "skip", t: "Nothing needed changing" } }) } : {}) });
+        ...(msg.same ? { steps: (old) => ({ ...reach("commit", { t: "" })(old), save: { s: "done", t: "Nothing needed changing" } }) } : {}) });
       return true;
     }
     if (msg.type === "run-ask" && msg.question.kind === "code") { await askCode({ ...msg.question, tab: tab.id }, run); return true; }
@@ -729,6 +729,13 @@ const handle = async (msg, tab, own) => {
     const s = await getStatus();
     if (!s.done) await report({ text: msg.text, done: true, ok: false, uncommitted: true, question: null });
     if (tab?.id === HIDDEN) await commitInTab();
+    return true;
+  }
+  // What the pay runs list on screen says about each week. "" is there, but not finished.
+  if (msg.type === "pay-weeks") {
+    const { payWeeks = {} } = await chrome.storage.local.get("payWeeks");
+    const next = Object.fromEntries(Object.entries({ ...payWeeks, ...msg.weeks }).filter(([, s]) => s).sort().slice(-8));
+    if (JSON.stringify(next) !== JSON.stringify(payWeeks)) { await chrome.storage.local.set({ payWeeks: next }); beat().catch(() => {}); }
     return true;
   }
   if (msg.type === "app-claim") return claim();
