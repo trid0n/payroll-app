@@ -1136,8 +1136,10 @@ extension. Plain files, no build step, installed from this folder via
   committed, or km would double. `claim` in `background.js` stops two open tabs both
   committing it. A week he saves by hand is still committed by hand.
 - **A week Brytnie works is saved twice**, with her tax set in between. See "Setting her
-  tax automatically". A crossing week, and a sleepover row it had to add
-  (its tax Option is assumed to be the same as a break's), stop for a look too.
+  tax automatically".
+- **A crossing week, and a sleepover row it had to add** (its tax Option is assumed to be the same as
+  a break's), are asked about before saving (`toAgree`), on the phone or the PC. They used to stop the run,
+  and running it again only stopped there again (26 Dec 2026).
 - **Clean people aren't listed.** Only problems and unusual changes are: a changed
   ordinary rate, a removed allowance, figures on someone excluded. Those last three
   don't stop the save.

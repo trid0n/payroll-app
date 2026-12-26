@@ -7955,7 +7955,7 @@ function RemoteRun({ T, S, onRunning, onCommitted, asked, onAsked, week, weekEnd
   const offerRun = !!asked && !!status && !going && !starting;
   // A run that went wrong pops up once (Liam), unless stopping it was his own choice. The same
   // words stay under the steps afterwards.
-  const wentWrongAt = !bad || starting || askEarly || offerRun || /^Cancelled|^Stopped: (nothing was changed|cancelled)|reported to the ATO, and nothing was changed/i.test(status.text) ? 0 : lost ? status.at : status.endedAt || status.at;
+  const wentWrongAt = !bad || starting || askEarly || offerRun || /^Cancelled|^You chose Stop|^Stopped: (nothing was changed|cancelled)|reported to the ATO, and nothing was changed/i.test(status.text) ? 0 : lost ? status.at : status.endedAt || status.at;
   const showProblem = wentWrongAt > problemSeen && Date.now() - wentWrongAt < 12 * 60 * 60 * 1000;
   const closeProblem = () => { setProblemSeen(wentWrongAt); try { localStorage.setItem("sb_problem_seen", String(wentWrongAt)); } catch (e) { /* it shows again next time */ } };
   const wrongText = lost ? `Nothing heard from the PC for a while. Last: ${status.text}` : status ? status.text : "";

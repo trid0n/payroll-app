@@ -283,8 +283,8 @@
   const kmRows = (c) => allowanceRows(c).filter((r) => r.type === KM_TYPE);
   const isRow = (r, w) => sameRate(r.rate.value, w.rate) && r.option === w.option;
   const fixKm = async (c, person, rates, notes) => {
-    // No real payslip of a crossing week has been seen, so it asks for a look.
-    if (crossing(person)) notes.push(`crosses 5,000km this week: ${person.km.under}km at the under rates and ${person.km.over}km at $${rates.over}, check it`);
+    // No real payslip of a crossing week has been seen, so it is agreed to before saving.
+    if (crossing(person)) notes.push(`crosses 5,000km this week, so ${person.km.under}km at the under rates and ${person.km.over}km at $${rates.over}, is that right?`);
     const wanted = kmWanted(person, rates);
     if (!wanted.length) { kmRows(c).forEach((r) => type(r.units, 0)); return; }
     const wrongRow = () => {
@@ -337,9 +337,9 @@
       const mine = () => generalRows(c).find((r) => sameRate(r.rate.value, sleep.rate));
       if (!mine()) {
         // Taxed the way breaks are. Nobody has confirmed that for sleepovers, so it
-        // asks for a look.
+        // is agreed to before saving.
         await addAllowance(c, BREAK_TYPE, BREAK_TAX, sleep.rate);
-        notes.push(`added a $${sleep.rate} sleepover row as "${BREAK_TAX}", check it`);
+        notes.push(`added ${sleep.units} x $${sleep.rate} sleepover as "${BREAK_TAX}", is that right?`);
       }
       type((await until(mine)).units, sleep.units);
     }
@@ -743,6 +743,10 @@
   // In a pay run finished before, somebody with no shifts stays as they are unless they are
   // paid hours, breaks or km: excluding them now would change a week that is already right.
   let leaveIdle = false;
+  // Right as far as the app knows, but he has to say so before it is saved. Stopping for these
+  // instead never ended, as running it again came to the same place. Asked once, as a week
+  // with a flat tax in it is filled twice.
+  const toAgree = new Set(), agreed = new Set();
   const idlePaid = (c) => { try { return paysTracked(c).length > 0; } catch (e) { return true; } };
   const runOne = async (name, line, { mayExclude = true, force = false } = {}) => {
     const person = matchPerson(name, week.people);
@@ -770,6 +774,11 @@
     const near = (() => { try { return closeEnough(differences(c, person, week.kmRates)); } catch (e) { return false; } })();
     if (near) return show(line, name, { state: "done", notes: [] });
     const res = await attempt(() => fillCard(c, person, week.kmRates), name);
+    res.notes = res.notes.map((n) => {
+      const plain = n.replace(/, is that right\?$/, "");
+      if (plain !== n) toAgree.add(`${name}: ${plain}`);
+      return plain;
+    });
     show(line, name, res, res.state === "failed" ? again : null);
   };
   // Second lock on the same door: while a fill runs, nothing can submit the pay
@@ -818,6 +827,7 @@
     if (other.length && !periods(document).some(coversWeek)) return stop(`Nothing changed: this pay run is for ${other[0].text}, not ${week.label}.`);
     const before = total;
     refused = 0;
+    toAgree.clear();
     at("fill");
     say("Reading the pay run…");
     const start = await everyone();
@@ -846,6 +856,13 @@
       const line = newLine();
       if (names.filter((n) => n === name).length > 1) { show(line, name, { state: "skipped", notes: ["two people here have this name"] }); continue; }
       await runOne(name, line, { mayExclude });
+    }
+    const asks = [...toAgree].filter((t) => !agreed.has(t));
+    if (!root.querySelector(".bad") && asks.length) {
+      const shown = [...$(".out").children];
+      if (!(await okToGoOn(`Everything is filled in. Before it's saved, is this right?\n\n${asks.join("\n")}`))) return stop("You chose Stop, so nothing was saved.");
+      asks.forEach((t) => agreed.add(t));
+      $(".out").replaceChildren(...shown);
     }
     if (!root.querySelector(".bad")) {
       at("save");
