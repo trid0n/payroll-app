@@ -7636,9 +7636,15 @@ function rideBall(ball, marks, target, onShown, onEnd, start, size, held) {
   const look = () => { const top = ball.parentElement.getBoundingClientRect().top; mids = [...marks()].map((m) => m.getBoundingClientRect().top - top + C); };
   const mid = (i) => mids[i] || 0;
   // round: a from the top, clockwise. rock: swinging at the bottom while it waits for an answer. knock: back is how far it is up the right side from the line. drop: s down the line.
-  let i = start, mode = "round", a = 0, roll = 1, back = 0, s = 0, v = 0, last = 0, frame = 0, ticked = false;
+  let i = start, mode = "round", a = 0, roll = 1, back = 0, s = 0, v = 0, last = 0, frame = 0, ticked = false, leg = 0;
   const gap = () => mid(i + 1) - mid(i) - 2 * R;
   const fresh = () => { mode = "round"; a = 0; roll = 0; ticked = false; };
+  const SWING = 40, speedFor = (up) => Math.sqrt(2 * SWING * (1 - Math.cos(up))); // up: how far from the bottom it gets
+  const melt = () => {
+    const top = `translate(${C - HALF}px, ${mid(i) - R - HALF}px)`;
+    ball.animate([{ transform: top }, { transform: `${top} scale(0)` }], { duration: 350, easing: "ease-in" });
+    i = mids.length; onShown(i); onEnd();
+  };
   const move = (dt, t) => {
     if (mode === "round") {
       roll = Math.min(1, roll + dt / 0.3);
@@ -7646,15 +7652,22 @@ function rideBall(ball, marks, target, onShown, onEnd, start, size, held) {
       a += w * dt;
       if (t > i && i < mids.length - 1 && was <= Math.PI && a > Math.PI) { mode = "knock"; back = 0; v = w * KNOCK; }
       else if (held() && t === i && !calm && was <= Math.PI && a > Math.PI) { mode = "rock"; v = 8; }
-      // The last step: once round, then it melts into the ring at the top. The tick starts
-      // almost as soon as it sets off round, or as soon as the step is done if it is already going (Liam).
-      if (t > i && i === mids.length - 1 && !ticked && a > 0.3) { ticked = true; onShown(i + 1); }
-      if (t > i && i === mids.length - 1 && a >= 2 * Math.PI) {
-        const top = `translate(${C - HALF}px, ${mid(i) - R - HALF}px)`;
-        ball.animate([{ transform: top }, { transform: `${top} scale(0)` }], { duration: 350, easing: "ease-in" });
-        i = mids.length; onShown(i); onEnd(); return;
+      /* The last step: it swings up one side, back up the other, then all the way over, and melts into
+         the ring at the top (Liam). The tick starts almost as soon as it sets off, or as soon as the
+         step is done if it is already going round. */
+      if (t > i && i === mids.length - 1) {
+        if (!ticked && a > 0.3) { ticked = true; onShown(i + 1); }
+        if (!calm && was <= Math.PI && a > Math.PI) { mode = "swing"; leg = 0; v = speedFor(2.1); return; }
       }
       a %= 2 * Math.PI;
+    } else if (mode === "swing") {
+      // Each time through the bottom it is given just the speed that carries it as far as it should go.
+      const was = a;
+      v -= (leg === 2 ? 66 : SWING) * Math.sin(a - Math.PI) * dt; a += v * dt;
+      if (leg === 0 && was > Math.PI && a <= Math.PI) { leg = 1; v = -speedFor(1.85); }
+      else if (leg === 1 && v > 0) leg = 2; // falls harder this time, to have the speed to go right over
+      else if (leg === 2 && a > Math.PI) { leg = 3; v = Math.sqrt(TOP * TOP + 4 * SWING); }
+      else if (leg === 3) { v = Math.max(v, 2); if (a >= 2 * Math.PI) melt(); }
     } else if (mode === "rock") {
       const was = a, off = a - Math.PI;
       v -= PULL * Math.sin(off) * dt; a += v * dt;
@@ -8023,6 +8036,13 @@ function AskBox({ T, foot, children }) {
       </div>
     </div>, document.body);
 }
+// The early run, sitting under the page buttons and looking like one (navPill).
+const EARLY_CHIP = {
+  background: "rgba(255,255,255,0.06)",
+  border: "1px solid rgba(255,255,255,0.14)",
+  color: HEADER_TEXT,
+  borderRadius: 999, padding: "6px 13px", fontSize: 12, fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap",
+};
 function RemoteRun({ T, S, onRunning, onCommitted, asked, onAsked, week, weekEnd, weekSheets }) {
   const [code, setCode] = useState(readRemoteCode);
   const [pairingOpen, setPairingOpen] = useState(false);
@@ -8315,7 +8335,7 @@ function RemoteRun({ T, S, onRunning, onCommitted, asked, onAsked, week, weekEnd
   const canStart = !offerRun && !going && !(starting && waited < REMOTE_ASK_MS);
   const startButton = canStart && <button className="sb-btn-hover" style={S.btnPrimary} onClick={() => send({ type: "start" })}>{runWords}</button>;
   // Only once the last week is done, as Payroller offers its weeks in order.
-  const earlyButton = !offerRun && !going && !starting && weekDone && !!alive && <button className="sb-btn-hover" style={{ ...S.btnGhost, minHeight: 44, ...(IS_PHONE ? { color: HEADER_TEXT, fontSize: 13, padding: "0 12px", marginTop: 8 } : {}) }} onClick={() => setAskEarly(true)}>Run {earlyWeek} early</button>;
+  const earlyButton = !offerRun && !going && !starting && weekDone && !!alive && <button className={IS_PHONE ? "sb-navpill" : "sb-btn-hover"} style={IS_PHONE ? { ...EARLY_CHIP, marginTop: 6 } : { ...S.btnGhost, minHeight: 44 }} onClick={() => setAskEarly(true)}>Run {earlyWeek} early</button>;
   const showSteps = steps && !offerRun, idle = !offerRun && !going && !starting;
   /* A phone has the one list from before the press to the end, so pressing Run sets it going rather
      than swapping screens (Liam). Until the PC answers, the first step says it is being asked. */
