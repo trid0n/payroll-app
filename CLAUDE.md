@@ -333,6 +333,8 @@ a 144px loader ring, and **nothing else**.
   of unknown length; a progress bar would have to lie.
 - `prefers-reduced-motion` slows both rings to 6s rather than stopping them —
   something still has to say the app is working.
+- **It stays until the page has stopped moving** (`holdSplash`): saved figures, the logo and, on a paired phone,
+  the PC's first answer. Lifting it at mount let each of those shift the page mid-fade, which Liam saw as jitter. 4s at most.
 - **The handover out of it is 0.8s**, not the quarter-second it started as. The
   splash is the only thing on screen, so a short cut reads as the page being
   swapped out from under you. The CSS transition and the `setTimeout` in

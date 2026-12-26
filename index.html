@@ -44,7 +44,7 @@
        a quarter-second cut reads as the page being swapped out from under you.
        It is paired with the removal timeout in dismissSplash() below, which has
        to outlast it or the node is torn out mid-fade. */
-    transition: opacity 0.8s ease;
+    transition: opacity 0.8s ease; will-change: opacity;
   }
   #sb-splash.sb-gone { opacity: 0; pointer-events: none; }
   /* The splash is the brand mark with one accent arc sweeping around it, over a
@@ -200,6 +200,22 @@ function dismissSplash() {
   // Outlasts the 0.8s opacity transition in the head, or the node goes before the fade does.
   setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 900);
 }
+/* The page is up a moment before its figures, the logo and the PC's answer are, and each one
+   arriving moved everything while the splash faded (Liam: "it jitters"). So it stays until
+   nothing is held: the app holds "app", a paired phone also holds "pc". */
+const splashHeld = { app: true };
+let splashSettle = 0;
+window.holdSplash = function (what, on) {
+  if (splashDone) return;
+  splashHeld[what] = on;
+  clearTimeout(splashSettle);
+  if (Object.values(splashHeld).some(Boolean)) return;
+  // A phone showing a run folds its header away over 0.45s. Then two frames, so the first fade
+  // frame isn't fighting the page's own first paint.
+  splashSettle = setTimeout(function () {
+    requestAnimationFrame(function () { requestAnimationFrame(dismissSplash); });
+  }, 'pc' in splashHeld ? 480 : 0);
+};
 function showFatal(title, detail, opts) {
   const el = document.getElementById('sb-splash');
   if (!el) return;
@@ -590,7 +606,7 @@ async function boot() {
     const App = window.__PayrollApp;
     if (!App) throw new Error('the app did not define itself');
     ReactDOM.createRoot(document.getElementById('root')).render(React.createElement(App));
-    dismissSplash();
+    setTimeout(dismissSplash, 4000);             // whatever is still held, on a slow connection
   } catch (e) {
     console.error(e);
     showFatal('The app failed to start', String((e && e.message) || e),
@@ -2032,9 +2048,10 @@ function App() {
   // null until the white-wordmark version has been built; the text eyebrow shows
   // until then, and stays for good if logo.png is missing or won't decode.
   const [headerLogo, setHeaderLogo] = useState(null);
+  const [logoTried, setLogoTried] = useState(false);
   useEffect(() => {
     let alive = true;
-    buildHeaderLogo().then((l) => { if (alive) setHeaderLogo(l); }).catch(() => {});
+    buildHeaderLogo().then((l) => { if (alive) setHeaderLogo(l); }).catch(() => {}).then(() => { if (alive) setLogoTried(true); });
     return () => { alive = false; };
   }, []);
 
@@ -2379,6 +2396,7 @@ function App() {
     return () => document.removeEventListener("visibilitychange", match);
   }, []);
   const [storageReady, setStorageReady] = useState(false);
+  useEffect(() => { if (storageReady && logoTried) window.holdSplash("app", false); }, [storageReady, logoTried]);
   const [saveErr, setSaveErr] = useState("");
 
   // Removed on going online: this used to read the newest file out of the backup
@@ -7954,6 +7972,7 @@ function RemoteRun({ T, S, onRunning, onCommitted, asked, onAsked, week, weekEnd
   useEffect(() => {
     if (!code) return undefined;
     let off = false, timer, latest = 0;
+    window.holdSplash("pc", true);
     const look = async () => {
       // Only the newest look counts: one cut off by leaving the app can hang for a long time.
       const mine = ++latest, old = () => off || mine !== latest;
@@ -7980,13 +7999,14 @@ function RemoteRun({ T, S, onRunning, onCommitted, asked, onAsked, week, weekEnd
         }
       } catch (e) { if (!old()) setErr("No connection."); }
       if (old()) return;
+      window.holdSplash("pc", false);
       tick((n) => n + 1);
       timer = setTimeout(look, wait);
     };
     const back = () => { if (!document.hidden) look(); };
     document.addEventListener("visibilitychange", back);
     look();
-    return () => { off = true; clearTimeout(timer); document.removeEventListener("visibilitychange", back); };
+    return () => { off = true; window.holdSplash("pc", false); clearTimeout(timer); document.removeEventListener("visibilitychange", back); };
   }, [code]);
   // Swiping back from the setup guide can bring this page back as it was, still paired.
   useEffect(() => {
@@ -8079,14 +8099,14 @@ function RemoteRun({ T, S, onRunning, onCommitted, asked, onAsked, week, weekEnd
   const ranEarly = weekSheets.some((s) => s.importedAt && localTodayISO(new Date(s.importedAt)) <= weekEnd);
   const earlyEnd = addDaysISO(weekEnd, 7), earlyWeek = formatWeekRange(addDaysISO(weekEnd, 1), earlyEnd);
   const has = (name, yes) => <span role="img" aria-label={`${name}: ${yes ? "yes" : "not yet"}`} style={{ display: "inline-flex", alignItems: "center", gap: 5, color: T.textDim, fontWeight: IS_PHONE ? 400 : 600 , flexDirection: IS_PHONE ? "row-reverse" : undefined }}>{name} {yes ? <Check size={IS_PHONE ? 14 : 16} style={{ color: T.tickGreen, strokeWidth: 3 }} /> : <X size={IS_PHONE ? 14 : 16} style={{ color: T.danger, strokeWidth: 3 }} />}</span>;
-  const ranEarlyNote = ranEarly && <div style={{ ...line, color: T.warn, fontWeight: IS_PHONE ? 500 : 600, margin: IS_PHONE ? "4px 0 0" : "8px auto 0", ...(IS_PHONE ? { textAlign: "left", width: "100%", maxWidth: "none" } : {}) }}>This was run before the week finished. Run it again to pick up any later shifts.</div>;
-  // A phone has one line at the top in every state: the week, and on the right whatever matters just then.
+  const ranEarlyNote = ranEarly && <div style={{ ...line, color: T.warn, fontWeight: IS_PHONE ? 500 : 600, margin: IS_PHONE ? "4px 0 0" : "8px auto 0", ...(IS_PHONE ? { width: "100%", maxWidth: "none" } : {}) }}>This was run before the week finished. Run it again to pick up any later shifts.</div>;
+  // A phone has one line at the top in every state: the week in the middle (Liam), and on the right whatever matters just then.
   const topLine = (name, right) => (
-    <div style={{ width: "100%", display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "4px 12px", padding: "2px 2px 0", boxSizing: "border-box" }}>
-      <div style={{ fontSize: 20, fontWeight: 600, letterSpacing: "-0.01em", color: T.text }}>{name}</div>{right}
+    <div style={{ width: "100%", display: "grid", gridTemplateColumns: "1fr auto 1fr", alignItems: "center", gap: 12, padding: "2px 2px 0", boxSizing: "border-box" }}>
+      <div style={{ fontSize: 20, fontWeight: 600, letterSpacing: "-0.01em", color: T.text, gridColumn: 2, whiteSpace: "nowrap" }}>{name}</div><div style={{ justifySelf: "end" }}>{right}</div>
     </div>
   );
-  const thisWeek = IS_PHONE ? <>{topLine(week)}<div style={{ width: "100%", display: "flex", gap: 16, fontSize: 13, marginTop: -8, padding: "0 2px", boxSizing: "border-box" }}>{has("Payroller", inPayroller)}{has("App", weekDone)}</div>{ranEarlyNote}</> : (
+  const thisWeek = IS_PHONE ? <>{topLine(week)}<div style={{ width: "100%", display: "flex", justifyContent: "center", gap: 16, fontSize: 13, marginTop: -8, padding: "0 2px", boxSizing: "border-box" }}>{has("Payroller", inPayroller)}{has("App", weekDone)}</div>{ranEarlyNote}</> : (
     <div style={{ fontSize: 15, color: T.text, textAlign: "center" }}><strong>{week}</strong>
       <div style={{ display: "flex", justifyContent: "center", gap: 18, marginTop: 6, fontSize: 14 }}>{has("Payroller", inPayroller)}{has("App", weekDone)}</div>
       {ranEarlyNote}
