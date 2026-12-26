@@ -1445,6 +1445,8 @@ does exactly what the toolbar button does.
   the week and asks its questions afresh. `inTurn` keeps a cancel from landing while the
   run is moving between phases. The PC looks for messages every 3 seconds during a run, and
   every second while a question is open.
+- **Coming back to the app loads a newer version by itself** (`mayUpdate`, Liam asked), by comparing the live page's ETag
+  with the one it opened on. Only on the Import tab with no run going, nothing asked and nothing typed.
 - **After a commit the phone takes in the new figures without reloading** (`storage.refresh`,
   `takeInCommit`). Its copy is older than the PC's by then, and an edit there would save the old
   figures back over the new ones, so saving is refused until the refresh succeeds and Undo is
