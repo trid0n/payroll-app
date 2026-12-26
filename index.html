@@ -4510,6 +4510,11 @@ function App() {
   const fySheets = useMemo(() => committedSheets.filter((s) => fyOfISO(s.dateFrom) === exportFY), [committedSheets, exportFY]);
   const fyKmTotals = useMemo(() => kmTotalsForFY(exportFY), [committedSheets, exportFY, roster]);
 
+  const remoteRun = (
+    <RemoteRun T={T} S={S} onRunning={setRemoteRunning} onCommitted={takeInCommit}
+      asked={askRun} onAsked={() => { setAskRun(0); reminderAnswered(); }} week={formatWeekRange(jibbleWeekFrom, jibbleWeekTo)}
+      weekEnd={jibbleWeekTo} weekSheets={sheetsForWeek(committedSheets, jibbleWeekFrom, jibbleWeekTo)} />
+  );
   return (
     <div style={{ minHeight: "100vh", background: T.page, fontFamily: "ui-sans-serif, system-ui, -apple-system, sans-serif", color: T.text, transition: "background 0.2s ease, color 0.2s ease" }}>
       <style>{`
@@ -4722,7 +4727,7 @@ function App() {
         .sb-check::after { content: ""; position: absolute; left: 6.5px; top: 2.5px; width: 4px; height: 9px; border: solid ${T.accentContrastText}; border-width: 0 2.2px 2.2px 0; border-radius: 1px;
           transform: rotate(45deg) scale(0); transition: transform 0.22s cubic-bezier(.3,1.5,.5,1); }
         .sb-check:checked::after { transform: rotate(45deg) scale(1); }
-        .sb-orb circle, .sb-orb path { fill: none; stroke-width: 2; stroke-linecap: round; }
+        .sb-orb circle, .sb-orb path { fill: none; stroke-width: ${IS_PHONE ? 1.6 : 2}; stroke-linecap: round; }
         .sb-orbring { opacity: 0; transition: opacity 0.35s ease; }
         .sb-orbtick { stroke-dasharray: 13; stroke-dashoffset: 13.5; opacity: 0; }
         .sb-orbdone .sb-orbring { opacity: 1; }
@@ -4787,10 +4792,18 @@ function App() {
           .sb-btnrow > input::-webkit-date-and-time-value { text-align: center; }
           .sb-labeled input { text-align: center; }
           .sb-rosterbtns { justify-content: center; }
-          /* The Run payroll card sits in the middle of the screen (Liam), and goes up to the top for a run.
-             The height is the screen less the header with its tabs folded, so opening them doesn't move it. */
-          .sb-runpage { box-sizing: border-box; min-height: calc(100dvh - 104px); }
-          .sb-runpage::after { content: ""; flex: 1 0 0px; margin-top: -18px; }
+          /* The payroll screen fills the phone: the screen less the header with its tabs folded, so opening
+             them doesn't move it. An iPhone's home bar sits over the bottom once it is on the Home Screen. */
+          .sb-runpage { box-sizing: border-box; min-height: calc(100dvh - 104px); padding: 18px 18px 14px !important; transition: min-height 0.45s cubic-bezier(.4,0,.2,1); }
+          .sb-runpage.sb-running { min-height: calc(100dvh - 13px); }
+          @media (display-mode: standalone) { .sb-runpage { padding-bottom: 34px !important; } }
+          .sb-full { flex: 1 0 auto; }
+          .sb-runfoot { width: 100%; margin-top: auto; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+          .sb-runfoot button { box-sizing: border-box; width: 100%; min-height: 54px; justify-content: center; font-size: 17px !important; border-radius: 14px !important; }
+          .sb-runfoot button:active { transform: scale(0.98); }
+          .sb-tile { flex: 1 0 128px; width: 100%; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; border-radius: 20px; }
+          .sb-steplist, .sb-steplist > div:first-child, .sb-steplist ol { flex: 1 0 auto; display: flex; flex-direction: column; }
+          .sb-steplist li { flex: 1 0 auto; } .sb-steplist li:last-child { flex: 0 0 auto; }
           /* The wide columns pushed the dates and the km off either side. */
           .sb-kmweek > button:first-child { grid-template-columns: 1fr auto 1fr !important; column-gap: 8px !important; padding: 9px 36px 6px !important; }
           .sb-kmfy > :first-child { align-self: center; }
@@ -4861,7 +4874,7 @@ function App() {
       </div>
 
       <div id="sb-below" style={{ background: T.page, transition: "background 0.2s ease" }}>
-      <div className={`sb-pagepad${IS_PHONE && activeTab === "sec-import" ? " sb-runpage" : ""}`} style={{ maxWidth: 1440, margin: "0 auto", padding: "24px", display: "flex", flexDirection: "column", gap: 18 }}>
+      <div className={`sb-pagepad${IS_PHONE && activeTab === "sec-import" ? ` sb-runpage${remoteRunning ? " sb-running" : ""}` : ""}`} style={{ maxWidth: 1440, margin: "0 auto", padding: "24px", display: "flex", flexDirection: "column", gap: 18 }}>
         {!storageReady && <div style={{ fontSize: 13, color: T.textDim }}>Loading saved settings…</div>}
         {autoCommitted && <div className="sb-card" style={S.cardStyle}><span style={{ color: T.good, fontSize: 13, fontWeight: 600 }}>{autoCommitted}</span></div>}
         {autoText && <div className="sb-card" style={S.cardStyle} role="status"><span style={{ color: auto.state === "stopped" || auto.state === "asking" || auto.gap ? T.warn : T.textDim, fontSize: 13, fontWeight: 600 }}>{autoText}</span>
@@ -4945,10 +4958,11 @@ function App() {
             without a code change, but nothing in the interface implies an obligation. */}
 
         {/* Import CSV */}
-        {IS_PHONE && activeTab === "sec-import" && <div aria-hidden="true" style={{ flex: `${remoteRunning ? 0 : 1} 0 0px`, marginBottom: -18, transition: "flex-grow 0.45s cubic-bezier(.4,0,.2,1)" }} />}
+        {/* Fills the screen on a phone, straight on the page (Liam: a card in the middle felt like a web page). */}
+        {IS_PHONE && activeTab === "sec-import" && !canFetchJibble && nothingImported && remoteRun}
         {activeTab === "sec-import" && (
         <section id="sec-import" className="sb-card" ref={cardRef}
-          style={{ ...S.cardStyle, position: "relative",
+          style={{ ...S.cardStyle, position: "relative", display: IS_PHONE && !canFetchJibble && nothingImported ? "none" : undefined,
                    /* width alongside the max-width, or the card shrink-wraps its
                       content in the flex column it sits in and changes size as you
                       arrow past someone who didn't work — that panel is narrower
@@ -5053,9 +5067,7 @@ function App() {
               )}
             </div>
             </div></div>}
-            {!canFetchJibble && nothingImported && <RemoteRun T={T} S={S} onRunning={setRemoteRunning} onCommitted={takeInCommit}
-              asked={askRun} onAsked={() => { setAskRun(0); reminderAnswered(); }} week={formatWeekRange(jibbleWeekFrom, jibbleWeekTo)}
-              weekEnd={jibbleWeekTo} weekSheets={sheetsForWeek(committedSheets, jibbleWeekFrom, jibbleWeekTo)} />}
+            {!IS_PHONE && !canFetchJibble && nothingImported && remoteRun}
             {jibble && !auto && <div role="status" style={{ marginTop: nothingImported ? 0 : 12, fontSize: 13, color: jibble.state === "failed" ? T.warn : T.textDim }}>{jibble.text}</div>}
             {/* Only a failed import says anything here: no filename and no "CSV
                 loaded." on success (Liam) — the week check and the popup cover that. */}
@@ -7555,20 +7567,20 @@ function RunClock({ from, T }) {
    and always at one speed: hurrying when a step finished looked funny to him.
    Its first version swapped one ball for another at each step and looked glitchy to him.
    A step is ticked as the ball leaves it, so ones that finish together tick in turn. */
-function rideBall(ball, marks, target, onShown, start) {
-  const R = 9, TURN = 1.3, OFF = 0.6, w = (2 * Math.PI) / TURN, v = R * w;
+function rideBall(ball, marks, target, onShown, start, size) {
+  const C = size / 2, R = 9 * size / 20, TURN = 1.3, OFF = 0.6, w = (2 * Math.PI) / TURN, v = R * w;
   const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const mid = (i) => { const m = marks()[i]; return m ? m.offsetTop + 10 : 0; };
-  const on = (a, y) => [10 + R * Math.sin(a), y - R * Math.cos(a)];
+  const mid = (i) => { const m = marks()[i]; return m ? m.offsetTop + C : 0; };
+  const on = (a, y) => [C + R * Math.sin(a), y - R * Math.cos(a)];
   const curve = (p, c, q) => Array.from({ length: 12 }, (_, n) => { const t = (n + 1) / 12, u = 1 - t; return [0, 1].map((k) => u * u * p[k] + 2 * u * t * c[k] + t * t * q[k]); });
   // Off the ring, down the line and onto the next, always heading the way it was already going.
   const path = (i) => {
     const a = mid(i), b = mid(i + 1), out = on(Math.PI - OFF, a), into = on(OFF, b), bend = R / Math.cos(OFF);
-    return [out, ...curve(out, [10, a + bend], [10, a + bend + 3]), [10, b - bend - 3], ...curve([10, b - bend - 3], [10, b - bend], into)];
+    return [out, ...curve(out, [C, a + bend], [C, a + bend + 3]), [C, b - bend - 3], ...curve([C, b - bend - 3], [C, b - bend], into)];
   };
   const far = (pts) => pts.reduce((all, p, n) => { all.push(n ? all[n - 1] + Math.hypot(p[0] - pts[n - 1][0], p[1] - pts[n - 1][1]) : 0); return all; }, []);
   let i = start, a = 0, riding = false, went = 0, last = 0, frame = 0;
-  const place = ([x, y]) => { ball.style.transform = `translate(${x - 3}px, ${y - 3}px)`; };
+  const place = ([x, y]) => { ball.style.transform = `translate(${x - size * 0.15}px, ${y - size * 0.15}px)`; };
   const step = (now) => {
     frame = requestAnimationFrame(step);
     const dt = Math.min(0.05, last ? (now - last) / 1000 : 0), t = target(), n = marks().length;
@@ -7632,10 +7644,11 @@ function RunSteps({ status, waiting, lost, T }) {
   const [shown, setShown] = useState(target);
   const list = useRef(null), ball = useRef(null), aim = useRef(target);
   aim.current = target;
+  const dot = IS_PHONE ? 28 : 20; // the circles
   const riding = live || (status.ok && shown < rows.length);
   useEffect(() => {
     if (!riding) return undefined;
-    return rideBall(ball.current, () => list.current.children, () => aim.current, setShown, shown < 0 ? target : shown);
+    return rideBall(ball.current, () => list.current.children, () => aim.current, setShown, shown < 0 ? target : shown, dot);
   }, [riding]);
   const step = (k, label, i) => {
     const halted = k === culprit, last = i === rows.length - 1;
@@ -7646,8 +7659,8 @@ function RunSteps({ status, waiting, lost, T }) {
       const said = halted ? "stopped" : now ? "in progress" : done ? "done" : s.s === "skip" ? "skipped" : "not started";
       return (
         <li key={k} style={{ display: "flex", gap: 12 }}>
-          <span role="img" aria-label={said} style={{ display: "flex", flexDirection: "column", alignItems: "center", flexShrink: 0, width: 20 }}>
-            <svg width="20" height="20" viewBox="0 0 20 20" className={done ? "sb-orb sb-orbdone" : "sb-orb"} style={{ flexShrink: 0 }}>
+          <span role="img" aria-label={said} style={{ display: "flex", flexDirection: "column", alignItems: "center", flexShrink: 0, width: dot }}>
+            <svg width={dot} height={dot} viewBox="0 0 20 20" className={done ? "sb-orb sb-orbdone" : "sb-orb"} style={{ flexShrink: 0 }}>
               <circle cx="10" cy="10" r="9" stroke={halted ? T.warn : T.cardBorder} />
               <circle className="sb-orbring" cx="10" cy="10" r="9" stroke={T.good} />
               <path className="sb-orbtick" d="M6 10.4l2.8 2.8L14.2 7.6" stroke={T.good} />
@@ -7655,12 +7668,12 @@ function RunSteps({ status, waiting, lost, T }) {
             </svg>
             {!last && <span style={{ flex: 1, width: 2, minHeight: 10, margin: "3px 0", borderRadius: 1, background: T.divider, position: "relative" }}><span className={done ? "sb-orbline sb-orbdone" : "sb-orbline"} style={{ background: T.good }} /></span>}
           </span>
-          <span style={{ flex: 1, minWidth: 0, paddingBottom: 12, lineHeight: "20px" }}>
-            <span style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: 14, fontWeight: now || halted ? 700 : 500, color: now || halted ? T.text : done ? T.textDim : T.textFaint, transition: "color 0.4s ease" }}>
+          <span style={{ flex: 1, minWidth: 0, paddingBottom: 12, lineHeight: `${dot}px` }}>
+            <span style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: IS_PHONE ? 17 : 14, fontWeight: now || halted ? 700 : 500, color: now || halted ? T.text : done ? T.textDim : T.textFaint, transition: "color 0.4s ease" }}>
               <span>{k === "tax" && s.name ? `Set ${s.name}'s tax` : label}</span>
               {now && !!s.of && <span style={{ fontVariantNumeric: "tabular-nums", color: T.accent }}>{s.n} of {s.of}</span>}
             </span>
-            {detail && <span key={detail} className="sb-stepline" style={{ display: "block", fontSize: 12.5, lineHeight: 1.45, color: halted ? T.warn : T.textDim }}>{detail}</span>}
+            {detail && <span key={detail} className="sb-stepline" style={{ display: "block", fontSize: IS_PHONE ? 14 : 12.5, lineHeight: 1.45, color: halted ? T.warn : T.textDim }}>{detail}</span>}
             {now && !!s.of && (
               <span style={{ display: "block", height: 4, borderRadius: 2, marginTop: 7, background: T.divider, overflow: "hidden" }}>
                 <span style={{ display: "block", height: "100%", borderRadius: 2, background: T.accent, width: `${(s.n / s.of) * 100}%`, transition: "width 0.8s ease" }} />
@@ -7671,12 +7684,12 @@ function RunSteps({ status, waiting, lost, T }) {
       );
   };
   return (
-    <div style={{ width: "100%", maxWidth: 340, textAlign: "left", border: `1px solid ${T.cardBorder}`, borderRadius: 12, padding: "14px 16px 4px", boxSizing: "border-box" }}>
+    <div className={IS_PHONE ? "sb-steplist" : undefined} style={{ width: "100%", textAlign: "left", boxSizing: "border-box", ...(IS_PHONE ? { padding: "6px 4px 0" } : { maxWidth: 340, border: `1px solid ${T.cardBorder}`, borderRadius: 12, padding: "14px 16px 4px" }) }}>
       <div style={{ position: "relative" }}>
         <ol ref={list} aria-label="Progress" style={{ listStyle: "none", margin: 0, padding: 0 }}>
         {rows.map(([k, label], i) => step(k, label, i))}
       </ol>
-        <span ref={ball} aria-hidden="true" style={{ position: "absolute", left: 0, top: 0, width: 6, height: 6, borderRadius: "50%", background: T.accent, boxShadow: `0 0 0 2px ${T.accentSoft}`, opacity: 0, transition: "opacity 0.35s ease", willChange: "transform", pointerEvents: "none" }} />
+        <span ref={ball} aria-hidden="true" style={{ position: "absolute", left: 0, top: 0, width: dot * 0.3, height: dot * 0.3, borderRadius: "50%", background: T.accent, boxShadow: `0 0 0 2px ${T.accentSoft}`, opacity: 0, transition: "opacity 0.35s ease", willChange: "transform", pointerEvents: "none" }} />
       </div>
       {!!status.startedAt && <div style={{ borderTop: `1px solid ${T.divider}`, padding: "8px 0 6px", textAlign: "center", fontSize: 12, color: T.textFaint, fontVariantNumeric: "tabular-nums" }}>{live ? `Running for ${clock}` : lost ? `Ran for ${clock}` : `${status.ok ? "Finished" : "Ended"} ${endedAt} · took ${clock}`}</div>}
     </div>
@@ -7769,7 +7782,7 @@ function LiveView({ code, run, T, S }) {
     if (c && small && small.width) { c.width = small.width; c.height = small.height; c.getContext("2d").drawImage(small, 0, 0); }
   }, []);
   return (
-    <div style={{ width: "100%", maxWidth: 340, display: "flex", flexDirection: "column", alignItems: "center", gap: 10 }}>
+    <div style={{ position: "relative", width: "100%", maxWidth: IS_PHONE ? "none" : 340, display: "flex", flexDirection: "column", alignItems: "center", gap: 10 }}>
       {state !== "off" && (
         <button onClick={() => setBig(true)} aria-label="Payroller on the PC. Tap to make it bigger" disabled={state !== "on"}
           style={{ all: "unset", boxSizing: "border-box", position: "relative", display: "block", width: "100%", aspectRatio: "16 / 9", border: `1px solid ${T.cardBorder}`, borderRadius: 12, overflow: "hidden", background: T.inputBg, cursor: "pointer" }}>
@@ -7779,7 +7792,7 @@ function LiveView({ code, run, T, S }) {
       )}
       {big && createPortal(<button className="sb-livebig" aria-label="Payroller on the PC. Tap to make it smaller" onClick={() => setBig(false)}><canvas ref={bigScreen} /></button>, document.body)}
       {problem && <div role="alert" style={{ fontSize: 13, lineHeight: 1.5, textAlign: "center", color: T.textDim }}>{problem}</div>}
-      <button className="sb-btn-hover" style={S.btnSecondary} onClick={() => { liveOffFor = state === "off" ? null : run; if (state === "off") start(); else stop(); }}>{state === "off" ? "Watch live" : "Stop watching"}</button>
+      <button className="sb-btn-hover" style={IS_PHONE && state !== "off" ? { ...S.btnSecondary, position: "absolute", right: 8, bottom: 8, minHeight: 36, padding: "6px 12px", background: "rgba(7,10,16,0.78)", color: "#EEF1F7", border: "1px solid rgba(255,255,255,0.22)" } : S.btnSecondary} onClick={() => { liveOffFor = state === "off" ? null : run; if (state === "off") start(); else stop(); }}>{state === "off" ? "Watch live" : "Stop watching"}</button>
     </div>
   );
 }
@@ -8025,12 +8038,31 @@ function RemoteRun({ T, S, onRunning, onCommitted, asked, onAsked, week, weekEnd
       {ranEarly && <div style={{ ...line, color: T.warn, fontWeight: 600, margin: "8px auto 0" }}>This was run before the week finished. Run it again to pick up any later shifts.</div>}
     </div>
   );
+  // The same two facts, big enough to fill the phone while there is nothing else to show.
+  const tile = (name, yes, say) => (
+    <div className="sb-tile" role="img" aria-label={`${name}: ${yes ? "yes" : "not yet"}`} style={{ background: T.card, border: `1px solid ${T.cardBorder}` }}>
+      <svg width="64" height="64" viewBox="0 0 20 20" fill="none" strokeWidth="1.1" strokeLinecap="round" strokeLinejoin="round" stroke={yes ? T.tickGreen : T.danger}>
+        <circle cx="10" cy="10" r="9" opacity={yes ? 1 : 0.45} /><path d={yes ? "M6 10.4l2.8 2.8L14.2 7.6" : "M7.2 7.2l5.6 5.6M12.8 7.2l-5.6 5.6"} />
+      </svg>
+      <div style={{ fontSize: 20, fontWeight: 600, color: T.text }}>{name}</div>
+      <div style={{ fontSize: 15, color: T.textDim }}>{say}</div>
+    </div>
+  );
+  const bigWeek = (
+    <>
+      <div style={{ fontSize: 30, fontWeight: 700, letterSpacing: "-0.01em", color: T.text, textAlign: "center", padding: "2px 0 4px" }}>{week}</div>
+      {tile("Payroller", inPayroller, saidThere === "stp" ? "Reported to the ATO" : inPayroller ? "Week is in" : "Not in yet")}
+      {tile("App", weekDone, weekDone ? "Week is saved" : "Not saved yet")}
+      {ranEarly && <div style={{ ...line, fontSize: 14, color: T.warn, fontWeight: 600 }}>This was run before the week finished. Run it again to pick up any later shifts.</div>}
+    </>
+  );
   const problem = err && <div role="alert" style={{ ...line, color: T.warn, fontWeight: 600 }}>{err}</div>;
 
   if (!code) return (
-    <div style={col}>
-      {!pairingOpen && thisWeek}
-      {!pairingOpen && <button className="sb-btn-hover" style={IS_PHONE ? S.btnPrimary : S.btnSecondary} onClick={() => setPairingOpen(true)}>{runWords}</button>}
+    <div className={IS_PHONE ? "sb-full" : undefined} style={{ ...col, justifyContent: pairingOpen ? "center" : undefined }}>
+      {!pairingOpen && (IS_PHONE ? bigWeek : thisWeek)}
+      {!pairingOpen && IS_PHONE && <div className="sb-runfoot"><button className="sb-btn-hover" style={S.btnPrimary} onClick={() => setPairingOpen(true)}>{runWords}</button></div>}
+      {!pairingOpen && !IS_PHONE && <button className="sb-btn-hover" style={S.btnSecondary} onClick={() => setPairingOpen(true)}>{runWords}</button>}
       {pairingOpen && (
         <form style={{ ...col, gap: 14, maxWidth: 360, boxSizing: "border-box", padding: "20px 18px 18px", border: `1px solid ${T.cardBorder}`, borderRadius: 14 }} onSubmit={(e) => { e.preventDefault(); pair(); }}>
           <div style={{ fontFamily: "ui-serif, Georgia, serif", fontSize: 19, fontWeight: 600, color: T.text }}>Connect to the home PC</div>
@@ -8090,38 +8122,51 @@ function RemoteRun({ T, S, onRunning, onCommitted, asked, onAsked, week, weekEnd
   );
   const wide = { flex: 1, justifyContent: "center", minHeight: 44, whiteSpace: "nowrap" };
   const stopOrAgain = going && !(starting && waited < REMOTE_ASK_MS) && (
-    <div style={{ display: "flex", gap: 10, marginTop: 6, width: "100%", maxWidth: 340 }}>
+    <div style={{ display: "flex", gap: 10, marginTop: 6, width: "100%", maxWidth: IS_PHONE ? "none" : 340 }}>
       <button className="sb-btn-hover" style={{ ...(q || needsPC ? S.btnGhost : S.btnSecondary), ...wide }} onClick={() => send({ type: "cancel" })}>Cancel</button>
       <button className="sb-btn-hover" style={{ ...(q || needsPC ? S.btnGhost : S.btnSecondary), ...wide }} onClick={() => send({ type: "restart" })}>Start again</button>
     </div>
   );
+  const canStart = !offerRun && !going && !(starting && waited < REMOTE_ASK_MS);
+  const startButton = canStart && <button className="sb-btn-hover" style={S.btnPrimary} onClick={() => send({ type: "start" })}>{runWords}</button>;
+  // Only once the last week is done, as Payroller offers its weeks in order.
+  const earlyButton = !offerRun && !going && !starting && weekDone && !!alive && <button className="sb-btn-hover" style={{ ...S.btnGhost, minHeight: 44 }} onClick={() => setAskEarly(true)}>Run {earlyWeek} early</button>;
+  const showSteps = steps && !offerRun, idle = !offerRun && !going && !starting;
+  const pcState = !!seenAt && !corner && (
+    <div role="status" style={{ ...line, display: "flex", alignItems: "center", justifyContent: "center", gap: 8, color: T.textDim }}>
+      <span aria-hidden="true" style={{ width: 9, height: 9, flexShrink: 0, borderRadius: "50%", boxSizing: "border-box", border: `2px solid ${on ? T.good : T.textFaint}`, background: on ? T.good : "transparent" }} />
+      <span>{on ? "PC on" : asking ? "Checking…" : `PC off. Last on ${lastOn}`}</span>
+    </div>
+  );
+  const runWeek = status && status.weekEnd && !starting ? formatWeekRange(addDaysISO(status.weekEnd, -6), status.weekEnd) : week;
   return (
-    <div style={col}>
+    <div className={IS_PHONE ? "sb-full" : undefined} style={col}>
       {!!seenAt && corner && createPortal(
         <div role="status" aria-label={on ? "PC on" : asking ? "Checking the PC" : "PC off"} style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 12.5, fontWeight: 600, whiteSpace: "nowrap", color: HEADER_TEXT }}>
           <span aria-hidden="true" style={{ width: 9, height: 9, flexShrink: 0, borderRadius: "50%", boxSizing: "border-box", border: `2px solid ${on ? T_DARK.good : T_DARK.textFaint}`, background: on ? T_DARK.good : "transparent" }} />
           {on ? "PC on" : asking ? "PC…" : "PC off"}
         </div>, corner)}
       {!!seenAt && corner && !on && !asking && <div style={{ ...line, color: T.textDim }}>PC last on {lastOn}</div>}
-      {!!seenAt && !corner && (
-        <div role="status" style={{ ...line, display: "flex", alignItems: "center", justifyContent: "center", gap: 8, color: T.textDim }}>
-          <span aria-hidden="true" style={{ width: 9, height: 9, flexShrink: 0, borderRadius: "50%", boxSizing: "border-box", border: `2px solid ${on ? T.good : T.textFaint}`, background: on ? T.good : "transparent" }} />
-          <span>{on ? "PC on" : asking ? "Checking…" : `PC off. Last on ${lastOn}`}</span>
+      {IS_PHONE && !idle && !offerRun && (
+        <div style={{ width: "100%", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, padding: "2px 4px 0", boxSizing: "border-box" }}>
+          <div style={{ fontSize: 22, fontWeight: 700, color: T.text }}>{runWeek}</div>{pcState}
         </div>
       )}
-      {!offerRun && !going && !starting && thisWeek}
+      {!IS_PHONE && pcState}
+      {idle && (IS_PHONE && !showSteps ? bigWeek : thisWeek)}
       {offerRun && (
-        <div role="group" aria-label="Sunday reminder" style={{ ...col, gap: 8, padding: "18px 16px 12px", boxSizing: "border-box", maxWidth: 340, border: `1px solid ${T.cardBorder}`, borderRadius: 14 }}>
-          <div style={{ fontSize: 18, fontWeight: 600, color: T.text, textAlign: "center" }}>Run this week's payroll?</div>
+        <div role="group" aria-label="Sunday reminder" style={{ ...col, gap: 8, boxSizing: "border-box", ...(IS_PHONE ? { flex: "1 0 auto", paddingTop: "24vh" } : { padding: "18px 16px 12px", maxWidth: 340, border: `1px solid ${T.cardBorder}`, borderRadius: 14 }) }}>
+          <div style={{ fontSize: IS_PHONE ? 26 : 18, fontWeight: 600, color: T.text, textAlign: "center" }}>Run this week's payroll?</div>
           <div style={{ fontSize: 15, color: T.textDim }}>{week}</div>
           {weekDone && <div style={{ ...line, color: T.warn }}>{ranEarly ? "This was run before the week finished. Running it again picks up any later shifts." : "This week is already committed. Running it again updates it."}</div>}
-          <button className="sb-btn-hover" style={{ ...S.btnPrimary, marginTop: 6 }} onClick={() => { onAsked(); send({ type: "start" }); }}>Run payroll</button>
-          <button className="sb-btn-hover" style={S.btnGhost} onClick={onAsked}>Not now</button>
+          <div className={IS_PHONE ? "sb-runfoot" : undefined} style={IS_PHONE ? undefined : { ...col, gap: 8 }}>
+            <button className="sb-btn-hover" style={{ ...S.btnPrimary, marginTop: 6 }} onClick={() => { onAsked(); send({ type: "start" }); }}>Run payroll</button>
+            <button className="sb-btn-hover" style={S.btnGhost} onClick={onAsked}>Not now</button>
+          </div>
         </div>
       )}
-      {!offerRun && !going && !(starting && waited < REMOTE_ASK_MS) && <button className="sb-btn-hover" style={S.btnPrimary} onClick={() => send({ type: "start" })}>{runWords}</button>}
-      {/* Only once the last week is done, as Payroller offers its weeks in order. */}
-      {!offerRun && !going && !starting && weekDone && !!alive && <button className="sb-btn-hover" style={{ ...S.btnGhost, minHeight: 44 }} onClick={() => setAskEarly(true)}>Run {earlyWeek} early</button>}
+      {!IS_PHONE && startButton}
+      {!IS_PHONE && earlyButton}
       {askEarly && (
         <AskBox T={T}>
           <div style={{ fontSize: 17, fontWeight: 600, textAlign: "center" }}>Run {earlyWeek} early?</div>
@@ -8133,14 +8178,14 @@ function RemoteRun({ T, S, onRunning, onCommitted, asked, onAsked, week, weekEnd
         </AskBox>
       )}
       {starting && (
-        <div role="status" style={{ ...line, color: waited > 40000 ? T.warn : T.textDim, fontWeight: 600 }}>
+        <div role="status" style={{ ...line, ...(IS_PHONE ? { fontSize: 18, marginTop: "auto", padding: "0 16px" } : {}), color: waited > 40000 ? T.warn : T.textDim, fontWeight: 600 }}>
           {waited > REMOTE_ASK_MS ? `The PC never answered, so ${sent.type === "start" ? "nothing was started" : "that didn't go through"}. It is off, asleep or offline, or Chrome is closed.`
             : waited > 40000 ? "The PC hasn't answered yet. It may be off or asleep, or Chrome may be closed."
             : sent.type === "cancel" ? "Cancelling…" : sent.type === "restart" ? "Starting again…" : waited > 4000 ? "Asking the PC. This can take half a minute." : "Asking the PC…"}
         </div>
       )}
       {starting && sent.type !== "cancel" && waited < REMOTE_ASK_MS && <RunClock from={sent.at} T={T} />}
-      {steps && !offerRun && status.weekEnd && status.weekEnd !== weekEnd && <div style={{ fontSize: 14, fontWeight: 600, color: T.text }}>{formatWeekRange(addDaysISO(status.weekEnd, -6), status.weekEnd)}</div>}
+      {!IS_PHONE && steps && !offerRun && status.weekEnd && status.weekEnd !== weekEnd && <div style={{ fontSize: 14, fontWeight: 600, color: T.text }}>{formatWeekRange(addDaysISO(status.weekEnd, -6), status.weekEnd)}</div>}
       {steps && !offerRun && <RunSteps status={status} lost={lost} waiting={q ? "Waiting for your answer" : needsPC ? "Waiting for you on the PC" : ""} T={T} />}
       {going && !starting && status.live && <LiveView code={code} run={status.startedAt} T={T} S={S} />}
       {status && !quiet && !offerRun && !starting && !q && !needsPC && (!steps || status.done || lost) && (
@@ -8208,8 +8253,9 @@ function RemoteRun({ T, S, onRunning, onCommitted, asked, onAsked, week, weekEnd
         </AskBox>
       )}
       {!q && !needsPC && problem}
-      {!q && !needsPC && stopOrAgain}
+      {!IS_PHONE && !q && !needsPC && stopOrAgain}
       {!going && !starting && <ReminderTrouble T={T} />}
+      {IS_PHONE && !offerRun && <div className="sb-runfoot">{startButton}{!q && !needsPC && stopOrAgain}{earlyButton}</div>}
     </div>
   );
 }

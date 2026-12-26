@@ -1386,8 +1386,8 @@ of cards to settle.
 ### Starting it from a phone (`extension/remote.js`)
 
 On a phone (`IS_PHONE`) the PC's state is in the header's left corner (back in the card during a run, as the
-header folds away) and the cog in its right. The import screen is only the week, a tick or cross for Payroller and for the app, and the
-Run button. There is no CSV upload there, as Jibble's file can't be got onto a phone (Liam).
+header folds away) and the cog in its right. The import screen fills the phone (`.sb-runpage`, `.sb-full`; Liam: "feels like a browser page", not an app): the week, a big tick or
+cross for Payroller and for the app, and the Run button at the bottom. During a run the steps stretch over whatever room is left. Don't put it back in a card. There is no CSV upload there, as Jibble's file can't be got onto a phone (Liam).
 The Payroller tick is `inPayroller` on the committed sheet, set when the extension saved it or the cross-check
 matched, or the last run's status. A week typed in by hand shows a cross, as nothing here can know of it.
 Nor Undo, nor a light and dark switch: the phone goes by the one set on the PC, and so does the guide.
