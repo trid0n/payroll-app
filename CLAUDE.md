@@ -1429,6 +1429,11 @@ does exactly what the toolbar button does.
 - **A finished run is cleared the next time the app is opened** (`oldNews`, Liam asked), once it has been on screen. Failed runs stay.
 - **A run that goes wrong pops up too** (`showProblem`, Liam asked), once, with each person it couldn't sort out. Not when
   he cancelled it or said Stop. The words are whatever the extension ended on, so write those for somebody at the phone.
+- **Pressing Run keeps the same list and sets it going** (`phoneSteps`, `useGlide`; Liam: it "jolted"). One `RunSteps` stays from before
+  the press to the end, and anything that moves the steps glides them there by transform. Don't swap it for another copy. The steps carry
+  the saved rates row from the start, as one arriving late shifted the rest.
+- **The question sits in an outlined blue box under its step**, titled "Confirm the km", with the other steps dimmed and a ripple on
+  the circle. It was plain grey text, which Liam found too easy to miss.
 - **One ball marks the step being done** (`rideBall`, Liam's design). It has weight: quick through the bottom of the
   circle, then once the step is done it knocks off the head of the line, drops, bounces on the next circle and rolls
   off again. The step ticks as it drops. It never jumps, and there is only ever one. A steady speed came before this.
