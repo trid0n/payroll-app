@@ -17,7 +17,9 @@
 
   const num = (v) => parseFloat(v) || 0;
   const cents = (v) => Math.round(num(v) * 100);
-  const sameRate = (a, b) => cents(a) === cents(b);
+  // Exact, to the five decimals Payroller holds: 21.80998 is not 21.81 (Liam).
+  const five = (v) => Math.round(num(v) * 1e5);
+  const sameRate = (a, b) => five(a) === five(b);
   const slug = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
 
   /* ---------- waiting and typing ---------- */
@@ -311,7 +313,8 @@
     const wanted = person.breaks.filter((b) => num(b.rate) > 0);
     const sleep = person.sleepovers;
     const drift = (r, b) => Math.abs(num(r.rate.value) - b.rate) / b.rate;
-    const known = (r) => [...wanted, sleep].some((k) => sameRate(k.rate, r.rate.value));
+    const nearSleep = (r) => Math.abs(num(r.rate.value) - sleep.rate) < 0.01; // the same rate, held oddly
+    const known = (r) => nearSleep(r) || wanted.some((k) => sameRate(k.rate, r.rate.value));
     const isOldBreak = (r) => r.option === BREAK_TAX && !known(r) && wanted.some((b) => drift(r, b) <= RATE_DRIFT);
 
     const stranger = () => generalRows(c).find((r) => num(r.units.value) !== 0 && !known(r) && !isOldBreak(r));
@@ -335,7 +338,9 @@
     }
     if (sleep.units) {
       const mine = () => generalRows(c).find((r) => sameRate(r.rate.value, sleep.rate));
-      if (!mine()) {
+      const odd = !mine() && generalRows(c).find(nearSleep);
+      if (odd) type(odd.rate, sleep.rate);
+      else if (!mine()) {
         // Taxed the way breaks are. Nobody has confirmed that for sleepovers, so it
         // is agreed to before saving.
         await addAllowance(c, BREAK_TYPE, BREAK_TAX, sleep.rate);
@@ -376,8 +381,7 @@
   const differences = (c, person, rates) => {
     const have = new Map(), want = new Map();
     const add = (to, label, units) => { if (units) to.set(label, Math.round(((to.get(label) || 0) + units) * 100) / 100); };
-    const usd = (r) => `$${(cents(r) / 100).toFixed(2)}`;
-    // Rates within a cent are the same one: Payroller holds some as 21.80998.
+    const usd = (r) => (sameRate(r, cents(r) / 100) ? `$${(cents(r) / 100).toFixed(2)}` : `$${five(r) / 1e5}`);
     const allowed = [...person.breaks, person.sleepovers].map((a) => a.rate);
     const rate = (r, list) => usd(list.find((x) => sameRate(x, r)) ?? r);
     add(have, "ordinary hours", num(hourInput(c).value)); add(want, "ordinary hours", num(person.hourly.hours));
@@ -992,21 +996,27 @@
     return until(read, 15000);
   };
 
-  const setTemplateTax = async (person, target) => {
+  const modal = () => document.querySelector('[data-testid="edit-employment-details-modal"]');
+  // Opens somebody's details at the Template tab.
+  const openTemplate = async (person) => {
     const rows = peopleRows().filter((r) => isFor(r, person));
     if (rows.length !== 1) fail(`couldn't find exactly one ${person.names[0]} under People`);
     press([...rows[0].querySelectorAll("span")].find((s) => matchPerson(s.textContent.trim(), week.people) === person));
     // The bin that deletes a person sits right beside this pencil.
     const pencil = () => document.querySelector('[data-testid="employee-summary-edit-button"]');
     const name = () => document.querySelector('[data-testid="employee-summary-full-name"]')?.textContent.trim();
-    if (!(await until(() => pencil() && name(), 15000))) fail("their details didn't open");
+    // Somebody else's can still be up from a moment ago.
+    await until(() => pencil() && name() && matchPerson(name(), week.people) === person, 10000);
+    if (!pencil() || !name()) fail("their details didn't open");
     if (matchPerson(name(), week.people) !== person) fail(`${name()}'s details opened instead`);
     await pace();
     press(pencil().querySelector("img, svg") || pencil());
-    const modal = () => document.querySelector('[data-testid="edit-employment-details-modal"]');
     const tab = () => modal() && [...modal().querySelectorAll('button[type="button"]')].find((b) => b.textContent.trim() === "Template");
     if (!(await until(tab, 15000))) fail("couldn't find the Template tab");
     press(tab());
+  };
+  const setTemplateTax = async (person, target) => {
+    await openTemplate(person);
     // Only there while the Fixed tax amount switch is on.
     const input = () => modal()?.querySelector('input[name="taxAmount"]');
     if (!(await until(input, 10000))) fail("the Template tab has no Fixed tax amount box, so its switch may be off");
@@ -1023,6 +1033,179 @@
     // Closed, or at least sent and gone quiet. The tax is read back at the end anyway.
     if (!(await until(() => !modal() || total > asked, 15000))) fail("Payroller didn't take the new Fixed tax amount");
     await until(() => !sent.some((t) => performance.now() - t < 1500), 10000);
+  };
+
+  /* ---------- the rates each person starts a new pay run with ---------- */
+  /* A new pay run copies them from the Template and Pay rates tabs of each person's details,
+     so a rate that changed has to be changed there as well, before the pay run is made (Liam).
+     Rates only: units, deductions, super and tax are never touched. tplDone remembers the rates
+     each person was last checked against, so nobody is opened again until theirs change. */
+  const TPL_KM = "Cents per km", TPL_OTHER = "Other - general";
+  const TPL_TAXED = "Subject to tax, exempt from super", TPL_EXEMPT = "Exempt from tax and super";
+  const tplKm = (person) => (person.kmPast ? [[week.kmRates.over, TPL_TAXED]] : [[week.kmRates.underTaxable, TPL_TAXED], [week.kmRates.underExempt, TPL_EXEMPT]])
+    .filter(([rate]) => num(rate) > 0).map(([rate, option]) => ({ rate, option }));
+  const tplAllowances = (person) => [...person.breaks, person.sleepovers].map((b) => b.rate).filter((r) => num(r) > 0);
+  const tplSign = (person) => JSON.stringify([person.hourly.rate, tplKm(person), tplAllowances(person)]);
+  const tplRows = () => [...(modal()?.querySelectorAll('#employeeTamplateForm input[name^="allowances."][name$=".rate"]') || [])].map((rate) => {
+    let box = rate.parentElement;
+    while (box && box.querySelectorAll('[role="combobox"]').length < 2) box = box.parentElement;
+    if (!box || box.querySelectorAll('[role="combobox"]').length !== 2) fail("couldn't read their allowances");
+    const [optionBox, typeBox] = box.querySelectorAll('[role="combobox"]');
+    return { box, rate, units: box.querySelector('input[name$=".unit"]'), optionBox, option: optionBox.textContent.trim(), type: typeBox.textContent.trim() };
+  });
+  const TAKEN = "Employee details have been updated";
+  const saveDetails = async (form) => {
+    const taken = () => [...document.querySelectorAll("*")].some((e) => !e.children.length && e.textContent.trim() === TAKEN);
+    await until(() => !taken(), 12000); // the message from the save before this one
+    if (taken()) fail("couldn't tell whether it would save");
+    await pace();
+    const save = [...modal().querySelectorAll('button[type="submit"]')].filter((b) => b.getAttribute("form") === form && b.textContent.trim() === "Save" && !b.disabled);
+    if (save.length !== 1) fail("couldn't find the Save button on their details");
+    maySubmit = true;
+    try { save[0].click(); } finally { maySubmit = false; }
+    if (!(await until(() => taken() || refused, 15000))) fail("Payroller didn't say their details were saved");
+    stopIfRefused();
+  };
+  const fixTemplateRows = async (person, touch) => {
+    const did = [], set = (row, rate) => {
+      if (sameRate(row().rate.value, rate)) return;
+      did.push(`$${row().rate.value} to $${rate}`);
+      touch(); type(row().rate, rate);
+    };
+    const at = (name) => () => tplRows().find((r) => r.rate.name === name) || fail("their allowances moved while being read");
+    // Breaks and sleepovers: only the ones already there. The pay run adds any that are missing.
+    for (const r of tplRows().filter((x) => x.type === TPL_OTHER)) {
+      const near = tplAllowances(person).map((rate) => ({ rate, gap: Math.abs(num(r.rate.value) - rate) / rate })).sort((a, b) => a.gap - b.gap)[0];
+      if (near && near.gap <= RATE_DRIFT) set(at(r.rate.name), near.rate);
+    }
+    // Km: one row either side of 5,000km, two rows below it.
+    const km = () => tplRows().filter((r) => r.type === TPL_KM);
+    if (!km().length) return did;
+    if (km().some((r) => num(r.units.value))) fail("their template has km standing on it, so its km rates were left alone");
+    const spare = () => {
+      const want = [...tplKm(person)], left = [];
+      for (const r of km()) { const i = want.findIndex((w) => sameRate(w.rate, r.rate.value) && w.option === r.option); if (i < 0) left.push(r); else want.splice(i, 1); }
+      return { want, left };
+    };
+    for (let guard = 0; guard < 8; guard++) {
+      const { want, left } = spare();
+      if (!want.length && !left.length) return did;
+      const w = want[0], r = w && (left.find((x) => x.option === w.option) || left[0]);
+      touch();
+      if (w && r) { const row = at(r.rate.name); if (row().option !== w.option) await pick(() => row().optionBox, w.option); set(row, w.rate); }
+      else if (left.length) {
+        const n = tplRows().length, bin = leaf(left[0].box, "Delete");
+        if (!bin) fail("couldn't find Delete for an old km rate");
+        did.push(`$${left[0].rate.value} km rate removed`);
+        press(bin);
+        if (!(await until(() => tplRows().length === n - 1))) fail("removing an old km rate didn't work");
+      } else {
+        const n = tplRows().length, add = [...modal().querySelectorAll("#employeeTamplateForm button")].filter((b) => b.textContent.trim() === "Add allowances");
+        if (add.length !== 1) fail("couldn't find Add allowances");
+        press(add[0]);
+        const fresh = await until(() => tplRows().length === n + 1 && tplRows().pop());
+        if (!fresh || fresh.type !== TPL_KM) fail("adding a km rate didn't work");
+        await pick(() => at(fresh.rate.name)().optionBox, w.option);
+        did.push(`$${w.rate} km rate added`);
+        type(at(fresh.rate.name)().rate, w.rate);
+      }
+      await new Promise((r2) => setTimeout(r2, 150));
+    }
+    return fail("their km rates didn't come out right");
+  };
+  const fixOneTemplate = async (person, touch) => {
+    await openTemplate(person);
+    const form = () => modal()?.querySelector("#employeeTamplateForm");
+    if (!(await until(form, 10000))) fail("their Template tab didn't open");
+    await new Promise((r) => setTimeout(r, 800));
+    const did = await fixTemplateRows(person, () => touch(true));
+    if (did.length) { await saveDetails("employeeTamplateForm"); touch(false); }
+    const want = person.hourly.rate;
+    if (!(num(want) > 0)) return did;
+    // Shown on this tab with any casual loading in it, as it lands in a pay run.
+    const shown = /Ordinary time earnings.*?hours, \$([\d,]+(?:\.\d+)?)/.exec(form().textContent)?.[1].replace(/,/g, "");
+    if (shown && sameRate(shown, want)) return did;
+    // Their base rate and loading are on other tabs. Only read here.
+    press(modal().querySelector('[data-testid="edit-employment-details-employment-tab"]') || fail("couldn't find their Employment tab"));
+    const val = (sel) => modal()?.querySelector(sel);
+    const PAY = 'input[data-testid="edit-employment-details-pay-rate-input"], [data-testid="edit-employment-details-pay-rate-input"] input, input[name="payRate"]';
+    const LOAD = 'input[data-testid="casual-loading"], [data-testid="casual-loading"] input, input[name="casualLoading"]';
+    if (!(await until(() => val(PAY), 10000))) fail("couldn't read their ordinary rate");
+    await new Promise((r) => setTimeout(r, 500));
+    const base = val(PAY).value, load = 1 + num(val(LOAD)?.value) / 100, full = (b) => five(num(b) * load) / 1e5;
+    if (shown && !sameRate(full(base), shown)) fail(`couldn't work out how their ordinary rate comes to $${shown}`);
+    if (sameRate(full(base), want)) return did;
+    const next = five(want / load) / 1e5;
+    if (!sameRate(full(next), want)) fail(`their ordinary rate can't come to exactly $${want} with ${val(LOAD)?.value}% loading`);
+    press(modal().querySelector('[data-testid="edit-employment-details-payrate-tab"]') || fail("couldn't find their Pay rates tab"));
+    const input = () => val('#employeePayrateSettingForm input[name="baseRate"]');
+    if (!(await until(input, 10000))) fail("couldn't find their base rate");
+    await new Promise((r) => setTimeout(r, 500));
+    const unit = val('#employeePayrateSettingForm [role="combobox"]')?.textContent.trim();
+    if (!/^per hour$/i.test(unit) || !sameRate(input().value, base)) fail("their base rate isn't one this can change");
+    touch(true);
+    type(input(), next);
+    await new Promise((r) => setTimeout(r, 300));
+    if (!sameRate(input()?.value, next)) fail("their new base rate didn't stick");
+    await saveDetails("employeePayrateSettingForm");
+    touch(false);
+    did.push(`ordinary rate $${full(base)} to $${want}`);
+    return did;
+  };
+  const closeDetails = async () => {
+    const x = modal()?.querySelector('[data-testid="edit-employment-details-modal-header-close-button"]');
+    if (x) press(x.querySelector("svg") || x);
+    return until(() => !modal(), 3000);
+  };
+  /* Before the pay run is opened. Never stops the run: the week's own cards are put right
+     whatever the templates say, so a person who couldn't be done is only named, and gets
+     another go next run. False if the page is being loaded again to drop a half-made change. */
+  const fixTemplates = async () => {
+    const { tplDone = {} } = await chrome.storage.local.get("tplDone");
+    const due = week.people.filter((p) => p.id && "kmPast" in p && tplDone[p.id] !== tplSign(p))
+      .sort((a, b) => (tplDone[a.id] === "failed") - (tplDone[b.id] === "failed"));
+    if (!due.length || !(await ask({ type: "run-step", step: "templates" }))) return true;
+    const told = async (text) => { const { tplTold = [] } = await chrome.storage.local.get("tplTold"); await chrome.storage.local.set({ tplTold: [...tplTold, text] }); };
+    await chrome.storage.local.set({ tplTold: [] });
+    at("tpl");
+    say("Opening People to check everyone's saved rates…");
+    await goToPeople();
+    let last = 0, since = performance.now();
+    await until(() => { const n = peopleRows().length; if (n !== last) { last = n; since = performance.now(); } return performance.now() - since > 1000; }, 15000);
+    for (const [i, person] of due.entries()) {
+      const name = person.names[0];
+      let dirty = false, end = tplSign(person);
+      at("tpl", { n: i + 1, of: due.length, who: name });
+      say(`Checking ${name}'s saved rates (${i + 1} of ${due.length})…`);
+      await new Promise((r) => setTimeout(r, PERSON_GAP_MS));
+      await pace();
+      try {
+        const did = await fixOneTemplate(person, (v) => { dirty = v; });
+        if (did.length) await told(`${name}: ${did.join(", ")}`);
+      } catch (e) {
+        if (e.halt) throw e;
+        end = "failed";
+        await told(`${name}: not updated, ${e.message}`);
+      }
+      tplDone[person.id] = end;
+      await chrome.storage.local.set({ tplDone });
+      if (dirty || !(await closeDetails())) {
+        if (i + 1 < due.length) await told(`the other ${due.length - i - 1} will be checked next run`);
+        location.assign(LIST);
+        return false;
+      }
+    }
+    await goToList();
+    return true;
+  };
+  // Said once, at the end of the run, here and on the phone.
+  const templatesTold = async () => {
+    const { tplTold } = await chrome.storage.local.get("tplTold");
+    await chrome.storage.local.remove("tplTold");
+    for (const text of tplTold || []) {
+      const line = newLine(), d = document.createElement("div");
+      line.className = "r"; d.className = "n"; d.textContent = `Saved rates, ${text}`; line.append(d);
+    }
   };
 
   const settleTax = async (person) => {
@@ -1306,6 +1489,10 @@
 
       await refresh();
       if (!week || week.payWeekEnd !== run.to) fail("the week from the timesheet app isn't the one this run is for");
+      // Busy keeps the week from being read afresh under it, and stray submits out.
+      let ready = false;
+      await guarded(async () => { ready = await fixTemplates(); });
+      if (!ready) return;
       // Loading the list uses up the allowance, and Edit on top of that got it refused
       // (20 Dec 2026). Most of the wait has gone by while the hours were worked out.
       if (sent.filter((t) => performance.now() - t < CALM.per).length >= CALM.requests) note("Giving Payroller a few seconds…");
@@ -1332,6 +1519,7 @@
       say(`Not finished: ${e.message}.`, "warn");
     }
     landed = true; running = false;
+    await templatesTold();
     const { eased } = await chrome.storage.local.get("eased");
     if (eased) await chrome.storage.local.remove("eased");
     const detail = [...root.querySelectorAll(".out .r")]

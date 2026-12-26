@@ -3845,6 +3845,8 @@ function App() {
             .filter(([b]) => b !== LEDGER_HOURLY_BUCKET && e.buckets[b])
             .map(([b, , field, payrollerName]) => ({ name: payrollerName, hours: e.buckets[b], rate: lvl[field] })),
           km: { under: e.kmInfo.underKm, over: e.kmInfo.overKm },
+          // Which km rates belong in their Payroller template from here on.
+          kmPast: e.kmInfo.endYTD >= (kmSettings.threshold || 5000),
           breaks: [{ units: count1, rate: allowances.break1 }, { units: count2, rate: allowances.break2 }],
           sleepovers: { units: ledgerSleepCount(e), rate: allowances.sleepover },
           // Worked out from what Payroller says she earned, so the extension does it there.
@@ -7534,7 +7536,7 @@ const loadRemote = () => window.sbRemote ? Promise.resolve() : new Promise((ok, 
 });
 /* What the PC is doing, step by step. It only draws what the extension reported, so a
    step that looks busy is busy, and nothing here runs on a timer of its own but the clock. */
-const RUN_STEPS = [["pay", "Check Payroller"], ["jibble", "Get the week from Jibble"], ["app", "Work out the hours"], ["fill", "Fill in the pay run"], ["save", "Check and save"], ["tax", "Set the tax"], ["commit", "Commit the week"]];
+const RUN_STEPS = [["pay", "Check Payroller"], ["jibble", "Get the week from Jibble"], ["app", "Work out the hours"], ["tpl", "Update saved rates"], ["fill", "Fill in the pay run"], ["save", "Check and save"], ["tax", "Set the tax"], ["commit", "Commit the week"]];
 const runFor = (ms) => { const s = Math.max(0, Math.round(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
 // Counts from the press, before the PC has even answered (Liam). RunSteps carries it on.
 function RunClock({ from, T }) {

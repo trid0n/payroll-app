@@ -228,7 +228,7 @@ const report = (patch) => (reporting = reporting.then(async () => {
 /* The list of steps the phone draws. s is wait, now, done or skip; t is the line under it.
    Every change comes from something that has really happened here. Jibble is apart from the
    rest, as it goes on alongside them. */
-const ORDER = ["pay", "app", "fill", "save", "tax", "commit"];
+const ORDER = ["pay", "app", "tpl", "fill", "save", "tax", "commit"];
 const reach = (key, now = {}) => (steps) => {
   const next = { ...steps };
   for (const k of ORDER.slice(0, ORDER.indexOf(key))) if (next[k] && next[k].s !== "done") next[k] = { ...next[k], s: "done", t: "" };

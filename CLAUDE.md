@@ -1180,8 +1180,9 @@ extension. Plain files, no build step, installed from this folder via
   questioned.
 - **Breaks** are "Other - General" / "Subject to tax and super". A missing row is
   added, and one within 12% of a current rate is re-rated (a rate change), never
-  joined by a second one. Rates are compared in cents: Payroller holds some as
-  21.80998.
+  joined by a second one. **Rates must match exactly**, to the five decimals Payroller
+  holds: it had 21.80998 for 21.81. A one cent allowance here was never asked for, and
+  Liam had it removed.
 - **Km rows are made to be exactly one set**: $1.05 "Subject
   to tax, Exempt from super" over 5,000; $0.14 with that same option plus $0.91
   "Exempt from tax and super" under it (rates read from `kmSettings`). In the
@@ -1244,6 +1245,23 @@ already open is cancelled rather than confirmed. Excluding three people this way
 The Include list's container and
 button were read off the real page, but with nobody in it; what an entry looks like,
 and whether Exclude asks for confirmation, are guesses that fail with a message.
+
+#### Updating people's templates (`fixTemplates` in `payroller.js`)
+
+A new pay run copies each person's rates from their details under People, so before it is opened
+anybody whose rates changed has them corrected there too (Liam asked, exact numbers).
+
+- `tplDone` in `storage.local` holds the rates each person was last checked against, so People is only
+  opened for somebody whose rates in the app differ from that. The first run does everybody.
+- **Template tab:** km, break and sleepover rates already there. Km becomes one $1.05 row or the two
+  under rows, by `kmPast` from the app (year to date after this week). Nothing else is added.
+- **Pay rates tab:** the base rate, which is the ordinary rate without the casual loading shown on
+  the Employment tab. Units, deductions, super and tax are never touched.
+- **It never stops a run**, as the week's own cards are corrected anyway. Someone it can't do is
+  named at the end and tried again next run, after everybody else. A half-made change is dropped by
+  loading the page again; `run-step` "templates" is what stops that going round in circles.
+- Field names, tabs and the "Employee details have been updated" message are from Payroller's public
+  page code (the chunk with `employeeTamplateForm`, their spelling). **Not yet seen live.**
 
 ### Getting the week from Jibble (`extension/jibble.js`)
 
