@@ -1367,6 +1367,10 @@ The entry keeps its id and only the difference in km goes on the YTD, so a repea
 `kmPayFor` takes the old entry's km off first, or the 5,000km split would be wrong. A week that
 only partly overlaps a committed one is still left alone.
 
+**The run closes the tabs it opened** once the week is saved and committed (`closeSoon`, `closeTabs`; Liam asked), half a minute
+later. Each page is asked first (`run-over`), and Payroller's says no if anybody has clicked in it since, as that may be him
+reporting STP. A run that went wrong keeps its tabs. The extension can't read a tab's address, so don't rely on that.
+
 **Nothing is loaded twice** (Liam noticed long pauses). The app is loaded unseen as the run starts
 (`loadAppEarly`), and after the check `run-fill` tells the pay runs list already on screen to carry
 on. Either is loaded afresh if it is over 2 minutes old.

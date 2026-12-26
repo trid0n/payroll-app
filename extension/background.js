@@ -41,6 +41,7 @@ const start = async (from, to, appTab) => {
 const openJibble = async (job, where) => {
   const tab = await chrome.tabs.create({ url: "about:blank", ...where });
   await chrome.storage.session.set({ job: { ...job, id: Date.now(), tab: tab.id, at: Date.now(), steps: [] } });
+  await keepTab(tab.id);
   await chrome.tabs.update(tab.id, { url: `https://web.jibble.io/timesheets/overview/${job.from}/week` });
 };
 
@@ -237,6 +238,32 @@ const reach = (key, now = {}) => (steps) => {
 };
 const stopped = async (text, detail = "") => { await endRun(); await closeHidden(); await report({ text, detail, question: null, done: true, ok: false }); };
 
+/* Once the week is saved and committed, the Jibble and Payroller tabs the run opened are closed
+   (Liam). Half a minute later, so somebody at the PC can read how it went. Each page is asked
+   first, and Payroller's says no if it has been used since. A run that went wrong keeps its tabs. */
+const keepTab = async (id) => {
+  if (!(await getRun())) return;
+  const { runTabs = [] } = await chrome.storage.session.get("runTabs");
+  await chrome.storage.session.set({ runTabs: [...runTabs, id] });
+};
+const closeSoon = async () => {
+  const { done, ok, committed } = await getStatus();
+  if (!done || !ok || !committed || await getRun()) return;
+  const { runTabs = [], closing = [] } = await chrome.storage.session.get(["runTabs", "closing"]);
+  if (!runTabs.length) return;
+  await chrome.storage.session.set({ runTabs: [], closing: [...closing, ...runTabs] });
+  chrome.alarms.create("tabs-close", { delayInMinutes: 0.5 });
+};
+const closeTabs = async () => {
+  const { closing = [] } = await chrome.storage.session.get("closing");
+  await chrome.storage.session.remove("closing");
+  for (const id of closing) {
+    if (!(await chrome.tabs.sendMessage(id, { type: "run-over" }).catch(() => false))) continue; // gone, or on another site by now
+    if ((await chrome.tabs.query({})).length === 1) await chrome.tabs.create({}); // Chrome could close with its last tab
+    await chrome.tabs.remove(id).catch(() => {});
+  }
+};
+
 // One step at a time, so a cancel can't land half-way through the run moving on.
 let turn = Promise.resolve();
 const inTurn = (fn) => (turn = turn.catch(() => {}).then(fn));
@@ -330,7 +357,7 @@ const beat = async () => {
   const pair = await getPair();
   if (pair) await sbRemote.put(pair.code, sbRemote.ALIVE, { at: Date.now(), line: !!line?.up(), early: true, weeks: (await chrome.storage.local.get("payWeeks")).payWeeks || {} });
 };
-chrome.alarms.onAlarm.addListener(({ name }) => { if (name.startsWith("app-")) { appAlarm(name); return; } holdLine(); beat().catch(() => {}); poll(); lookUp(); });
+chrome.alarms.onAlarm.addListener(({ name }) => { if (name.startsWith("app-")) { appAlarm(name); return; } if (name === "tabs-close") { inTurn(closeTabs); return; } holdLine(); beat().catch(() => {}); poll(); lookUp(); });
 
 /* Public holidays and Fair Work's rates, once a day (official.js). Never during a run. If a
    look fails it tries again in an hour; the app keeps what it already has. */
@@ -443,6 +470,7 @@ const openPayRuns = async (run) => {
   const pay = await chrome.tabs.create({ url: "about:blank", active: true })
     .catch(async () => (await chrome.windows.create({ url: "about:blank" })).tabs[0]);
   await setRun({ ...run, payTab: pay.id });
+  await keepTab(pay.id);
   await showTab(pay.id);
   await chrome.tabs.update(pay.id, { url: PAY_RUNS });
 };
@@ -463,6 +491,7 @@ const startRun = async (remote, pressedAt = Date.now(), week = lastWeek()) => {
   chrome.power.requestKeepAwake("display"); // Payroller only draws its page while the screen is on
   await report({ run: true, text: "Looking at Payroller…", detail: "", question: null, done: false, ok: false, uncommitted: false, committed: 0, same: false, result: "", startedAt: Math.min(pressedAt, Date.now()), weekEnd: week.to, live: true,
     steps: () => ({ pay: { s: "now", t: "Opening it on the PC…" }, jibble: { s: "now", t: "Opening it on the PC…" }, app: { s: "wait" }, fill: { s: "wait" }, save: { s: "wait" }, commit: { s: "wait" } }) });
+  await chrome.storage.session.set({ runTabs: [] });
   const run = { id: Date.now(), ...week, phase: "check", steps: [], remote };
   await openPayRuns(run);
   poll();
@@ -706,6 +735,7 @@ const handleRun = async (msg, tab) => {
         if (await appIsHidden()) chrome.alarms.create("app-commits", { delayInMinutes: 1 }); // in case it never does
         const { committed, same } = await getStatus(); // the app can get there first
         await report({ ...(committed ? {} : { text: `${same ? "Payroller already had everything right." : "Saved in Payroller."} Committing the week in the timesheet app…`, steps: (old) => ({ ...reach("commit", { t: "Adding it to Km's History…" })(old), ...(same ? { save: old.save } : {}) }) }), detail: msg.detail, question: null, ok: true });
+        await closeSoon();
       }
       return true;
     }
@@ -721,6 +751,7 @@ const handle = async (msg, tab, own) => {
     if (s.uncommitted || !s.done && (s.ok || (await getRun())?.phase === "fill")) await report({ text: `${s.same ? "Payroller already had everything right." : "Saved in Payroller."} ${msg.text}`, done: true, ok: true, uncommitted: false, committed: Date.now(), steps: (old) => ({ ...reach("commit")(old), ...(s.same ? { save: old.save } : {}), commit: { s: "done", t: "" } }) });
     // The week went in behind any app that is open, and an edit there would undo it.
     if (tab?.id === HIDDEN) for (const t of await chrome.tabs.query({ url: `${APP}*` })) await toApp(t.id, { type: "refresh" });
+    await closeSoon();
     const now = await getRun();
     if (tab?.id === HIDDEN && (!now || now.phase === "fill")) await closeHidden();
     return true;

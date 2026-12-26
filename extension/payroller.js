@@ -1460,6 +1460,10 @@
     reply(ok);
     if (ok) createRun().catch(() => {});
   });
+  // The run is over and its tab can go, unless somebody has been using it since.
+  let overAt = 0, usedAt = 0;
+  for (const e of ["pointerdown", "keydown"]) window.addEventListener(e, (ev) => { if (ev.isTrusted) usedAt = Date.now(); }, true);
+  chrome.runtime.onMessage.addListener((msg, sender, reply) => { if (msg.type === "run-over") reply(!!overAt && usedAt < overAt && !running && !busy); });
   const createRun = async () => {
     const run = await ask({ type: "run-mine" });
     if (!run) return;
@@ -1524,6 +1528,7 @@
     if (eased) await chrome.storage.local.remove("eased");
     const detail = [...root.querySelectorAll(".out .r")]
       .map((r) => [...r.children].filter((x) => x.tagName !== "BUTTON").map((x) => x.textContent.trim()).join(". ")).filter(Boolean).concat(eased || [], refused ? where : []).join("\n");
+    overAt = Date.now();
     await ask({ type: "run-end", ok: savedWeek, text: $(".msg").textContent, detail });
     refresh();
   };

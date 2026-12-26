@@ -8,6 +8,9 @@
   const ORG = "49e03220-3d03-4132-8fc0-5ecdf9698818";
   const ORG_BADGE = ".bg-red-4";
 
+  // The run is done, and there is nothing in here to lose.
+  chrome.runtime.onMessage.addListener((msg, sender, reply) => { if (msg.type === "run-over") reply(true); });
+
   const ask = (msg) => chrome.runtime.sendMessage(msg);
   const job = await ask({ type: "jibble-job" });
   if (!job) return;
