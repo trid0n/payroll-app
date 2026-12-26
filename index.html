@@ -4826,7 +4826,6 @@ function App() {
           .sb-answer { width: 100%; }
           .sb-runfoot:has(.sb-answer) { position: sticky; bottom: 14px; z-index: 2; }
           @media (display-mode: standalone) { .sb-runfoot:has(.sb-answer) { bottom: 34px; } }
-          .sb-runfoot button.sb-quiet { min-height: 40px; font-size: 13px !important; font-weight: 400 !important; }
           .sb-runfoot button:active { transform: scale(0.98); }
           .sb-steplist, .sb-steplist > div:first-child, .sb-steplist ol { flex: 1 0 auto; display: flex; flex-direction: column; }
           .sb-steplist li { flex: 1 0 auto; } .sb-steplist li:last-child { flex: 0 0 auto; }
@@ -4894,6 +4893,8 @@ function App() {
               ))}
               <a href="/guide.html" onClick={openGuide} className="sb-navpill" tabIndex={navMoreOpen ? 0 : -1} style={{ ...navPill(activeTab === "sec-guide"), textDecoration: "none" }}>Setup guide</a>
             </div>
+            {/* RemoteRun puts the early run in here, off the main page so it can't be pressed by accident (Liam). */}
+            {IS_PHONE && <div id="sb-earlyslot" style={{ display: "flex", justifyContent: "center" }} />}
           </div>
         </div>
         </div></div>
@@ -8201,7 +8202,7 @@ function RemoteRun({ T, S, onRunning, onCommitted, asked, onAsked, week, weekEnd
   const canStart = !offerRun && !going && !(starting && waited < REMOTE_ASK_MS);
   const startButton = canStart && <button className="sb-btn-hover" style={S.btnPrimary} onClick={() => send({ type: "start" })}>{runWords}</button>;
   // Only once the last week is done, as Payroller offers its weeks in order.
-  const earlyButton = !offerRun && !going && !starting && weekDone && !!alive && <button className="sb-btn-hover sb-quiet" style={{ ...S.btnGhost, minHeight: 44, ...(IS_PHONE ? { color: T.textDim } : {}) }} onClick={() => setAskEarly(true)}>Run {earlyWeek} early</button>;
+  const earlyButton = !offerRun && !going && !starting && weekDone && !!alive && <button className="sb-btn-hover" style={{ ...S.btnGhost, minHeight: 44, ...(IS_PHONE ? { color: HEADER_TEXT, fontSize: 13, padding: "0 12px", marginTop: 8 } : {}) }} onClick={() => setAskEarly(true)}>Run {earlyWeek} early</button>;
   const showSteps = steps && !offerRun, idle = !offerRun && !going && !starting;
   const pcState = !!seenAt && !corner && (
     <div role="status" style={{ ...line, display: "flex", alignItems: "center", justifyContent: "center", gap: 8, color: T.textDim }}>
@@ -8329,7 +8330,8 @@ function RemoteRun({ T, S, onRunning, onCommitted, asked, onAsked, week, weekEnd
       {(!q || inline) && !needsPC && problem}
       {!IS_PHONE && !q && !needsPC && stopOrAgain}
       {!going && !starting && <ReminderTrouble T={T} />}
-      {IS_PHONE && !offerRun && <div className="sb-runfoot">{startButton}{answerBar}{!q && !needsPC && stopOrAgain}{earlyButton}</div>}
+      {IS_PHONE && !offerRun && <div className="sb-runfoot">{startButton}{answerBar}{!q && !needsPC && stopOrAgain}</div>}
+      {IS_PHONE && earlyButton && document.getElementById("sb-earlyslot") && createPortal(earlyButton, document.getElementById("sb-earlyslot"))}
     </div>
   );
 }
