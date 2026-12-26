@@ -7627,7 +7627,7 @@ function RunClock({ from, T }) {
    and slow over the top. Once the step is done it swings into the head of the line, knocks back off
    it, drops down the line, bounces on the next circle and rolls off round that one. One ball for
    the whole list, never jumping. */
-function rideBall(ball, marks, target, onShown, start, size, held) {
+function rideBall(ball, marks, target, onShown, onEnd, start, size, held) {
   const C = size / 2, R = 9 * size / 20, HALF = size * 0.175;
   const TOP = 2.6, PULL = 26, SNAP = 120, FALL = 1000, KNOCK = 0.6, BOUNCE = 0.42; // turning speed over the top, the three gravities, what each hit gives back
   const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -7636,9 +7636,9 @@ function rideBall(ball, marks, target, onShown, start, size, held) {
   const look = () => { const top = ball.parentElement.getBoundingClientRect().top; mids = [...marks()].map((m) => m.getBoundingClientRect().top - top + C); };
   const mid = (i) => mids[i] || 0;
   // round: a from the top, clockwise. rock: swinging at the bottom while it waits for an answer. knock: back is how far it is up the right side from the line. drop: s down the line.
-  let i = start, mode = "round", a = 0, roll = 1, back = 0, s = 0, v = 0, last = 0, frame = 0;
+  let i = start, mode = "round", a = 0, roll = 1, back = 0, s = 0, v = 0, last = 0, frame = 0, ticked = false;
   const gap = () => mid(i + 1) - mid(i) - 2 * R;
-  const fresh = () => { mode = "round"; a = 0; roll = 0; };
+  const fresh = () => { mode = "round"; a = 0; roll = 0; ticked = false; };
   const move = (dt, t) => {
     if (mode === "round") {
       roll = Math.min(1, roll + dt / 0.3);
@@ -7646,11 +7646,13 @@ function rideBall(ball, marks, target, onShown, start, size, held) {
       a += w * dt;
       if (t > i && i < mids.length - 1 && was <= Math.PI && a > Math.PI) { mode = "knock"; back = 0; v = w * KNOCK; }
       else if (held() && t === i && !calm && was <= Math.PI && a > Math.PI) { mode = "rock"; v = 8; }
-      // The last step: once round, then it melts into the ring at the top as the tick is drawn (Liam).
+      // The last step: once round, then it melts into the ring at the top. The tick starts while it is
+      // still rolling up, so both are done together (Liam).
+      if (t > i && i === mids.length - 1 && !ticked && was <= 1.5 * Math.PI && a > 1.5 * Math.PI) { ticked = true; onShown(i + 1); }
       if (t > i && i === mids.length - 1 && a >= 2 * Math.PI) {
         const top = `translate(${C - HALF}px, ${mid(i) - R - HALF}px)`;
         ball.animate([{ transform: top }, { transform: `${top} scale(0)` }], { duration: 350, easing: "ease-in" });
-        i = mids.length; onShown(i); return;
+        i = mids.length; onShown(i); onEnd(); return;
       }
       a %= 2 * Math.PI;
     } else if (mode === "rock") {
@@ -7684,6 +7686,7 @@ function rideBall(ball, marks, target, onShown, start, size, held) {
     last = now;
     if (t < i || (calm && t !== i)) { i = t; fresh(); onShown(i); }
     ball.style.opacity = i < n && t >= 0 ? 1 : 0;
+    if (i >= n) onEnd();
     if (i >= n || i < 0) return;
     for (; dt > 0 && i < n; dt -= 0.002) move(Math.min(dt, 0.002), t); // small steps, or a slow frame changes how it bounces
     if (i >= n) { ball.style.opacity = 0; return; }
@@ -7691,6 +7694,7 @@ function rideBall(ball, marks, target, onShown, start, size, held) {
     const [x, y] = mode === "drop" ? [C, mid(i) + R + s] : [C + R * Math.sin(at), mid(i) - R * Math.cos(at)];
     ball.style.transform = `translate(${x - HALF}px, ${y - HALF}px)`;
   };
+  if (i >= 0) onShown(i); // where it starts, or the steps after it tick before it gets there
   frame = requestAnimationFrame(step);
   return () => { cancelAnimationFrame(frame); ball.style.opacity = 0; };
 }
@@ -7763,17 +7767,18 @@ function RunSteps({ status, waiting, lost, T, more, ask }) {
   const real = (k) => { const s = status.steps[k].s === "now" && !live && k !== culprit ? { s: "wait" } : inOrder(k); return s.s === "skip" ? { ...s, s: "done" } : s; };
   // Where it is really up to, and how far the ball has got, which can be a moment behind.
   const going = rows.findIndex(([k]) => real(k).s === "now");
-  const target = live ? going : status.ok ? rows.length : -1;
+  const target = live ? (going < 0 && rows.every(([k]) => real(k).s === "done") ? rows.length : going) : status.ok ? rows.length : -1;
   const [shown, setShown] = useState(target);
+  const [landed, setLanded] = useState(target === rows.length); // the last tick comes a little before the ball is gone
   const list = useRef(null);
   useGlide(list);
   const ball = useRef(null), aim = useRef(target), held = useRef(false);
   aim.current = target; held.current = !!ask;
   const dot = 20; // the circles
-  const riding = live || (status.ok && shown < rows.length);
+  const riding = live || (status.ok && !landed);
   useEffect(() => {
     if (!riding) return undefined;
-    return rideBall(ball.current, () => list.current.children, () => aim.current, setShown, shown < 0 ? target : shown, dot, () => held.current);
+    return rideBall(ball.current, () => list.current.children, () => aim.current, (n) => { setShown(n); setLanded(false); }, () => setLanded(true), shown < 0 ? target : shown, dot, () => held.current);
   }, [riding]);
   const step = (k, label, i) => {
     const halted = k === culprit, last = i === rows.length - 1;
