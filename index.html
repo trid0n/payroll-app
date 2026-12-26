@@ -7667,7 +7667,7 @@ function rideBall(ball, marks, target, onShown, onEnd, start, size, held) {
       v -= PULL * Math.sin(off) * dt; a += v * dt;
       if (v * v / 2 + PULL * (1 - Math.cos(off)) > 5.5) v *= Math.exp(-2 * dt); // settles to a gentle swing, then keeps it
       if ((held() && t === i) || was > Math.PI || a <= Math.PI) return;
-      if (t > i) { mode = "knock"; back = 0; v = Math.max(v, 8) * KNOCK; }
+      if (t > i) { mode = "knock"; back = 0; v *= KNOCK; } // only as hard as it was swinging (Liam)
       else { mode = "round"; roll = 2 * v / Math.sqrt(TOP * TOP + 4 * PULL) - 1; }
     } else if (mode === "knock") {
       v -= SNAP * Math.sin(back) * dt; back += v * dt;
