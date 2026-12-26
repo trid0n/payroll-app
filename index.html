@@ -4728,7 +4728,7 @@ function App() {
         .sb-orbdone .sb-orbring { opacity: 1; }
         .sb-orbdone .sb-orbtick { stroke-dashoffset: 0; opacity: 1; transition: stroke-dashoffset 0.35s ease 0.08s; }
         .sb-orbline { position: absolute; inset: 0; border-radius: 1px; transform: scaleY(0); transform-origin: top; }
-        .sb-orbline.sb-orbdone { transform: none; transition: transform 0.5s linear; }
+        .sb-orbline.sb-orbdone { transform: none; transition: transform var(--ride, 0.5s) linear; }
         .sb-stepline { animation: sb-stepline 0.35s ease both; }
         @keyframes sb-stepline { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
         @media (prefers-reduced-motion: reduce) { .sb-stepline { animation: none; } }
@@ -7551,7 +7551,8 @@ function RunClock({ from, T }) {
   return <div style={{ fontSize: 12, color: T.textFaint, fontVariantNumeric: "tabular-nums" }}>Running for {runFor(Date.now() - from)}</div>;
 }
 /* The ball on the run's steps (Liam's pick, "Orbit"): one ball for the whole list. It goes round
-   the step being done, curls off it, down the line and onto the next, never stopping or jumping.
+   the step being done, curls off it, down the line and onto the next, never stopping or jumping,
+   and always at one speed: hurrying when a step finished looked funny to him.
    Its first version swapped one ball for another at each step and looked glitchy to him.
    A step is ticked as the ball leaves it, so ones that finish together tick in turn. */
 function rideBall(ball, marks, target, onShown, start) {
@@ -7566,36 +7567,32 @@ function rideBall(ball, marks, target, onShown, start) {
     return [out, ...curve(out, [10, a + bend], [10, a + bend + 3]), [10, b - bend - 3], ...curve([10, b - bend - 3], [10, b - bend], into)];
   };
   const far = (pts) => pts.reduce((all, p, n) => { all.push(n ? all[n - 1] + Math.hypot(p[0] - pts[n - 1][0], p[1] - pts[n - 1][1]) : 0); return all; }, []);
-  // Covers d in at most `most` seconds, starting and ending at the ordinary speed.
-  const glide = (d, speed, most) => { const T = Math.max(0.05, Math.min(most, d / speed)), more = d - speed * T; return { T, at: (t) => { const u = Math.min(1, t / T); return speed * u * T + more * u * u * (3 - 2 * u); } }; };
-  let i = start, a = 0, move = null, from = 0, last = 0, frame = 0;
+  let i = start, a = 0, riding = false, went = 0, last = 0, frame = 0;
   const place = ([x, y]) => { ball.style.transform = `translate(${x - 3}px, ${y - 3}px)`; };
   const step = (now) => {
     frame = requestAnimationFrame(step);
     const dt = Math.min(0.05, last ? (now - last) / 1000 : 0), t = target(), n = marks().length;
     last = now;
-    if (t < i || (calm && t !== i)) { i = t; a = 0; move = null; onShown(i); }
+    if (t < i || (calm && t !== i)) { i = t; a = 0; riding = false; onShown(i); }
     ball.style.opacity = i < n && t >= 0 ? 1 : 0;
     if (i >= n) return;
-    if (move && move.pts) {
-      from += dt;
-      const d = move.at(from), k = Math.max(1, move.len.findIndex((l) => l >= d)), l0 = move.len[k - 1], f = Math.min(1, (d - l0) / (move.len[k] - l0 || 1));
-      if (from >= move.T) { move = null; a = OFF; i += 1; place(on(a, mid(i))); return; }
-      place([0, 1].map((q) => move.pts[k - 1][q] + (move.pts[k][q] - move.pts[k - 1][q]) * f));
+    if (riding) {
+      // Worked out afresh each time, as a line of text coming or going moves the circles.
+      const pts = path(i), len = far(pts), d = went += v * dt, k = len.findIndex((l) => l >= d);
+      if (k < 0) { riding = false; a = OFF; i += 1; place(on(a, mid(i))); return; }
+      const f = k ? (d - len[k - 1]) / (len[k] - len[k - 1] || 1) : 0, p = pts[Math.max(0, k - 1)];
+      place([0, 1].map((q) => p[q] + (pts[k][q] - p[q]) * f));
       return;
     }
-    if (move) {
-      from += dt; a = move.a0 + move.at(from);
-      if (from >= move.T) {
-        onShown(i + 1);
-        const pts = path(i), len = far(pts);
-        move = { pts, len, ...glide(len[len.length - 1], v, 0.5) }; from = 0;
-      }
-    } else {
-      a = (a + (calm ? w / 3 : w) * dt) % (2 * Math.PI);
-      if (t > i && i === n - 1) { i = n; onShown(n); }
-      else if (t > i) { const end = Math.PI - OFF, d = (end - a + 4 * Math.PI) % (2 * Math.PI); move = { a0: a, ...glide(d, w, 0.55) }; from = 0; }
+    const before = a, end = Math.PI - OFF;
+    a += (calm ? w / 3 : w) * dt;
+    if (t > i && i === n - 1) { i = n; onShown(n); }
+    else if (t > i && before <= end && a >= end) {
+      riding = true; went = (a - end) * R; a = end;
+      ball.parentElement.style.setProperty("--ride", `${far(path(i)).pop() / v}s`); // the line fills beside it
+      onShown(i + 1);
     }
+    a %= 2 * Math.PI;
     if (i < n) place(on(a, mid(i)));
     else place(on(a, mid(n - 1)));
   };
