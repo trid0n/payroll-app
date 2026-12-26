@@ -1425,7 +1425,8 @@ does exactly what the toolbar button does.
 - **The list of steps on the phone** (`RunSteps`) only draws what the extension reports in
   `status.steps`, at Liam's request to see what is happening. Nothing in it is made up or
   timed, so don't add pretend progress. `reach` in `background.js` moves it along; `at` in
-  `payroller.js` says which step and which person. Jibble's step runs beside the others.
+  `payroller.js` says which step and which person. Jibble's step really runs beside the others, but
+  is drawn after Payroller's (`inOrder`): side by side, forked and boxed together were all turned down.
   Brytnie's second fill and save all count as her tax step.
 - **The page's top bar and upload button fold away during a run** (`remoteRunning`, `.sb-runfold`),
   at Liam's request, so the steps, video and a question fit one phone screen. Phone widths only. A

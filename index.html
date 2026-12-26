@@ -7558,15 +7558,26 @@ function RunSteps({ status, waiting, lost, T }) {
   const rows = RUN_STEPS.filter(([k]) => status.steps[k]);
   // Jibble can be going at the same time as another step, and only one of them stopped it.
   const culprit = live ? null : (rows.find(([k]) => status.steps[k].s === "now") || [])[0];
-  const step = (k, label, last, side) => {
-    const Tag = side ? "div" : "li";
+  /* Payroller and Jibble really go at once, but are drawn one after the other (Liam): Jibble
+     waits for Payroller's tick, then gets its own straight away if its week is already in.
+     Needing a sign-in still shows, as that is his to do. */
+  const inOrder = (k) => {
+    const s = status.steps[k], pay = status.steps.pay, jib = status.steps.jibble, app = status.steps.app;
+    const over = (x) => !x || x.s === "done" || x.s === "skip";
+    if (!live) return s;
+    if (k === "jibble" && !over(pay)) return /sign in/i.test(s.t || "") ? { s: "wait", t: s.t } : { s: "wait" };
+    if (k === "jibble" && s.s === "wait" && app && app.s === "now") return { ...s, s: "now" };
+    if (k === "app" && s.s === "now" && !over(jib)) return { s: "wait" };
+    return s;
+  };
+  const step = (k, label, last) => {
       const halted = k === culprit;
-      const s = status.steps[k].s === "now" && !live && !halted ? { s: "wait" } : status.steps[k];
+      const s = status.steps[k].s === "now" && !live && !halted ? { s: "wait" } : inOrder(k);
       const now = s.s === "now" && live, done = s.s === "done";
       const detail = halted ? "Stopped here" : now && waiting && k !== "jibble" ? waiting : now && s.of ? s.who : s.t;
       const said = halted ? "stopped" : now ? "in progress" : done ? "done" : s.s === "skip" ? "skipped" : "not started";
       return (
-        <Tag key={k} style={{ display: "flex", gap: 12 }}>
+        <li key={k} style={{ display: "flex", gap: 12 }}>
           <span role="img" aria-label={said} style={{ display: "flex", flexDirection: "column", alignItems: "center", flexShrink: 0, width: 20 }}>
             <span key={s.s} className={now ? "sb-stepspin" : done ? "sb-tickpop" : undefined}
               style={{ width: 20, height: 20, boxSizing: "border-box", borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center",
@@ -7589,29 +7600,13 @@ function RunSteps({ status, waiting, lost, T }) {
               </span>
             )}
           </span>
-        </Tag>
+        </li>
       );
   };
-  /* Payroller is checked while Jibble's week is fetched, so they share a box with no line between
-     them. A line forking round to join the two was tried, and looked strange to Liam. */
-  const together = rows.length > 2 && rows[0][0] === "pay" && rows[1][0] === "jibble";
-  const bothDone = together && rows.slice(0, 2).every(([k]) => status.steps[k].s === "done");
-  const both = together && (
-    <li key="both">
-      <div style={{ margin: "0 -8px", padding: "8px 8px 0", borderRadius: 10, background: T.accentSoft }}>
-        <div style={{ fontSize: 11.5, lineHeight: 1.3, color: T.textDim, paddingBottom: 8 }}>At the same time</div>
-        {step("pay", "Check Payroller", true, true)}{step("jibble", "Get the week from Jibble", true, true)}
-      </div>
-      <div aria-hidden="true" style={{ height: 10, width: 2, margin: "3px 0 3px 9px", borderRadius: 1, background: bothDone ? T.good : T.divider, transition: "background 0.5s ease" }} />
-    </li>
-  );
   return (
     <div style={{ width: "100%", maxWidth: 340, textAlign: "left", border: `1px solid ${T.cardBorder}`, borderRadius: 12, padding: "14px 16px 4px", boxSizing: "border-box" }}>
       <ol aria-label="Progress" style={{ listStyle: "none", margin: 0, padding: 0 }}>
-        {(together ? [["both"], ...rows.slice(2)] : rows).map(([k, label], i, list) => {
-          if (k === "both") return both;
-          return step(k, label, i === list.length - 1);
-        })}
+        {rows.map(([k, label], i) => step(k, label, i === rows.length - 1))}
       </ol>
       {!!status.startedAt && <div style={{ borderTop: `1px solid ${T.divider}`, padding: "8px 0 6px", textAlign: "center", fontSize: 12, color: T.textFaint, fontVariantNumeric: "tabular-nums" }}>{live ? `Running for ${clock}` : lost ? `Ran for ${clock}` : `${status.ok ? "Finished" : "Ended"} ${endedAt} · took ${clock}`}</div>}
     </div>
