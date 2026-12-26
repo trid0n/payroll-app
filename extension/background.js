@@ -239,7 +239,7 @@ const reach = (key, now = {}) => (steps) => {
 const stopped = async (text, detail = "") => { await endRun(); await closeHidden(); await report({ text, detail, question: null, done: true, ok: false }); };
 
 /* Once the week is saved and committed, the Jibble and Payroller tabs the run opened are closed
-   (Liam). Half a minute later, so somebody at the PC can read how it went. Each page is asked
+   (Liam). Straight after a run from the phone; one started at the PC leaves a moment to read how it went. Each page is asked
    first, and Payroller's says no if it has been used since. A run that went wrong keeps its tabs. */
 const keepTab = async (id) => {
   if (!(await getRun())) return;
@@ -249,10 +249,11 @@ const keepTab = async (id) => {
 const closeSoon = async () => {
   const { done, ok, committed } = await getStatus();
   if (!done || !ok || !committed || await getRun()) return;
-  const { runTabs = [], closing = [] } = await chrome.storage.session.get(["runTabs", "closing"]);
+  const { runTabs = [], closing = [], runRemote } = await chrome.storage.session.get(["runTabs", "closing", "runRemote"]);
   if (!runTabs.length) return;
   await chrome.storage.session.set({ runTabs: [], closing: [...closing, ...runTabs] });
-  chrome.alarms.create("tabs-close", { delayInMinutes: 0.5 });
+  setTimeout(() => inTurn(closeTabs), runRemote ? 2000 : 10000);
+  chrome.alarms.create("tabs-close", { delayInMinutes: 0.5 }); // in case this script is put to sleep first
 };
 const closeTabs = async () => {
   const { closing = [] } = await chrome.storage.session.get("closing");
@@ -491,7 +492,7 @@ const startRun = async (remote, pressedAt = Date.now(), week = lastWeek()) => {
   chrome.power.requestKeepAwake("display"); // Payroller only draws its page while the screen is on
   await report({ run: true, text: "Looking at Payroller…", detail: "", question: null, done: false, ok: false, uncommitted: false, committed: 0, same: false, result: "", startedAt: Math.min(pressedAt, Date.now()), weekEnd: week.to, live: true,
     steps: () => ({ pay: { s: "now", t: "Opening it on the PC…" }, jibble: { s: "now", t: "Opening it on the PC…" }, app: { s: "wait" }, fill: { s: "wait" }, save: { s: "wait" }, commit: { s: "wait" } }) });
-  await chrome.storage.session.set({ runTabs: [] });
+  await chrome.storage.session.set({ runTabs: [], runRemote: !!remote });
   const run = { id: Date.now(), ...week, phase: "check", steps: [], remote };
   await openPayRuns(run);
   poll();

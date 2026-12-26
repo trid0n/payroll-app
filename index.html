@@ -7629,17 +7629,16 @@ function RunClock({ from, T }) {
    the whole list, never jumping. */
 function rideBall(ball, marks, target, onShown, onEnd, start, size, held) {
   const C = size / 2, R = 9 * size / 20, HALF = size * 0.175;
-  const TOP = 2.6, PULL = 26, SNAP = 120, FALL = 1000, KNOCK = 0.6, BOUNCE = 0.42; // turning speed over the top, the three gravities, what each hit gives back
+  const TOP = 2.6, PULL = 26, SNAP = 120, FALL = 1000, HEAVY = 85, KNOCK = 0.6, BOUNCE = 0.42; // turning speed over the top, the three gravities, what each hit gives back
   const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   // Where each circle is drawn, not laid out, so the ball stays on it while the list glides. Read once a frame.
   let mids = [];
   const look = () => { const top = ball.parentElement.getBoundingClientRect().top; mids = [...marks()].map((m) => m.getBoundingClientRect().top - top + C); };
   const mid = (i) => mids[i] || 0;
   // round: a from the top, clockwise. rock: swinging at the bottom while it waits for an answer. knock: back is how far it is up the right side from the line. drop: s down the line.
-  let i = start, mode = "round", a = 0, roll = 1, back = 0, s = 0, v = 0, last = 0, frame = 0, ticked = false, leg = 0;
+  let i = start, mode = "round", a = 0, roll = 1, back = 0, s = 0, v = 0, last = 0, frame = 0, ticked = false, pull = PULL;
   const gap = () => mid(i + 1) - mid(i) - 2 * R;
-  const fresh = () => { mode = "round"; a = 0; roll = 0; ticked = false; };
-  const SWING = 40, speedFor = (up) => Math.sqrt(2 * SWING * (1 - Math.cos(up))); // up: how far from the bottom it gets
+  const fresh = () => { mode = "round"; a = 0; roll = 0; ticked = false; pull = PULL; };
   const melt = () => {
     const top = `translate(${C - HALF}px, ${mid(i) - R - HALF}px)`;
     ball.animate([{ transform: top }, { transform: `${top} scale(0)` }], { duration: 350, easing: "ease-in" });
@@ -7648,26 +7647,19 @@ function rideBall(ball, marks, target, onShown, onEnd, start, size, held) {
   const move = (dt, t) => {
     if (mode === "round") {
       roll = Math.min(1, roll + dt / 0.3);
-      const was = a, w = calm ? 1.6 : Math.sqrt(TOP * TOP + 2 * PULL * (1 - Math.cos(a))) * (0.5 + 0.5 * roll);
+      if (t > i && i === mids.length - 1) pull += (HEAVY - pull) * Math.min(1, dt * 7); // eased, as it may be half-way round
+      const was = a, w = calm ? 1.6 : Math.sqrt(TOP * TOP + 2 * pull * (1 - Math.cos(a))) * (0.5 + 0.5 * roll);
       a += w * dt;
       if (t > i && i < mids.length - 1 && was <= Math.PI && a > Math.PI) { mode = "knock"; back = 0; v = w * KNOCK; }
       else if (held() && t === i && !calm && was <= Math.PI && a > Math.PI) { mode = "rock"; v = 8; }
-      /* The last step: it swings up one side, back up the other, then all the way over, and melts into
-         the ring at the top (Liam). The tick starts almost as soon as it sets off, or as soon as the
-         step is done if it is already going round. */
+      /* The last step: one loop with more weight behind it than usual, then it melts into the ring at
+         the top (Liam). The tick starts almost as soon as it sets off, or as soon as the step is
+         done if it is already going round. */
       if (t > i && i === mids.length - 1) {
         if (!ticked && a > 0.3) { ticked = true; onShown(i + 1); }
-        if (!calm && was <= Math.PI && a > Math.PI) { mode = "swing"; leg = 0; v = speedFor(2.1); return; }
+        if (a >= 2 * Math.PI) { melt(); return; }
       }
       a %= 2 * Math.PI;
-    } else if (mode === "swing") {
-      // Each time through the bottom it is given just the speed that carries it as far as it should go.
-      const was = a;
-      v -= (leg === 2 ? 66 : SWING) * Math.sin(a - Math.PI) * dt; a += v * dt;
-      if (leg === 0 && was > Math.PI && a <= Math.PI) { leg = 1; v = -speedFor(1.85); }
-      else if (leg === 1 && v > 0) leg = 2; // falls harder this time, to have the speed to go right over
-      else if (leg === 2 && a > Math.PI) { leg = 3; v = Math.sqrt(TOP * TOP + 4 * SWING); }
-      else if (leg === 3) { v = Math.max(v, 2); if (a >= 2 * Math.PI) melt(); }
     } else if (mode === "rock") {
       const was = a, off = a - Math.PI;
       v -= PULL * Math.sin(off) * dt; a += v * dt;

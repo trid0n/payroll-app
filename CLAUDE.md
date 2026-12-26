@@ -1367,8 +1367,8 @@ The entry keeps its id and only the difference in km goes on the YTD, so a repea
 `kmPayFor` takes the old entry's km off first, or the 5,000km split would be wrong. A week that
 only partly overlaps a committed one is still left alone.
 
-**The run closes the tabs it opened** once the week is saved and committed (`closeSoon`, `closeTabs`; Liam asked), half a minute
-later. Each page is asked first (`run-over`), and Payroller's says no if anybody has clicked in it since, as that may be him
+**The run closes the tabs it opened** once the week is saved and committed (`closeSoon`, `closeTabs`; Liam asked), 2 seconds
+later, or 10 if it was started at the PC (half a minute was too slow for him). Each page is asked first (`run-over`), and Payroller's says no if anybody has clicked in it since, as that may be him
 reporting STP. A run that went wrong keeps its tabs. The extension can't read a tab's address, so don't rely on that.
 
 **Nothing is loaded twice** (Liam noticed long pauses). The app is loaded unseen as the run starts
@@ -1439,7 +1439,7 @@ does exactly what the toolbar button does.
   the circle. It was plain grey text, which Liam found too easy to miss. **It lies over the steps below and must not move them** (he found
   that distracting): their names fade out under it, "Needs your answer" takes the place of the step's own line, and Cancel's bar is as
   tall as the Yes and No one.
-- **On the last step the ball swings up one side, back up the other, then right over, and melts into the ring at the top** (Liam). The tick starts almost as soon as the ball sets off round it.
+- **On the last step the ball makes one loop with more momentum (`HEAVY`), not several swings, then melts into the ring at the top** (Liam). The tick starts almost as soon as the ball sets off round it.
 - **One ball marks the step being done** (`rideBall`, Liam's design). It has weight: quick through the bottom of the
   circle, then once the step is done it knocks off the head of the line, drops, bounces on the next circle and rolls
   off again. The step ticks as it drops. It never jumps, and there is only ever one. A steady speed came before this.
