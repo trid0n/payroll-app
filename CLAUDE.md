@@ -1433,7 +1433,10 @@ does exactly what the toolbar button does.
   the press to the end, and anything that moves the steps glides them there by transform. Don't swap it for another copy. The steps carry
   the saved rates row from the start, as one arriving late shifted the rest.
 - **The question sits in an outlined blue box under its step**, titled "Confirm the km", with the other steps dimmed and a ripple on
-  the circle. It was plain grey text, which Liam found too easy to miss.
+  the circle. It was plain grey text, which Liam found too easy to miss. **It lies over the steps below and must not move them** (he found
+  that distracting): their names fade out under it, "Needs your answer" takes the place of the step's own line, and Cancel's bar is as
+  tall as the Yes and No one.
+- **On the last step the ball goes once round, then melts into the ring at the top as the tick is drawn** (Liam).
 - **One ball marks the step being done** (`rideBall`, Liam's design). It has weight: quick through the bottom of the
   circle, then once the step is done it knocks off the head of the line, drops, bounces on the next circle and rolls
   off again. The step ticks as it drops. It never jumps, and there is only ever one. A steady speed came before this.

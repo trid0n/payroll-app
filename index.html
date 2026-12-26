@@ -7635,8 +7635,14 @@ function rideBall(ball, marks, target, onShown, start, size, held) {
       roll = Math.min(1, roll + dt / 0.3);
       const was = a, w = calm ? 1.6 : Math.sqrt(TOP * TOP + 2 * PULL * (1 - Math.cos(a))) * (0.5 + 0.5 * roll);
       a += w * dt;
-      if (t > i && was <= Math.PI && a > Math.PI) { mode = "knock"; back = 0; v = w * KNOCK; }
+      if (t > i && i < mids.length - 1 && was <= Math.PI && a > Math.PI) { mode = "knock"; back = 0; v = w * KNOCK; }
       else if (held() && t === i && !calm && was <= Math.PI && a > Math.PI) { mode = "rock"; v = 8; }
+      // The last step: once round, then it melts into the ring at the top as the tick is drawn (Liam).
+      if (t > i && i === mids.length - 1 && a >= 2 * Math.PI) {
+        const top = `translate(${C - HALF}px, ${mid(i) - R - HALF}px)`;
+        ball.animate([{ transform: top }, { transform: `${top} scale(0)` }], { duration: 350, easing: "ease-in" });
+        i = mids.length; onShown(i); return;
+      }
       a %= 2 * Math.PI;
     } else if (mode === "rock") {
       const was = a, off = a - Math.PI;
@@ -7668,10 +7674,10 @@ function rideBall(ball, marks, target, onShown, start, size, held) {
     let dt = Math.min(0.05, last ? (now - last) / 1000 : 0);
     last = now;
     if (t < i || (calm && t !== i)) { i = t; fresh(); onShown(i); }
-    else if (t > i && i === n - 1 && mode === "round") { i = n; onShown(n); }
     ball.style.opacity = i < n && t >= 0 ? 1 : 0;
     if (i >= n || i < 0) return;
-    for (; dt > 0; dt -= 0.002) move(Math.min(dt, 0.002), t); // small steps, or a slow frame changes how it bounces
+    for (; dt > 0 && i < n; dt -= 0.002) move(Math.min(dt, 0.002), t); // small steps, or a slow frame changes how it bounces
+    if (i >= n) { ball.style.opacity = 0; return; }
     const at = mode === "knock" ? Math.PI - back : a;
     const [x, y] = mode === "drop" ? [C, mid(i) + R + s] : [C + R * Math.sin(at), mid(i) - R * Math.cos(at)];
     ball.style.transform = `translate(${x - HALF}px, ${y - HALF}px)`;
@@ -7769,7 +7775,7 @@ function RunSteps({ status, waiting, lost, T, more, ask }) {
       const detail = halted ? "Stopped here" : now && waiting && k !== "jibble" ? waiting : now && s.of ? s.who : s.t;
       const said = halted ? "stopped" : now ? "in progress" : done ? "done" : s.s === "skip" ? "skipped" : "not started";
       return (
-        <li key={k} style={{ display: "flex", gap: 12, opacity: ask && !asks ? 0.45 : 1, transition: "opacity 0.4s ease" }}>
+        <li key={k} style={{ display: "flex", gap: 12, opacity: ask && !asks ? 0.45 : 1, transition: "opacity 0.4s ease", ...(asks ? { position: "relative", zIndex: 1 } : {}) }}>
           <span role="img" aria-label={said} style={{ display: "flex", flexDirection: "column", alignItems: "center", flexShrink: 0, width: dot }}>
             <svg width={dot} height={dot} viewBox="0 0 20 20" className={`sb-orb${done ? " sb-orbdone" : ""}${asks && asks.text ? " sb-orbasks" : ""}`} style={{ flexShrink: 0 }}>
               <circle cx="10" cy="10" r="9" stroke={halted ? T.warn : T.cardBorder} />
@@ -7779,14 +7785,16 @@ function RunSteps({ status, waiting, lost, T, more, ask }) {
             </svg>
             {!last && <span className="sb-stepjoin" style={{ flex: 1, width: 2, transformOrigin: "top", minHeight: 10, margin: "3px 0", borderRadius: 1, background: T.divider, position: "relative" }}><span className={done ? "sb-orbline sb-orbdone" : "sb-orbline"} style={{ background: T.good }} /></span>}
           </span>
-          <span style={{ flex: 1, minWidth: 0, paddingBottom: 12, lineHeight: `${dot}px` }}>
+          <span style={{ flex: 1, minWidth: 0, paddingBottom: 12, lineHeight: `${dot}px`, position: "relative", opacity: ask && ask.text && i > rows.findIndex(([x]) => x === "app") ? 0 : 1, transition: "opacity 0.3s ease" }}>
             <span style={{ display: "flex", justifyContent: "space-between", gap: 12, fontSize: IS_PHONE ? 15 : 14, fontWeight: now || halted || asks ? (IS_PHONE ? 600 : 700) : IS_PHONE ? 400 : 500, color: now || halted || asks ? T.text : done || !status.startedAt ? T.textDim : T.textFaint, transition: "color 0.4s ease" }}>
               <span>{k === "tax" && s.name ? `Set ${s.name}'s tax` : label}</span>
                             {now && !!s.of && <span style={{ fontVariantNumeric: "tabular-nums", color: T.accent }}>{s.n} of {s.of}</span>}
             </span>
-            {asks && !asks.text && <span role="status" className="sb-stepline" style={{ display: "block", fontSize: 13, lineHeight: 1.45, color: T.textDim }}>{asks.done}</span>}
+            {/* The question lies over the steps below, whose names fade out under it, so nothing moves
+                when it opens, changes or goes (Liam). This line takes the place of the step's usual one. */}
+            {asks && <span style={{ display: "block", fontSize: 13, lineHeight: 1.45, color: asks.text ? T.accent : T.textDim }}>{asks.text ? "Needs your answer" : asks.done}</span>}
             {asks && !!asks.text && (
-              <span role="status" className="sb-askcard" style={{ display: "block", margin: "8px 0 10px", padding: "12px 14px 14px", borderRadius: 12, background: T.accentSoft, border: `1.5px solid ${T.accent}`, color: T.text }}>
+              <span role="status" className="sb-askcard" style={{ display: "block", position: "absolute", top: dot + 27, left: 0, right: 0, transformOrigin: "top", padding: "12px 14px 14px", borderRadius: 12, background: T.accentSoft, border: `1.5px solid ${T.accent}`, color: T.text }}>
                 <span style={{ display: "flex", justifyContent: "space-between", gap: 12, fontSize: 13, fontWeight: 600, color: T.accent }}>
                   <span>{asks.title}</span>{asks.of > 1 && <span style={{ fontVariantNumeric: "tabular-nums" }}>{asks.n} of {asks.of}</span>}
                 </span>
@@ -8254,7 +8262,7 @@ function RemoteRun({ T, S, onRunning, onCommitted, asked, onAsked, week, weekEnd
       {status.detail.split("\n").filter(Boolean).map((d, n) => <li key={n} style={{ padding: "8px 0", borderTop: `1px solid ${T.divider}`, overflowWrap: "anywhere" }}>{d}</li>)}
     </ul>
   );
-  const wide = { flex: 1, justifyContent: "center", minHeight: 44, whiteSpace: "nowrap" };
+  const wide = { flex: 1, justifyContent: "center", minHeight: IS_PHONE ? 48 : 44, whiteSpace: "nowrap" };
   /* What a shift note means is asked on the step itself on a phone, with Yes and No where Cancel and
      Start again were, so they never move (Liam's pick). They all come at once and go back at once.
      Anything that has stopped the run still pops up, as that is easier to miss. */
@@ -8270,10 +8278,10 @@ function RemoteRun({ T, S, onRunning, onCommitted, asked, onAsked, week, weekEnd
   };
   const sendPicks = (all) => send({ type: "answer", for: q.id, value: Object.fromEntries(q.items.map((i) => [i.id, all[i.id]])) });
   const goBack = () => { const n = nextUp < 0 ? q.items.length : nextUp; setPicks((p) => { const rest = { ...p }; delete rest[q.items[n - 1].id]; return rest; }); };
-  const small = { all: "unset", boxSizing: "border-box", cursor: "pointer", fontSize: 13, color: T.textDim, padding: "10px 4px" };
+  const small = { all: "unset", boxSizing: "border-box", cursor: "pointer", height: 32, display: "inline-flex", alignItems: "center", fontSize: 13, fontWeight: 500, color: T.text, padding: "0 14px", background: T.accentSoft, border: `1px solid ${T.cardBorder}`, borderRadius: 999 };
   const answerBar = inline && (
     <div className="sb-answer" style={{ background: T.page, boxShadow: `0 40px 0 40px ${T.page}` }}>
-      <div style={{ display: "flex", justifyContent: "space-between", minHeight: 40 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", height: 40 }}>
         {nextUp !== 0 && !answering ? <button className="sb-plain" style={small} onClick={goBack}>Change last answer</button> : <span />}
         <button className="sb-plain" style={small} onClick={() => send({ type: "cancel" })}>Cancel run</button>
       </div>
@@ -8440,7 +8448,7 @@ function RemoteRun({ T, S, onRunning, onCommitted, asked, onAsked, week, weekEnd
         {/* Never empty, or the steps would drop into the gap and come back. Keyed so each set fades in. */}
         <div key={pressed ? "sent" : answerBar ? "ask" : canStart ? "start" : "going"} className="sb-fadein" style={{ width: "100%" }}>
           {pressed ? <button className="sb-btn-hover" disabled style={{ ...S.btnSecondary, opacity: 0.7 }}>{sent.type === "cancel" ? "Cancelling…" : "Starting…"}</button>
-            : <>{startButton}{answerBar}{!q && !needsPC && stopOrAgain}</>}
+            : <>{startButton}{answerBar}{!q && !needsPC && stopOrAgain && <div style={{ paddingTop: 40 }}>{stopOrAgain}</div>}</>}
         </div>
       </div>}
       {IS_PHONE && earlyButton && document.getElementById("sb-earlyslot") && createPortal(earlyButton, document.getElementById("sb-earlyslot"))}
