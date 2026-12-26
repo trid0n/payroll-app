@@ -578,10 +578,11 @@ Payroller by hand.
 
 ### Auto-detection from Jibble shift notes
 
-- **Km**: matches `26km`, `26 kms`, and the common typo `26kn`. Any other bare
+- **Km**: matches `26km`, `26 kms`, and the common typo `26kn`. **A note that is a number and nothing
+  else is km** (`bareKm`, Liam's rule), and is counted without asking. Any other bare
   number in a note becomes an **approval candidate** rather than being silently
   trusted — a stray number is more often a golf score than a missed km figure.
-  A number followed by am or pm (`5pm`, `5:30 p.m`) is a time and is never asked about
+  A number followed by am or pm (`5pm`, `5:30 p.m`, `5-9pm`), or by any other letter and m that isn't km (`5om`), is never asked about
   (Liam asked).
 
   Those candidates are asked **as a gate straight after the import**: while any
@@ -1439,7 +1440,7 @@ does exactly what the toolbar button does.
   the circle. It was plain grey text, which Liam found too easy to miss. **It lies over the steps below and must not move them** (he found
   that distracting): their names fade out under it, "Needs your answer" takes the place of the step's own line, and Cancel's bar is as
   tall as the Yes and No one.
-- **On the last step the ball makes one loop with more momentum (`HEAVY`), not several swings, then melts into the ring at the top** (Liam). The tick starts almost as soon as the ball sets off round it.
+- **On the last step the ball makes one loop with more momentum (`HEAVY`), not several swings, and shrinks away over the last quarter of it** (Liam). The tick starts almost as soon as the ball sets off round it.
 - **One ball marks the step being done** (`rideBall`, Liam's design). It has weight: quick through the bottom of the
   circle, then once the step is done it knocks off the head of the line, drops, bounces on the next circle and rolls
   off again. The step ticks as it drops. It never jumps, and there is only ever one. A steady speed came before this.

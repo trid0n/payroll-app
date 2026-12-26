@@ -1393,11 +1393,15 @@ function parseJibbleCSV(text) {
 
 /* note extraction: km, breaks, sleepovers -------------------------------- */
 
+// A note that is a number and nothing else is km (Liam).
+const bareKm = (note) => { const m = /^\s*(\d+(?:\.\d+)?)\s*$/.exec(note || ""); return m ? parseFloat(m[1]) : null; };
+
 function extractKm(notes) {
   const joined = notes.join(" | ");
   const re = /(\d+(?:\.\d+)?)\s*k\s*[nm]s?\b/gi;
   let m; let total = 0; const matches = [];
   while ((m = re.exec(joined))) { total += parseFloat(m[1]); matches.push(m[0].trim()); }
+  notes.forEach((n) => { const km = bareKm(n); if (km !== null) { total += km; matches.push(n.trim()); } });
   return { total, matches };
 }
 
@@ -1408,9 +1412,11 @@ function extractKm(notes) {
 function extractKmCandidates(notes) {
   const kmRe = /\d+(?:\.\d+)?\s*k\s*[nm]s?\b/gi;
   const breakRe = /\d+\s*breaks?\s*(?:@|at)\s*\$?\d+(?:\.\d+)?/gi;
-  const timeRe = /\d+(?:[:.]\d+)*\s*[ap]\.?\s*m\b/gi; // 5pm, 5:30 p.m: a time, never km
+  // 5pm, 5:30 p.m, 5-9pm and slips of the finger like 5om: a time. Any letter then m, other than km, is never km (Liam).
+  const timeRe = /(?:\b\d{1,2}(?:[:.]\d+)?\s*(?:-|–|to)\s*)?\d+(?:[:.]\d+)*\s*(?:[ap]\.?\s*m|[a-jl-z]m|(?<=\d)[ap]n)\b/gi;
   const candidates = [];
   notes.forEach((note, noteIdx) => {
+    if (bareKm(note) !== null) return; // already counted
     const consumed = [];
     let m;
     kmRe.lastIndex = 0;
@@ -7636,14 +7642,9 @@ function rideBall(ball, marks, target, onShown, onEnd, start, size, held) {
   const look = () => { const top = ball.parentElement.getBoundingClientRect().top; mids = [...marks()].map((m) => m.getBoundingClientRect().top - top + C); };
   const mid = (i) => mids[i] || 0;
   // round: a from the top, clockwise. rock: swinging at the bottom while it waits for an answer. knock: back is how far it is up the right side from the line. drop: s down the line.
-  let i = start, mode = "round", a = 0, roll = 1, back = 0, s = 0, v = 0, last = 0, frame = 0, ticked = false, pull = PULL;
+  let i = start, mode = "round", a = 0, roll = 1, back = 0, s = 0, v = 0, last = 0, frame = 0, ticked = false, again = false, pull = PULL;
   const gap = () => mid(i + 1) - mid(i) - 2 * R;
-  const fresh = () => { mode = "round"; a = 0; roll = 0; ticked = false; pull = PULL; };
-  const melt = () => {
-    const top = `translate(${C - HALF}px, ${mid(i) - R - HALF}px)`;
-    ball.animate([{ transform: top }, { transform: `${top} scale(0)` }], { duration: 350, easing: "ease-in" });
-    i = mids.length; onShown(i); onEnd();
-  };
+  const fresh = () => { mode = "round"; a = 0; roll = 0; ticked = again = false; pull = PULL; };
   const move = (dt, t) => {
     if (mode === "round") {
       roll = Math.min(1, roll + dt / 0.3);
@@ -7652,12 +7653,13 @@ function rideBall(ball, marks, target, onShown, onEnd, start, size, held) {
       a += w * dt;
       if (t > i && i < mids.length - 1 && was <= Math.PI && a > Math.PI) { mode = "knock"; back = 0; v = w * KNOCK; }
       else if (held() && t === i && !calm && was <= Math.PI && a > Math.PI) { mode = "rock"; v = 8; }
-      /* The last step: one loop with more weight behind it than usual, then it melts into the ring at
-         the top (Liam). The tick starts almost as soon as it sets off, or as soon as the step is
+      /* The last step: one loop with more weight behind it than usual, shrinking away over the last
+         quarter of it (Liam). The tick starts almost as soon as it sets off, or as soon as the step is
          done if it is already going round. */
       if (t > i && i === mids.length - 1) {
-        if (!ticked && a > 0.3) { ticked = true; onShown(i + 1); }
-        if (a >= 2 * Math.PI) { melt(); return; }
+        if (!ticked && a > 0.3) { ticked = true; again = a > 1.5 * Math.PI; onShown(i + 1); } // too late to shrink this time round
+        if (a >= 2 * Math.PI && !again) { i = mids.length; onShown(i); onEnd(); return; }
+        if (a >= 2 * Math.PI) again = false;
       }
       a %= 2 * Math.PI;
     } else if (mode === "rock") {
@@ -7694,10 +7696,11 @@ function rideBall(ball, marks, target, onShown, onEnd, start, size, held) {
     if (i >= n) onEnd();
     if (i >= n || i < 0) return;
     for (; dt > 0 && i < n; dt -= 0.002) move(Math.min(dt, 0.002), t); // small steps, or a slow frame changes how it bounces
-    if (i >= n) { ball.style.opacity = 0; return; }
+    if (i >= n) { ball.style.opacity = 0; ball.style.transform += " scale(0)"; return; }
     const at = mode === "knock" ? Math.PI - back : a;
     const [x, y] = mode === "drop" ? [C, mid(i) + R + s] : [C + R * Math.sin(at), mid(i) - R * Math.cos(at)];
-    ball.style.transform = `translate(${x - HALF}px, ${y - HALF}px)`;
+    const small = ticked && !again && mode === "round" ? Math.min(1, Math.max(0, 4 - 2 * a / Math.PI)) : 1; // 1 at three-quarters round, 0 at the top
+    ball.style.transform = `translate(${x - HALF}px, ${y - HALF}px) scale(${small})`;
   };
   if (i >= 0) onShown(i); // where it starts, or the steps after it tick before it gets there
   frame = requestAnimationFrame(step);
