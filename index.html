@@ -4822,8 +4822,11 @@ function App() {
           @media (display-mode: standalone) { .sb-runpage { padding-bottom: 34px !important; } }
           .sb-full { flex: 1 0 auto; }
           .sb-runfoot { width: 100%; margin-top: auto; display: flex; flex-direction: column; align-items: center; gap: 6px; }
-          .sb-runfoot button { box-sizing: border-box; width: 100%; min-height: 48px; justify-content: center; font-size: 15px !important; font-weight: 600 !important; border-radius: 12px !important; }
-          .sb-runfoot .sb-quiet { min-height: 40px; font-size: 13px !important; font-weight: 400 !important; }
+          .sb-runfoot button:not(.sb-plain) { box-sizing: border-box; width: 100%; min-height: 48px; justify-content: center; font-size: 15px !important; font-weight: 600 !important; border-radius: 12px !important; }
+          .sb-answer { width: 100%; }
+          .sb-runfoot:has(.sb-answer) { position: sticky; bottom: 14px; z-index: 2; }
+          @media (display-mode: standalone) { .sb-runfoot:has(.sb-answer) { bottom: 34px; } }
+          .sb-runfoot button.sb-quiet { min-height: 40px; font-size: 13px !important; font-weight: 400 !important; }
           .sb-runfoot button:active { transform: scale(0.98); }
           .sb-steplist, .sb-steplist > div:first-child, .sb-steplist ol { flex: 1 0 auto; display: flex; flex-direction: column; }
           .sb-steplist li { flex: 1 0 auto; } .sb-steplist li:last-child { flex: 0 0 auto; }
@@ -7589,12 +7592,12 @@ function RunClock({ from, T }) {
    and slow over the top. Once the step is done it swings into the head of the line, knocks back off
    it, drops down the line, bounces on the next circle and rolls off round that one. One ball for
    the whole list, never jumping. */
-function rideBall(ball, marks, target, onShown, start, size) {
+function rideBall(ball, marks, target, onShown, start, size, held) {
   const C = size / 2, R = 9 * size / 20, HALF = size * 0.175;
   const TOP = 2.6, PULL = 26, SNAP = 120, FALL = 1000, KNOCK = 0.6, BOUNCE = 0.42; // turning speed over the top, the three gravities, what each hit gives back
   const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const mid = (i) => { const m = marks()[i]; return m ? m.offsetTop + C : 0; };
-  // round: a from the top, clockwise. knock: back is how far it is up the right side from the line. drop: s down the line.
+  // round: a from the top, clockwise. rock: swinging at the bottom while it waits for an answer. knock: back is how far it is up the right side from the line. drop: s down the line.
   let i = start, mode = "round", a = 0, roll = 1, back = 0, s = 0, v = 0, last = 0, frame = 0;
   const gap = () => mid(i + 1) - mid(i) - 2 * R;
   const fresh = () => { mode = "round"; a = 0; roll = 0; };
@@ -7604,7 +7607,15 @@ function rideBall(ball, marks, target, onShown, start, size) {
       const was = a, w = calm ? 1.6 : Math.sqrt(TOP * TOP + 2 * PULL * (1 - Math.cos(a))) * (0.5 + 0.5 * roll);
       a += w * dt;
       if (t > i && was <= Math.PI && a > Math.PI) { mode = "knock"; back = 0; v = w * KNOCK; }
+      else if (held() && t === i && !calm && was <= Math.PI && a > Math.PI) { mode = "rock"; v = 8; }
       a %= 2 * Math.PI;
+    } else if (mode === "rock") {
+      const was = a, off = a - Math.PI;
+      v -= PULL * Math.sin(off) * dt; a += v * dt;
+      if (v * v / 2 + PULL * (1 - Math.cos(off)) > 5.5) v *= Math.exp(-2 * dt); // settles to a gentle swing, then keeps it
+      if ((held() && t === i) || was > Math.PI || a <= Math.PI) return;
+      if (t > i) { mode = "knock"; back = 0; v = Math.max(v, 8) * KNOCK; }
+      else { mode = "round"; roll = 2 * v / Math.sqrt(TOP * TOP + 4 * PULL) - 1; }
     } else if (mode === "knock") {
       v -= SNAP * Math.sin(back) * dt; back += v * dt;
       if (back > 0) return;
@@ -7638,7 +7649,7 @@ function rideBall(ball, marks, target, onShown, start, size) {
   frame = requestAnimationFrame(step);
   return () => { cancelAnimationFrame(frame); ball.style.opacity = 0; };
 }
-function RunSteps({ status, waiting, lost, T, more }) {
+function RunSteps({ status, waiting, lost, T, more, ask }) {
   const [, tick] = useState(0);
   const live = !status.done && !lost;
   useEffect(() => {
@@ -7670,19 +7681,20 @@ function RunSteps({ status, waiting, lost, T, more }) {
   const going = rows.findIndex(([k]) => real(k).s === "now");
   const target = live ? going : status.ok ? rows.length : -1;
   const [shown, setShown] = useState(target);
-  const list = useRef(null), ball = useRef(null), aim = useRef(target);
-  aim.current = target;
+  const list = useRef(null), ball = useRef(null), aim = useRef(target), held = useRef(false);
+  aim.current = target; held.current = !!ask;
   const dot = 20; // the circles
   const riding = live || (status.ok && shown < rows.length);
   useEffect(() => {
     if (!riding) return undefined;
-    return rideBall(ball.current, () => list.current.children, () => aim.current, setShown, shown < 0 ? target : shown, dot);
+    return rideBall(ball.current, () => list.current.children, () => aim.current, setShown, shown < 0 ? target : shown, dot, () => held.current);
   }, [riding]);
   const step = (k, label, i) => {
     const halted = k === culprit, last = i === rows.length - 1;
     let s = real(k);
     if (target > shown && shown >= 0 && i >= shown && i <= target) s = i === shown ? { ...s, s: "now" } : { s: "wait" };
       const now = s.s === "now" && !halted && (live || i === shown), done = s.s === "done";
+      const asks = k === "app" && ask;
       const detail = halted ? "Stopped here" : now && waiting && k !== "jibble" ? waiting : now && s.of ? s.who : s.t;
       const said = halted ? "stopped" : now ? "in progress" : done ? "done" : s.s === "skip" ? "skipped" : "not started";
       return (
@@ -7697,11 +7709,15 @@ function RunSteps({ status, waiting, lost, T, more }) {
             {!last && <span style={{ flex: 1, width: 2, minHeight: 10, margin: "3px 0", borderRadius: 1, background: T.divider, position: "relative" }}><span className={done ? "sb-orbline sb-orbdone" : "sb-orbline"} style={{ background: T.good }} /></span>}
           </span>
           <span style={{ flex: 1, minWidth: 0, paddingBottom: 12, lineHeight: `${dot}px` }}>
-            <span style={{ display: "flex", justifyContent: "space-between", gap: 12, fontSize: IS_PHONE ? 15 : 14, fontWeight: now || halted ? (IS_PHONE ? 600 : 700) : IS_PHONE ? 400 : 500, color: now || halted ? T.text : done || !status.startedAt ? T.textDim : T.textFaint, transition: "color 0.4s ease" }}>
+            <span style={{ display: "flex", justifyContent: "space-between", gap: 12, fontSize: IS_PHONE ? 15 : 14, fontWeight: now || halted || asks ? (IS_PHONE ? 600 : 700) : IS_PHONE ? 400 : 500, color: now || halted || asks ? T.text : done || !status.startedAt ? T.textDim : T.textFaint, transition: "color 0.4s ease" }}>
               <span>{k === "tax" && s.name ? `Set ${s.name}'s tax` : label}</span>
+              {asks && !!asks.text && <span style={{ fontVariantNumeric: "tabular-nums", color: T.accent }}>{asks.n} of {asks.of}</span>}
               {now && !!s.of && <span style={{ fontVariantNumeric: "tabular-nums", color: T.accent }}>{s.n} of {s.of}</span>}
             </span>
-            {detail && <span key={detail} className="sb-stepline" style={{ display: "block", fontSize: IS_PHONE ? 13 : 12.5, lineHeight: 1.45, color: halted ? T.warn : IS_PHONE && !now ? T.textFaint : T.textDim }}>{detail}</span>}
+            {asks && <span key={asks.text} role="status" className="sb-stepline" style={{ display: "block", fontSize: 14, lineHeight: 1.5, fontWeight: 400, color: T.textDim, padding: "4px 0 8px", overflowWrap: "anywhere" }}>
+              {asks.text ? asks.text.split(/(Is that [\d.]+ km\?)$/).map((x, n) => n === 1 ? <strong key={n} style={{ display: "block", fontWeight: 600, color: T.text }}>{x}</strong> : x) : asks.done}
+            </span>}
+            {detail && !asks && <span key={detail} className="sb-stepline" style={{ display: "block", fontSize: IS_PHONE ? 13 : 12.5, lineHeight: 1.45, color: halted ? T.warn : IS_PHONE && !now ? T.textFaint : T.textDim }}>{detail}</span>}
             {now && !!s.of && (
               <span style={{ display: "block", height: IS_PHONE ? 2 : 4, borderRadius: 2, marginTop: IS_PHONE ? 8 : 7, background: T.divider, overflow: "hidden" }}>
                 <span style={{ display: "block", height: "100%", borderRadius: 2, background: T.accent, width: `${(s.n / s.of) * 100}%`, transition: "width 0.8s ease" }} />
@@ -7914,6 +7930,7 @@ function RemoteRun({ T, S, onRunning, onCommitted, asked, onAsked, week, weekEnd
   const [choice, setChoice] = useState("");
   const [askEarly, setAskEarly] = useState(false);
   const [showNotes, setShowNotes] = useState(false);
+  const pickedAt = useRef(0);
   const [problemSeen, setProblemSeen] = useState(() => { try { return Number(localStorage.getItem("sb_problem_seen")) || 0; } catch (e) { return 0; } });
   const [picks, setPicks] = useState({}); // question id -> answer, until the whole list is sent
   const [status, setStatus] = useState(null);
@@ -8147,6 +8164,32 @@ function RemoteRun({ T, S, onRunning, onCommitted, asked, onAsked, week, weekEnd
     </ul>
   );
   const wide = { flex: 1, justifyContent: "center", minHeight: 44, whiteSpace: "nowrap" };
+  /* What a shift note means is asked on the step itself on a phone, with Yes and No where Cancel and
+     Start again were, so they never move (Liam's pick). They all come at once and go back at once.
+     Anything that has stopped the run still pops up, as that is easier to miss. */
+  const inline = !!(IS_PHONE && q && q.items && q.items.length && /^all::/.test(q.id) && status.steps && status.steps.app && !offerRun);
+  const nextUp = inline ? q.items.findIndex((i) => !picks[i.id]) : -1;
+  const pickNext = (value) => {
+    if (Date.now() - pickedAt.current < 400) return; // the buttons stay put, so a double tap would answer the next one too
+    pickedAt.current = Date.now();
+    const all = { ...picks, [q.items[nextUp].id]: value };
+    setPicks(all);
+    if (q.items.every((i) => all[i.id])) sendPicks(all);
+  };
+  const sendPicks = (all) => send({ type: "answer", for: q.id, value: Object.fromEntries(q.items.map((i) => [i.id, all[i.id]])) });
+  const goBack = () => { const n = nextUp < 0 ? q.items.length : nextUp; setPicks((p) => { const rest = { ...p }; delete rest[q.items[n - 1].id]; return rest; }); };
+  const small = { all: "unset", boxSizing: "border-box", cursor: "pointer", fontSize: 13, color: T.textDim, padding: "10px 4px" };
+  const answerBar = inline && (
+    <div className="sb-answer" style={{ background: T.page, boxShadow: `0 40px 0 40px ${T.page}` }}>
+      <div style={{ display: "flex", justifyContent: "space-between", minHeight: 40 }}>
+        {nextUp !== 0 && !answering ? <button className="sb-plain" style={small} onClick={goBack}>Change last answer</button> : <span />}
+        <button className="sb-plain" style={small} onClick={() => send({ type: "cancel" })}>Cancel run</button>
+      </div>
+      {answering ? <div role="status" style={{ minHeight: 48, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 14, color: T.textDim }}>Sending your answers…</div>
+        : nextUp < 0 ? <button className="sb-btn-hover" style={S.btnPrimary} onClick={() => sendPicks(picks)}>Send answers</button>
+        : <div style={{ display: "flex", gap: 10 }}>{(q.items[nextUp].options || q.options).map((o, n) => <button key={o.value} className="sb-btn-hover" style={{ ...(n ? S.btnSecondary : S.btnPrimary), flex: 1 }} onClick={() => pickNext(o.value)}>{o.label}</button>)}</div>}
+    </div>
+  );
   const stopOrAgain = going && !(starting && waited < REMOTE_ASK_MS) && (
     <div style={{ display: "flex", gap: 10, marginTop: 6, width: "100%", maxWidth: IS_PHONE ? "none" : 340 }}>
       <button className="sb-btn-hover" style={{ ...(q || needsPC ? S.btnGhost : S.btnSecondary), ...wide }} onClick={() => send({ type: "cancel" })}>Cancel</button>
@@ -8210,7 +8253,7 @@ function RemoteRun({ T, S, onRunning, onCommitted, asked, onAsked, week, weekEnd
       )}
       {starting && sent.type !== "cancel" && waited < REMOTE_ASK_MS && <RunClock from={sent.at} T={T} />}
       {!IS_PHONE && steps && !offerRun && status.weekEnd && status.weekEnd !== weekEnd && <div style={{ fontSize: 14, fontWeight: 600, color: T.text }}>{formatWeekRange(addDaysISO(status.weekEnd, -6), status.weekEnd)}</div>}
-      {steps && !offerRun && <RunSteps status={status} lost={lost} waiting={q ? "Waiting for your answer" : needsPC ? "Waiting for you on the PC" : ""} T={T}
+      {steps && !offerRun && <RunSteps status={status} lost={lost} ask={inline ? { n: nextUp + 1, of: q.items.length, text: nextUp < 0 ? "" : q.items[nextUp].text, done: "All answered" } : null} waiting={q ? "Waiting for your answer" : needsPC ? "Waiting for you on the PC" : ""} T={T}
         more={IS_PHONE && quiet && notes && <> · <button style={{ all: "unset", cursor: "pointer", color: T.accent, padding: "10px 0" }} onClick={() => setShowNotes(true)}>See details</button></>} />}
       {showNotes && (
         <AskBox T={T}>
@@ -8236,7 +8279,7 @@ function RemoteRun({ T, S, onRunning, onCommitted, asked, onAsked, week, weekEnd
           <button className="sb-btn-hover" style={S.btnPrimary} onClick={closeProblem}>OK</button>
         </AskBox>
       )}
-      {(q || needsPC) && (
+      {((q && !inline) || needsPC) && (
         <AskBox key={q ? q.id : "pc"} T={T} foot={q && q.items && !answering ? (() => {
           const left = q.items.filter((i) => !picks[i.id]).length;
           return <button className="sb-btn-hover" style={{ ...S.btnPrimary, opacity: left ? 0.5 : 1 }} disabled={!!left}
@@ -8283,10 +8326,10 @@ function RemoteRun({ T, S, onRunning, onCommitted, asked, onAsked, week, weekEnd
           {!(q && q.options && q.options.some((o) => o.label === "Stop")) && stopOrAgain}
         </AskBox>
       )}
-      {!q && !needsPC && problem}
+      {(!q || inline) && !needsPC && problem}
       {!IS_PHONE && !q && !needsPC && stopOrAgain}
       {!going && !starting && <ReminderTrouble T={T} />}
-      {IS_PHONE && !offerRun && <div className="sb-runfoot">{startButton}{!q && !needsPC && stopOrAgain}{earlyButton}</div>}
+      {IS_PHONE && !offerRun && <div className="sb-runfoot">{startButton}{answerBar}{!q && !needsPC && stopOrAgain}{earlyButton}</div>}
     </div>
   );
 }

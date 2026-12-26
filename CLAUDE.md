@@ -1422,6 +1422,8 @@ does exactly what the toolbar button does.
   sends that week's end (`early`) and the PC refuses if it disagrees. A week imported on or before its own last day
   says so on the card (`ranEarly`), as its two ticks would hide the shifts still to come.
 - **Anything the run needs from him pops up in the middle of the screen** (`AskBox`, Liam asked), with full-width buttons.
+- **Except the km, overnight and holiday questions**, which are asked on the "Work out the hours" step (`inline`, Liam's pick
+  from three), with Yes and No at the bottom in place of Cancel and Start again. The ball rocks while it waits. Everything else still pops up.
 - **A run that goes wrong pops up too** (`showProblem`, Liam asked), once, with each person it couldn't sort out. Not when
   he cancelled it or said Stop. The words are whatever the extension ended on, so write those for somebody at the phone.
 - **One ball marks the step being done** (`rideBall`, Liam's design). It has weight: quick through the bottom of the
