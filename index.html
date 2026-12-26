@@ -4823,7 +4823,6 @@ function App() {
           .sb-runfoot { width: 100%; margin-top: auto; display: flex; flex-direction: column; align-items: center; gap: 6px; }
           .sb-runfoot button { box-sizing: border-box; width: 100%; min-height: 54px; justify-content: center; font-size: 17px !important; border-radius: 14px !important; }
           .sb-runfoot button:active { transform: scale(0.98); }
-          .sb-tile { flex: 1 0 128px; width: 100%; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; border-radius: 20px; }
           .sb-steplist, .sb-steplist > div:first-child, .sb-steplist ol { flex: 1 0 auto; display: flex; flex-direction: column; }
           .sb-steplist li { flex: 1 0 auto; } .sb-steplist li:last-child { flex: 0 0 auto; }
           /* The wide columns pushed the dates and the km off either side. */
@@ -8055,27 +8054,17 @@ function RemoteRun({ T, S, onRunning, onCommitted, asked, onAsked, week, weekEnd
   const earlyEnd = addDaysISO(weekEnd, 7), earlyWeek = formatWeekRange(addDaysISO(weekEnd, 1), earlyEnd);
   const has = (name, yes) => <span role="img" aria-label={`${name}: ${yes ? "yes" : "not yet"}`} style={{ display: "inline-flex", alignItems: "center", gap: 5, color: T.textDim, fontWeight: 600 }}>{name} {yes ? <Check size={16} style={{ color: T.tickGreen, strokeWidth: 3 }} /> : <X size={16} style={{ color: T.danger, strokeWidth: 3 }} />}</span>;
   const thisWeek = (
-    <div style={{ fontSize: 15, color: T.text, textAlign: "center" }}><strong>{week}</strong>
-      <div style={{ display: "flex", justifyContent: "center", gap: 18, marginTop: 6, fontSize: 14 }}>{has("Payroller", inPayroller)}{has("App", weekDone)}</div>
+    <div style={{ fontSize: IS_PHONE ? 26 : 15, color: T.text, textAlign: "center" }}><strong>{week}</strong>
+      <div style={{ display: "flex", justifyContent: "center", gap: 18, marginTop: 6, fontSize: IS_PHONE ? 15 : 14 }}>{has("Payroller", inPayroller)}{has("App", weekDone)}</div>
       {ranEarly && <div style={{ ...line, color: T.warn, fontWeight: 600, margin: "8px auto 0" }}>This was run before the week finished. Run it again to pick up any later shifts.</div>}
     </div>
   );
-  // The same two facts, big enough to fill the phone while there is nothing else to show.
-  const tile = (name, yes, say) => (
-    <div className="sb-tile" role="img" aria-label={`${name}: ${yes ? "yes" : "not yet"}`} style={{ background: T.card, border: `1px solid ${T.cardBorder}` }}>
-      <svg width="64" height="64" viewBox="0 0 20 20" fill="none" strokeWidth="1.1" strokeLinecap="round" strokeLinejoin="round" stroke={yes ? T.tickGreen : T.danger}>
-        <circle cx="10" cy="10" r="9" opacity={yes ? 1 : 0.45} /><path d={yes ? "M6 10.4l2.8 2.8L14.2 7.6" : "M7.2 7.2l5.6 5.6M12.8 7.2l-5.6 5.6"} />
-      </svg>
-      <div style={{ fontSize: 20, fontWeight: 600, color: T.text }}>{name}</div>
-      <div style={{ fontSize: 15, color: T.textDim }}>{say}</div>
-    </div>
-  );
+  // Before a run a phone shows the steps still to come, so the screen is full and pressing Run only
+  // sets them going. Big panels with a tick each were here for a day (Liam: "really awkward").
   const bigWeek = (
     <>
-      <div style={{ fontSize: 30, fontWeight: 700, letterSpacing: "-0.01em", color: T.text, textAlign: "center", padding: "2px 0 4px" }}>{week}</div>
-      {tile("Payroller", inPayroller, saidThere === "stp" ? "Reported to the ATO" : inPayroller ? "Week is in" : "Not in yet")}
-      {tile("App", weekDone, weekDone ? "Week is saved" : "Not saved yet")}
-      {ranEarly && <div style={{ ...line, fontSize: 14, color: T.warn, fontWeight: 600 }}>This was run before the week finished. Run it again to pick up any later shifts.</div>}
+      {thisWeek}
+      <RunSteps status={{ done: true, steps: Object.fromEntries(RUN_STEPS.filter(([k]) => k !== "tax").map(([k]) => [k, { s: "wait" }])) }} lost={false} waiting="" T={T} />
     </>
   );
   const problem = err && <div role="alert" style={{ ...line, color: T.warn, fontWeight: 600 }}>{err}</div>;
