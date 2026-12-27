@@ -3,6 +3,10 @@
     {
       "source": "/fair-work-pay-guide.pdf",
       "destination": "https://calculate.fairwork.gov.au/Download/AwardSummary?awardCode=ma000100&effectiveDate=&fileType=pdf&krn="
+    },
+    {
+      "source": "/apple-push/:token",
+      "destination": "https://web.push.apple.com/:token"
     }
   ],
   "headers": [
