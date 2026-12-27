@@ -135,13 +135,13 @@ const showTab = async (id) => {
   await front(id);
 };
 
-/* In front of everything, other programs too. Windows often only flashes the taskbar for a window that
-   asks for that, but does bring forward one that comes back from being minimised. */
+/* In front of everything, other programs too. Windows refuses a window that only asks, and Chrome then
+   says it is in front all the same, so that can't be checked. One that comes back from being
+   minimised does get there. Both seen on Liam's PC, with another program on top. */
 const toFront = async (id) => {
-  await showTab(id);
-  await new Promise((r) => setTimeout(r, 300));
   const tab = await chrome.tabs.get(id).catch(() => null), win = tab && await chrome.windows.get(tab.windowId).catch(() => null);
-  if (!win || win.focused) return;
+  if (!win) return;
+  await front(id);
   await chrome.windows.update(win.id, { state: "minimized" }).catch(() => {});
   await chrome.windows.update(win.id, { state: win.state === "minimized" ? "normal" : win.state }).catch(() => {});
   await chrome.windows.update(win.id, { focused: true }).catch(() => {});
@@ -495,7 +495,7 @@ const openPayRuns = async (run) => {
     .catch(async () => (await chrome.windows.create({ url: "about:blank" })).tabs[0]);
   await setRun({ ...run, payTab: pay.id });
   await keepTab(pay.id);
-  await showTab(pay.id);
+  await (run.remote ? toFront : showTab)(pay.id); // covered by another program, Payroller stops drawing
   await chrome.tabs.update(pay.id, { url: PAY_RUNS });
 };
 
@@ -732,7 +732,7 @@ const handleRun = async (msg, tab) => {
       const next = { ...run, phase: "fill", steps: [] };
       if (!(await chrome.tabs.get(run.payTab).catch(() => null))) { await openPayRuns(next); return true; }
       await setRun(next);
-      await showTab(run.payTab);
+      await (run.remote ? toFront : showTab)(run.payTab);
       // Usually the list it looked at a moment ago is still there to carry on from.
       if (!(await chrome.tabs.sendMessage(run.payTab, { type: "run-fill" }).catch(() => false))) await chrome.tabs.update(run.payTab, { url: PAY_RUNS });
       return true;

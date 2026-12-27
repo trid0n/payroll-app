@@ -1509,7 +1509,9 @@ went in, but Continue then leads to `auth.bookipi.com` (Payroller's parent), whe
 runs reCAPTCHA. **Don't automate that page**, not even the button: it would be getting round a
 bot check. Liam asked several times and was told no each time. On a run from the phone that page is only made
 bigger (`zoomed` in `code.js`, `run-zoom`; Liam asked), so he can hit Log in himself over remote desktop, and put back once it has gone.
-Its tab is brought in front of everything (`toFront`; Liam asked) as the page appears, and again when he taps Open remote desktop (`show` on the line). So the
+Its tab is brought in front of everything (`toFront`; Liam asked) as the page appears, and again when he taps Open remote desktop (`show` on the line).
+**It minimises the window and brings it back, as that is the only way that worked** with another program on top: asking for focus or opening a
+new window left it behind, while Chrome claimed it was in front. A headless test can't show this; it needs a real window. So the
 phone is told to sign in on the PC, and the run carries on once Payroller is open again. The
 password and phone-code steps in `signIn` only matter if Payroller shows its own older form.
 
