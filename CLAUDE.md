@@ -1427,11 +1427,13 @@ does exactly what the toolbar button does.
 - **The week still going can be run early** from the phone (Liam asked; behind the cog, so it isn't pressed by accident; a chip in the second row of page buttons, short so it fits there), once the last one is committed. The phone
   sends that week's end (`early`) and the PC refuses if it disagrees. A week imported on or before its own last day
   says so on the card (`ranEarly`), as its two ticks would hide the shifts still to come.
-- **Anything the run needs from him pops up in the middle of the screen** (`AskBox`, Liam asked), with full-width buttons.
-- **Except the km, overnight and holiday questions**, which are asked on the "Work out the hours" step (`inline`, Liam's pick
-  from three), with Yes and No at the bottom in place of Cancel and Start again. The ball rocks while it waits. Once answered it only taps the line, at the speed it was swinging (Liam). Everything else still pops up.
+- **Whatever the run needs from him is on the step it is at** (`onStep`, `stepAsk`; 27 Dec 2026, Liam: "try to avoid the popup"), sign-in codes,
+  the PC's sign-in and a run that went wrong included. `AskBox` is only for the PC, for a problem with no step to put it on, and for things he opened himself.
+  Buttons taller than Cancel's bar lie over the last steps.
+- **The km, overnight and holiday questions** are asked on the "Work out the hours" step (`inline`, Liam's pick
+  from three), with Yes and No at the bottom in place of Cancel and Start again. The ball rocks while it waits. Once answered it only taps the line, at the speed it was swinging (Liam).
 - **A finished run is cleared the next time the app is opened** (`oldNews`, Liam asked), once it has been on screen. Failed runs stay.
-- **A run that goes wrong pops up too** (`showProblem`, Liam asked), once, with each person it couldn't sort out. Not when
+- **A run that goes wrong says so there too** (`showProblem`, Liam asked), once, with each person it couldn't sort out. Not when
   he cancelled it or said Stop. The words are whatever the extension ended on, so write those for somebody at the phone.
 - **Pressing Run keeps the same list and sets it going** (`phoneSteps`, `useGlide`; Liam: it "jolted"). One `RunSteps` stays from before
   the press to the end, and anything that moves the steps glides them there by transform. Don't swap it for another copy. The steps carry
