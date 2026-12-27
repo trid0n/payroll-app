@@ -395,8 +395,14 @@ const endMail = () => {
   link.say("stop"); link.close();
   sbRemote.drop(sbRemote.MAIL_ASK).catch(() => {});
 };
+/* The phone keeps asking for a sign-in for as long as the message says so, so it is changed the moment
+   that is done (Liam: a long delay). Any other message is left alone. */
+const signedIn = async (text) => {
+  if (/sign in|^Password accepted|^Waiting for Payroller to open/i.test((await getStatus()).text)) await report({ text });
+};
 const askCode = async (q, run) => {
   endMail();
+  await signedIn("Password accepted. Getting the code…");
   const askPhone = async () => { if (run.remote) { await report({ question: q }); poll(); } };
   const code = q.mail && await getMailPair();
   if (!code) return askPhone();
@@ -638,8 +644,23 @@ chrome.debugger.onDetach.addListener((source, reason) => {
   if (reason === "canceled_by_user") endLive(); // somebody pressed Cancel on Chrome's bar
 });
 
+/* The sign-in page made bigger for somebody on remote desktop. For that tab only, and Chrome drops it
+   by itself when the tab goes to another page. fit is how many times bigger would still fit; 0 is back to normal. */
+const zoomTo = async (tabId, fit) => {
+  if (fit) {
+    const now = await chrome.tabs.getZoom(tabId);
+    await chrome.tabs.setZoomSettings(tabId, { scope: "per-tab" });
+    await chrome.tabs.setZoom(tabId, Math.min(4, Math.max(1, now * fit)));
+  } else {
+    await chrome.tabs.setZoom(tabId, 0);
+    await chrome.tabs.setZoomSettings(tabId, {});
+  }
+  return true;
+};
+
 const handleRun = async (msg, tab) => {
   const run = await getRun();
+  if (msg.type === "run-zoom" && (!msg.fit || run?.remote && tab.id === run.payTab)) return zoomTo(tab.id, msg.fit).catch(() => false);
   if (msg.type === "run-ready" && tab.id === HIDDEN) await chrome.storage.session.set({ appReadyAt: Date.now() });
   if (msg.type === "run-ready" && !run) {
     const { note } = await chrome.storage.session.get("note");
@@ -703,6 +724,7 @@ const handleRun = async (msg, tab) => {
     if (msg.type === "run-mine" && (await getStatus()).question?.tab === tab.id) await report({ question: null });
     if (msg.type === "run-mine" && mail?.q.tab === tab.id) endMail();
     if (msg.type === "run-mine") return { phase: run.phase, steps: run.steps, remote: run.remote, ...weekOf(run) };
+    if (msg.type === "run-in") { await signedIn(msg.text); return true; }
     if (msg.type === "run-saving") { await setRun({ ...run, saving: true }); return true; } // past this, no cancelling
     if (msg.type === "run-note") {
       const { k = run.phase === "check" ? "pay" : "fill", n, of, who } = msg.stage || {};
@@ -717,7 +739,7 @@ const handleRun = async (msg, tab) => {
     }
     if (msg.type === "run-ask" && msg.question.kind === "code") { await askCode({ ...msg.question, tab: tab.id }, run); return true; }
     if (msg.type === "run-ask") { await report({ question: { ...msg.question, tab: tab.id } }); poll(); return true; }
-    if (msg.type === "run-answered") { endMail(); await report({ question: null }); return true; }
+    if (msg.type === "run-answered") { endMail(); await signedIn("Carrying on…"); await report({ question: null }); return true; }
     if (msg.type === "run-step") {
       // Starting the filling over is only for a run that hasn't made or saved anything.
       if (run.steps.includes(msg.step) || (msg.step === "again" && (run.saving || run.phase !== "fill" || run.steps.includes("create")))) return false;

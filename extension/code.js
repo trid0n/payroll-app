@@ -2,8 +2,9 @@
    a run. When the page wants the 6-digit code, it asks background.js, which gets it from the
    email or the phone, and puts in what came back; the page checks it by itself once all six are there.
 
-   The password page here has a bot check, so a person does that one. Nothing in this file
-   looks at that page, or presses any button. */
+   The password page here has a bot check, so a person does that one. All this does there is ask for
+   the page to be shown bigger, so Log in can be hit from a phone over remote desktop (Liam). It never
+   reads the password, and presses no button on any page. */
 (async () => {
   const PAGES = { "/mfa/email": "the 6-digit code it emailed you", "/mfa/auth": "the 6-digit code from your authenticator app" };
   const ask = (msg) => chrome.runtime.sendMessage(msg);
@@ -19,6 +20,27 @@
 
   const run = await ask({ type: "run-mine" });
   if (!run) return;
+  /* Bigger while Log in is on screen, back to normal once it has gone. 540 by 390 is the least room
+     the form needs before its password box is cut off. */
+  const zoomed = async () => {
+    for (let was = 0; ; await pause(300)) {
+      const button = [...document.querySelectorAll('[data-testid="login-button"]')].find((b) => b.offsetWidth);
+      const size = button ? innerWidth * innerHeight * devicePixelRatio ** 2 : 0; // of the window itself, so zooming doesn't change it
+      if (!size === !was && Math.abs(size - was) <= was * 0.1) continue;
+      was = size;
+      await ask({ type: "run-zoom", fit: button ? Math.min(innerWidth / 540, innerHeight / 390) : 0 });
+      if (!button) { if (wanted()) inNow("Password accepted. Getting the code…"); continue; }
+      note("Payroller needs its password. Sign in on the PC, through remote desktop if you're away. If it wants a code after that, you can send it from here.");
+      await pause(300);
+      button.scrollIntoView({ block: "center", inline: "center" });
+    }
+  };
+  // Told at once that a person has done their part, or the phone goes on asking until Payroller has loaded.
+  const inNow = (text) => ask({ type: "run-in", text });
+  if (run.remote) {
+    zoomed().catch(() => {});
+    window.addEventListener("pagehide", () => { inNow("Waiting for Payroller to open…").catch(() => {}); });
+  }
   let answer = null;
   chrome.runtime.onMessage.addListener((m) => { if (m.type === "answer" && m.id === answer?.id) answer.done(String(m.value)); });
 

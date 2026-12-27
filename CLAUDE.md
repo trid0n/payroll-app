@@ -1507,9 +1507,13 @@ If a step fails, the phone says to sign in on the PC, and a later code is still 
 **The password is always his to enter.** Seen live, 20 Dec 2026: the click worked and the email
 went in, but Continue then leads to `auth.bookipi.com` (Payroller's parent), where pressing Log in
 runs reCAPTCHA. **Don't automate that page**, not even the button: it would be getting round a
-bot check. Liam asked several times and was told no each time. So the
+bot check. Liam asked several times and was told no each time. On a run from the phone that page is only made
+bigger (`zoomed` in `code.js`, `run-zoom`; Liam asked), so he can hit Log in himself over remote desktop, and put back once it has gone. So the
 phone is told to sign in on the PC, and the run carries on once Payroller is open again. The
 password and phone-code steps in `signIn` only matter if Payroller shows its own older form.
+
+**The sign-in message has to be replaced the moment it is done** (`signedIn`, `run-in`; Liam: "a looong delay"). The
+phone's pop-up goes by its wording, and it used to stay up while the code was fetched and Payroller loaded.
 
 **Payroller has no longer sign-in to turn on** that could be found (checked 20 Dec 2026): no "keep
 me signed in" on its sign-in page, in its public page code or in its guides. How long a sign-in

@@ -1474,8 +1474,10 @@
       if (run.steps.includes("saved")) fail("the page was reloaded after the week was saved, so check it there and commit the week in the timesheet app yourself");
       if (run.steps.includes("create")) fail("the page was reloaded part-way. Open that pay run and press Fill there");
       // Signing in is theirs to do, and can land somewhere other than the list.
+      let told = false;
       const at = await until(() => {
         if (!location.pathname.startsWith("/business/")) return null;
+        if (!told) { told = true; ask({ type: "run-in", text: "Signed in. Opening the pay runs list…" }).catch(() => {}); }
         return location.pathname !== LIST ? "elsewhere" : payRows().length ? "list" : null;
       }, 30 * 60 * 1000);
       landed = true;
