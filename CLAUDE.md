@@ -1551,6 +1551,9 @@ it, and said the owner of that inbox agreed.
   entries under HKCU's `Run` key on his PC (`PayrollChromeMain`, `PayrollChromeCodes`) start each with
   `--no-startup-window --profile-directory`. Tested in Edge: no window opens, both keep running, and
   the profile used last doesn't change, which matters as he doesn't want the other one as default.
+- **Two scheduled tasks of the same names do the same every 10 minutes** (27 Dec 2026, Liam agreed). Chrome had restarted by itself
+  during the day and only brought his profile back, so nothing answered for the code and the phone was asked. If a code isn't
+  fetched, check first that Profile 2 is running: its History file can't be opened for sole use while it is.
 - **Not yet seen live:** the feed answering in a real Gmail (its Options page says whether it can be
   read), how quickly a new email shows up in it, and the real sender name, taken to be "Payroller".
 
