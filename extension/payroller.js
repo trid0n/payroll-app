@@ -132,7 +132,14 @@
   // Steps down the list, calling visit at each stop until it returns something.
   // Chrome stops drawing a page that is not on screen, so cards would never
   // appear: switching tabs pauses the fill instead of breaking it.
+  // Not hidden isn't enough: behind the app on the PC it can say so and still draw only now and then,
+  // which once left 7 people out. So it waits for the page to have really been drawn.
+  const painted = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
   const onScreen = async () => {
+    const stuck = setTimeout(() => ask({ type: "run-front" }), 4000);
+    try { await untilShown(); await painted(); } finally { clearTimeout(stuck); }
+  };
+  const untilShown = async () => {
     if (!document.hidden) return;
     const slow = setTimeout(() => note("Paused: Payroller's page isn't showing on the PC. It may be locked, or have another window on top."), 15000);
     await until(() => !document.hidden, Infinity);
@@ -153,6 +160,9 @@
     }, 2000);
   };
   const sweep = async (visit) => {
+    await onScreen();
+    // The list can't be scrolled until Payroller has measured it, and picked too early the search ends at the first few people.
+    await until(() => scroller() && scroller() !== document.scrollingElement, 1500);
     const box = scroller();
     if (!box) return null;
     box.scrollTop = 0;
@@ -907,8 +917,11 @@
     toAgree.clear();
     at("fill");
     say("Reading the pay run…");
-    const start = await everyone();
-    const there = new Set(start.map((n) => matchPerson(n, week.people)).filter(Boolean));
+    let start = await everyone();
+    const inRun = () => new Set(start.map((n) => matchPerson(n, week.people)).filter(Boolean));
+    // Looked for twice before anybody is called missing.
+    if (week.people.some((x) => works(x) && !inRun().has(x) && !passed.has(passKey(x.names[0])))) { const more = await everyone(); if (more.length > start.length) start = more; }
+    const there = inRun();
     const added = new Set();
     for (const p of week.people.filter((x) => works(x) && !there.has(x) && !passed.has(passKey(x.names[0])))) await tryInclude(p, newLine(), added);
     const names = added.size ? await everyone() : start;

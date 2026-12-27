@@ -1313,6 +1313,10 @@ zoom and alerts don't happen on the PC.
 - **Everything stays behind the app** (`mind`). Two windows side by side was tried first; Liam hated the jolting. Payroller and Jibble open as
   tabs behind it. Chrome stops drawing a tab that is behind, so the `debugger` permission tells Payroller's to act as if it were in front
   (`Emulation.setFocusEmulationEnabled`), for the whole run. **He agreed to this use on 27 Dec 2026**, on Payroller's own pages only, never a sign-in one (`canShow`).
+- **That alone isn't enough: `keepDrawing` takes tiny pictures of the tab too, and throws them away.** Without them real Chrome froze the hidden tab for a second
+  at a time, and a real run on 27 Dec 2026 found only the first 4 people and offered to leave 7 "unpaid". Headless Edge doesn't freeze, so **test this in real Chrome with a real
+  window** (one parked off the screen will do). `sweep` also waits for frames to be really drawn (`painted`) and for the list to be scrollable, and looks twice before calling anyone missing.
+- If it stops being drawn for 4 seconds, Payroller comes forward (`run-front`).
 - `mind` brings a tab forward only for a sign-in, or Jibble if it is still going 20 seconds after it is needed, then the app again.
 - **If he presses Cancel on Chrome's bar** the run carries on with Payroller in front (`noGrip`), and the app comes forward for questions.
 - Watch live and this share the one hold Chrome allows (`grip`, `hold`, `letGo`). Don't attach the debugger to Payroller's tab any other way.

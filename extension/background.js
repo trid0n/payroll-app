@@ -631,7 +631,7 @@ const hold = (tabId, who) => inGrip(async () => {
 const letGo = (who) => inGrip(async () => {
   const { tab } = grip;
   if (!grip.by.delete(who)) return;
-  if (grip.by.size) { if (who === "live") await chrome.debugger.sendCommand({ tabId: tab }, "Page.stopScreencast").catch(() => {}); return; }
+  if (grip.by.size) { if (who === "live") await chrome.debugger.sendCommand({ tabId: tab }, "Page.stopScreencast").catch(() => {}); drawnAt = 0; return; }
   grip.tab = null;
   await chrome.debugger.detach({ tabId: tab }).catch(() => {});
 });
@@ -640,6 +640,14 @@ const letGo = (who) => inGrip(async () => {
    to the debugger permission being used for it). Chrome stops drawing a tab that is behind, and the filler needs it
    drawn, so Payroller's is told to behave as if it were in front. Never on a sign-in page: that tab is
    brought forward instead for him to do, and the app again once it is done. */
+// Acting as if in front isn't enough: real Chrome then draws it about a quarter of the time. Taking pictures of it
+// makes it draw at full speed. They are tiny and thrown away. Watch live's do the same job while it is on.
+let drawnAt = 0;
+const keepDrawing = async (tabId) => {
+  if (live?.tab || Date.now() - drawnAt < 1500) return;
+  drawnAt = Date.now();
+  await chrome.debugger.sendCommand({ tabId }, "Page.startScreencast", { format: "jpeg", quality: 1, maxWidth: 64, maxHeight: 64 });
+};
 let minding = false, forward = null;
 const mindOnce = async () => {
   const run = await getRun();
@@ -651,8 +659,10 @@ const mindOnce = async () => {
       await hold(run.payTab, "run");
       await chrome.debugger.sendCommand({ tabId: run.payTab }, "Page.enable");
       await chrome.debugger.sendCommand({ tabId: run.payTab }, "Emulation.setFocusEmulationEnabled", { enabled: true });
+      drawnAt = 0;
       if (!(await getRun())) await letGo("run"); // it ended meanwhile
     }
+    if (grip.by.has("run")) await keepDrawing(run.payTab);
   } else await letGo("run");
   const want = /^https?:/.test(url) && !works ? run.payTab : job?.tab && (job.front || /sign in/i.test(job.note || "")) ? job.tab
     : run.noGrip && (await getStatus()).question ? run.page : null; // Payroller is in front then, and the question is on the app
@@ -668,6 +678,10 @@ const mind = async () => {
   try { while (await mindOnce().catch(() => true)) await new Promise((r) => setTimeout(r, 300)); } finally { minding = false; }
 };
 chrome.debugger.onEvent.addListener((source, method, p) => {
+  if (source.tabId === grip.tab && !live?.tab && method === "Page.screencastFrame") {
+    drawnAt = Date.now();
+    chrome.debugger.sendCommand(source, "Page.screencastFrameAck", { sessionId: p.sessionId }).catch(() => {}); // or no more come
+  }
   if (source.tabId === grip.tab && grip.by.has("run") && method === "Page.frameNavigated" && !p.frame.parentId && !canShow(p.frame.url)) letGo("run");
 });
 chrome.debugger.onDetach.addListener((source, reason) => {
@@ -875,6 +889,13 @@ const handleRun = async (msg, tab) => {
     if (msg.type === "run-mine" && mail?.q.tab === tab.id) endMail();
     if (msg.type === "run-mine") return { phase: run.phase, steps: run.steps, remote: run.remote, ...weekOf(run) };
     if (msg.type === "run-in") { await signedIn(msg.text); return true; }
+    // It has stopped being drawn all the same, so it has to be seen after all.
+    if (msg.type === "run-front") {
+      if (!run.page || run.noGrip) return false;
+      await setRun({ ...run, noGrip: true });
+      await showTab(tab.id);
+      return true;
+    }
     if (msg.type === "run-saving") { await setRun({ ...run, saving: true }); return true; } // past this, no cancelling
     if (msg.type === "run-note") {
       const { k = run.phase === "check" ? "pay" : "fill", n, of, who } = msg.stage || {};
