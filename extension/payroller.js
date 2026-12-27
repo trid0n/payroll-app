@@ -514,22 +514,32 @@
   };
 
   const includeList = () => document.querySelector('[data-testid="employee-dropdown-list"]');
+  const includeButton = () => document.querySelector('[data-testid="include-employees-button"]') || fail("couldn't find Include employee(s)");
+  // Payroller switches the button off while it is adding somebody, and a press then does nothing at all.
+  const addingDone = async () => { if (!(await until(() => !includeButton().disabled, 20000))) fail("Payroller took too long adding somebody"); };
   const toggleInclude = async (open) => {
-    if (!!includeList() === open) return;
-    press(document.querySelector('[data-testid="include-employees-button"]') || fail("couldn't find Include employee(s)"));
-    if (!(await until(() => !!includeList() === open, 2500))) fail("the Include employee(s) list didn't respond");
+    for (let tries = 0; tries < 3; tries++) {
+      await addingDone();
+      if (!!includeList() === open) return;
+      press(includeButton());
+      if (await until(() => !!includeList() === open, 2500)) return;
+    }
+    fail("the Include employee(s) list didn't respond");
   };
   // Only ever picks a name already in Payroller's own list. "+ Add a new employee"
   // sits outside that list and is never touched.
   const include = async (person) => {
+    // Pressing a name that is already in takes them out again, so a second try looks for them first.
+    const already = (await everyone()).find((n) => matchPerson(n, week.people) === person);
+    if (already) return already;
     await toggleInclude(true);
     const entry = await until(() => [...includeList().querySelectorAll("*")]
       .find((e) => !e.children.length && matchPerson(e.textContent.trim(), week.people) === person), 1500);
     if (!entry) { await toggleInclude(false); return null; }
     const name = entry.textContent.trim();
     press(entry);
-    await until(() => onPage(name), 1500);
-    await toggleInclude(false);
+    await until(() => includeButton().disabled || onPage(name), 1500);
+    await toggleInclude(false); // waits for them to have been added
     if (!onPage(name) && !(await sweep(() => onPage(name)))) fail("adding them to the pay run didn't work");
     return name;
   };

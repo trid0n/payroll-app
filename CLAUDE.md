@@ -1248,6 +1248,8 @@ already open is cancelled rather than confirmed. Excluding three people this way
 The Include list's container and
 button were read off the real page, but with nobody in it; what an entry looks like,
 and whether Exclude asks for confirmation, are guesses that fail with a message.
+**Include employee(s) is switched off while Payroller adds somebody**, so a press then does nothing (`addingDone` waits), and pressing a name that is already in takes them
+out again. Both read from its public page code after a real run stopped there on 27 Dec 2026.
 
 #### Updating people's templates (`fixTemplates` in `payroller.js`)
 
