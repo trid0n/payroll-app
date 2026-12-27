@@ -8419,7 +8419,7 @@ function RemoteRun({ T, S, onRunning, onCommitted, asked, onAsked, week, weekEnd
           <div style={{ fontSize: 17, fontWeight: 600, textAlign: "center" }}>{lost ? "The PC has gone quiet" : status.uncommitted ? "Saved, but not committed" : "Payroll didn't finish"}</div>
           <div role="alert" style={{ ...line, fontSize: 14.5, color: T.warn, fontWeight: 600, whiteSpace: "pre-line" }}>{wrongText}</div>
           {wrongList}
-          <a className="sb-btn-hover" style={{ ...S.btnSecondary, textDecoration: "none" }} {...remoteDesktopLink(navigator.userAgent)}>Open remote desktop</a>
+          <a className="sb-btn-hover" style={{ ...S.btnSecondary, textDecoration: "none" }} {...remoteDesktopLink(navigator.userAgent)} onClick={() => { if (wire.current) wire.current.link.say("show"); }}>Open remote desktop</a>
           <button className="sb-btn-hover" style={S.btnPrimary} onClick={closeProblem}>OK</button>
         </AskBox>
       )}
@@ -8433,7 +8433,7 @@ function RemoteRun({ T, S, onRunning, onCommitted, asked, onAsked, week, weekEnd
             <>
               <div role="status" style={{ ...line, fontSize: 15, fontWeight: 600 }}>{status.text}</div>
               {status.detail && <div style={{ ...line, color: T.textDim, whiteSpace: "pre-line" }}>{status.detail}</div>}
-              <a className="sb-btn-hover" style={{ ...S.btnPrimary, textDecoration: "none" }} {...remoteDesktopLink(navigator.userAgent)}>Open remote desktop</a>
+              <a className="sb-btn-hover" style={{ ...S.btnPrimary, textDecoration: "none" }} {...remoteDesktopLink(navigator.userAgent)} onClick={() => { if (wire.current) wire.current.link.say("show"); }}>Open remote desktop</a>
             </>
           )}
           {q && q.text && <div style={{ ...line, fontSize: 15, fontWeight: 600, whiteSpace: "pre-line" }}>{q.text}</div>}

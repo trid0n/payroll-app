@@ -20,15 +20,16 @@
 
   const run = await ask({ type: "run-mine" });
   if (!run) return;
-  /* Bigger while Log in is on screen, back to normal once it has gone. 540 by 390 is the least room
+  /* In front and bigger while Log in is on screen, back to normal once it has gone. 540 by 390 is the least room
      the form needs before its password box is cut off. */
   const zoomed = async () => {
     for (let was = 0; ; await pause(300)) {
       const button = [...document.querySelectorAll('[data-testid="login-button"]')].find((b) => b.offsetWidth);
       const size = button ? innerWidth * innerHeight * devicePixelRatio ** 2 : 0; // of the window itself, so zooming doesn't change it
       if (!size === !was && Math.abs(size - was) <= was * 0.1) continue;
+      const first = !was;
       was = size;
-      await ask({ type: "run-zoom", fit: button ? Math.min(innerWidth / 540, innerHeight / 390) : 0 });
+      await ask({ type: "run-zoom", first, fit: button ? Math.min(innerWidth / 540, innerHeight / 390) : 0 });
       if (!button) { if (wanted()) inNow("Password accepted. Getting the code…"); continue; }
       note("Payroller needs its password. Sign in on the PC, through remote desktop if you're away. If it wants a code after that, you can send it from here.");
       await pause(300);

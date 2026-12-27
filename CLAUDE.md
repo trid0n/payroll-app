@@ -1508,7 +1508,8 @@ If a step fails, the phone says to sign in on the PC, and a later code is still 
 went in, but Continue then leads to `auth.bookipi.com` (Payroller's parent), where pressing Log in
 runs reCAPTCHA. **Don't automate that page**, not even the button: it would be getting round a
 bot check. Liam asked several times and was told no each time. On a run from the phone that page is only made
-bigger (`zoomed` in `code.js`, `run-zoom`; Liam asked), so he can hit Log in himself over remote desktop, and put back once it has gone. So the
+bigger (`zoomed` in `code.js`, `run-zoom`; Liam asked), so he can hit Log in himself over remote desktop, and put back once it has gone.
+Its tab is brought in front of everything (`toFront`; Liam asked) as the page appears, and again when he taps Open remote desktop (`show` on the line). So the
 phone is told to sign in on the PC, and the run carries on once Payroller is open again. The
 password and phone-code steps in `signIn` only matter if Payroller shows its own older form.
 

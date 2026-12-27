@@ -135,6 +135,18 @@ const showTab = async (id) => {
   await front(id);
 };
 
+/* In front of everything, other programs too. Windows often only flashes the taskbar for a window that
+   asks for that, but does bring forward one that comes back from being minimised. */
+const toFront = async (id) => {
+  await showTab(id);
+  await new Promise((r) => setTimeout(r, 300));
+  const tab = await chrome.tabs.get(id).catch(() => null), win = tab && await chrome.windows.get(tab.windowId).catch(() => null);
+  if (!win || win.focused) return;
+  await chrome.windows.update(win.id, { state: "minimized" }).catch(() => {});
+  await chrome.windows.update(win.id, { state: win.state === "minimized" ? "normal" : win.state }).catch(() => {});
+  await chrome.windows.update(win.id, { focused: true }).catch(() => {});
+};
+
 /* ---------- the timesheet app, unseen ----------
    A run uses the app in live.html rather than a tab. A real tab is used instead if one is
    open already, if somebody at the PC has to see it, or if this doesn't load. */
@@ -339,6 +351,10 @@ const poll = async () => {
 /* A line held open to the paired phone, so a press is seen at once and the phone can ask
    whether the PC is there and hear back straight away. If it can't be held, the half-minute
    alarm does the same jobs. */
+const showWaiting = async () => {
+  const tab = (await getRun())?.remote && await liveTab();
+  if (tab && tab !== HIDDEN) await toFront(tab);
+};
 let line = null;
 const holdLine = async () => {
   const code = (await getPair())?.code;
@@ -347,6 +363,7 @@ const holdLine = async () => {
   const mine = sbRemote.link(code, (word) => {
     if (word === "ping") mine.say("pong");
     if (word === "ask") poll();
+    if (word === "show") inTurn(showWaiting); // Open remote desktop was tapped, so whatever it waits for has to be on top (Liam)
   });
   line = mine;
 };
@@ -660,7 +677,10 @@ const zoomTo = async (tabId, fit) => {
 
 const handleRun = async (msg, tab) => {
   const run = await getRun();
-  if (msg.type === "run-zoom" && (!msg.fit || run?.remote && tab.id === run.payTab)) return zoomTo(tab.id, msg.fit).catch(() => false);
+  if (msg.type === "run-zoom" && (!msg.fit || run?.remote && tab.id === run.payTab)) {
+    if (msg.first) await toFront(tab.id);
+    return zoomTo(tab.id, msg.fit).catch(() => false);
+  }
   if (msg.type === "run-ready" && tab.id === HIDDEN) await chrome.storage.session.set({ appReadyAt: Date.now() });
   if (msg.type === "run-ready" && !run) {
     const { note } = await chrome.storage.session.get("note");
