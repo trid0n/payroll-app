@@ -8051,6 +8051,27 @@ const EARLY_CHIP = {
   color: HEADER_TEXT,
   borderRadius: 999, padding: "6px 8px", fontSize: 12, fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap",
 };
+/* Lets the PC send this phone a notification itself, for when he is in remote desktop and has just
+   signed in (Liam). Only where notifications are already allowed, by the reminder's switch. The other
+   end is nudge in background.js. */
+let pushingFor = "";
+async function letPCNotify(code, key) {
+  if (!IS_PHONE || !key || pushingFor === code + key || !navigator.serviceWorker || !window.PushManager || !window.Notification || Notification.permission !== "granted") return;
+  pushingFor = code + key;
+  try {
+    const reg = await navigator.serviceWorker.register("/sw-run.js", { scope: "/run/" });
+    for (let i = 0; i < 50 && !reg.active; i++) await new Promise((r) => setTimeout(r, 100));
+    const raw = Uint8Array.from(atob(key.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+    let sub = await reg.pushManager.getSubscription();
+    // An address only works with the key it was made for, and the PC makes a new one if its extension is reinstalled.
+    if (sub && String(new Uint8Array(sub.options.applicationServerKey || [])) !== String(raw)) { await sub.unsubscribe(); sub = null; }
+    if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: raw });
+    const sent = `${code} ${key} ${sub.endpoint}`;
+    if (localStorage.getItem("sb_push_sent") === sent) return;
+    await window.sbRemote.put(code, "remote-push", { endpoint: sub.endpoint, key });
+    localStorage.setItem("sb_push_sent", sent);
+  } catch (e) { pushingFor = ""; console.warn("The PC can't notify this phone:", e); } // tried again at the next press or opening
+}
 function RemoteRun({ T, S, onRunning, onCommitted, asked, onAsked, week, weekEnd, weekSheets }) {
   const [code, setCode] = useState(readRemoteCode);
   const [pairingOpen, setPairingOpen] = useState(false);
@@ -8118,6 +8139,7 @@ function RemoteRun({ T, S, onRunning, onCommitted, asked, onAsked, week, weekEnd
     look();
     return () => { off = true; window.holdSplash("pc", false); clearTimeout(timer); document.removeEventListener("visibilitychange", back); };
   }, [code]);
+  useEffect(() => { letPCNotify(code, alive && alive.push); }, [code, alive && alive.push]);
   // Swiping back from the setup guide can bring this page back as it was, still paired.
   useEffect(() => {
     const shown = (e) => { if (e.persisted && readRemoteCode() !== code) location.reload(); };
@@ -8173,6 +8195,7 @@ function RemoteRun({ T, S, onRunning, onCommitted, asked, onAsked, week, weekEnd
     sendCode(q, text);
   };
   const send = async (msg) => {
+    letPCNotify(code, alive && alive.push); // a tap, in case the phone wants one for this
     setPasteErr("");
     if (msg.type !== "answer") setPicks({});
     const ask = { ...msg, id: `${Date.now()}-${Math.random().toString(36).slice(2)}`, at: Date.now() };

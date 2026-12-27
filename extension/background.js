@@ -227,11 +227,47 @@ const getPair = async () => (await chrome.storage.local.get("pair")).pair || nul
 const getStatus = async () => (await chrome.storage.session.get("status")).status || {};
 // One at a time, so an older line can never land on top of a newer one.
 let reporting = Promise.resolve();
+/* A notification on the phone the moment a sign-in here is done, so he knows to leave remote desktop
+   (Liam). Sent straight to the phone's push service, signed with a key made here that never leaves
+   this PC. The phone gets the public half with the check-in and leaves its address in a locked row. */
+const PUSH_ROW = "remote-push";
+const b64url = (b) => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+let pushKeys = null;
+const pushKey = () => pushKeys = pushKeys || (async () => {
+  let { push } = await chrome.storage.local.get("push");
+  if (!push) {
+    const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
+    push = { jwk: await crypto.subtle.exportKey("jwk", pair.privateKey), pub: b64url(await crypto.subtle.exportKey("raw", pair.publicKey)) };
+    await chrome.storage.local.set({ push });
+  }
+  return push;
+})().catch((e) => { pushKeys = null; throw e; });
+// Payroller, Jibble or both waiting for him to sign in.
+const wantsHim = (s) => !s.done && /sign in/i.test(`${s.text || ""} ${s.steps?.jibble?.t || ""}`);
+let phoneSeen = 0, nudged = 0;
+const nudge = async () => {
+  // The phone asks every 2 seconds while the app is on its screen, and then it can see for itself.
+  if (Date.now() - phoneSeen < 3500 || Date.now() - nudged < 5000) return;
+  nudged = Date.now();
+  const pair = await getPair();
+  if (!pair || !(await getRun())?.remote) return;
+  const [to, { jwk, pub }] = await Promise.all([sbRemote.get(pair.code, PUSH_ROW), pushKey()]);
+  if (!to || to.key !== pub) return;
+  const { origin } = new URL(to.endpoint);
+  const key = await crypto.subtle.importKey("jwk", jwk, { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]);
+  const utf8 = (s) => new TextEncoder().encode(s);
+  const body = [{ typ: "JWT", alg: "ES256" }, { aud: origin, exp: Math.floor(Date.now() / 1000) + 12 * 3600, sub: APP }].map((p) => b64url(utf8(JSON.stringify(p)))).join(".");
+  const signed = b64url(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, utf8(body)));
+  // Kept trying for two minutes, as it is no use later than that.
+  const res = await fetch(to.endpoint, { method: "POST", signal: AbortSignal.timeout(10000), headers: { Authorization: `vapid t=${body}.${signed}, k=${pub}`, TTL: "120", Urgency: "high" } });
+  if (!res.ok) console.warn(`The phone's push service said ${res.status} ${(await res.text()).slice(0, 200)}`);
+};
 const report = (patch) => (reporting = reporting.then(async () => {
   const old = await getStatus();
   const next = { ...old, ...patch, at: Date.now() };
   next.endedAt = !next.done ? 0 : old.done && old.endedAt ? old.endedAt : next.at; // later reports don't move it
   if (patch.steps) next.steps = typeof patch.steps === "function" ? patch.steps(old.steps || {}) : { ...old.steps, ...patch.steps };
+  if (wantsHim(old) && !wantsHim(next) && !next.done) nudge().catch(() => {}); // not waited for
   // Marked unsent until it has gone, so poll can send it again after a dropped connection.
   await chrome.storage.session.set({ status: { ...next, unsent: true } });
   const pair = await getPair();
@@ -361,7 +397,7 @@ const holdLine = async () => {
   if (line && (line.code !== code || !line.check())) { line.close(); line = null; }
   if (line || !code) return;
   const mine = sbRemote.link(code, (word) => {
-    if (word === "ping") mine.say("pong");
+    if (word === "ping") { phoneSeen = Date.now(); mine.say("pong"); }
     if (word === "ask") poll();
     if (word === "show") inTurn(showWaiting); // Open remote desktop was tapped, so whatever it waits for has to be on top (Liam)
   });
@@ -373,7 +409,7 @@ chrome.alarms.get("ask").then((a) => a || chrome.alarms.create("ask", { periodIn
 // says when a run last moved. Saying "off" is left to the silence.
 const beat = async () => {
   const pair = await getPair();
-  if (pair) await sbRemote.put(pair.code, sbRemote.ALIVE, { at: Date.now(), line: !!line?.up(), early: true, weeks: (await chrome.storage.local.get("payWeeks")).payWeeks || {} });
+  if (pair) await sbRemote.put(pair.code, sbRemote.ALIVE, { at: Date.now(), line: !!line?.up(), early: true, push: (await pushKey()).pub, weeks: (await chrome.storage.local.get("payWeeks")).payWeeks || {} });
 };
 chrome.alarms.onAlarm.addListener(({ name }) => { if (name.startsWith("app-")) { appAlarm(name); return; } if (name === "tabs-close") { inTurn(closeTabs); return; } holdLine(); beat().catch(() => {}); poll(); lookUp(); });
 
