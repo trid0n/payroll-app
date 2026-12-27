@@ -3,7 +3,7 @@
    worker, so this one is apart from sw.js, whose key only GitHub has. */
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('push', (e) => e.waitUntil(self.registration.showNotification('Signed in', {
-  body: 'Payroll is carrying on. Tap to go back to the app.', icon: '/icon-180.png',
+  body: 'Payroll is carrying on. Tap to go back to the app.', icon: '/icon-180.png', tag: 'signed-in',
 })));
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();

@@ -131,7 +131,7 @@ supabase/lock-down.sql         optional: put the app behind a login (not run)
 .github/workflows/reminder.yml   the Sunday reminder, with .github/reminder/remind.mjs
 sw-run.js                      the phone's "Signed in" notification, sent by the PC
 sw.js, manifest.webmanifest    the phone's side of it, with icon-180.png and icon-512.png
-vercel.json                    passes on Fair Work's pay guide PDF, nothing else
+vercel.json                    passes on Fair Work's pay guide PDF and the PC's alerts to Apple, nothing else
 robots.txt                     noindex (there is no login — see below)
 archive/                       the pre-online originals, for reference. Do not edit.
 ```
@@ -1525,7 +1525,9 @@ phone's pop-up goes by its wording, and it used to stay up while the code was fe
 The PC sends it itself, as GitHub's would take minutes. Its key is its own, made on the PC and kept in `storage.local`, so the phone needs a second
 worker (`sw-run.js`, scope `/run/`) to take it. The phone's address is in the locked row `remote-push`. Not sent while the app is on the phone's
 screen, nor while Jibble is still waiting for a sign-in too. The first real try sent nothing, as the phone had never left its address and
-nothing said so: hence **Test sign-in alert** in the guide (`testSignInAlert`, answered in row `remote-push-said`) and `pushFault` under the sign-in message. It goes by the words "sign in" in the status.
+nothing said so: hence **Test sign-in alert** in the guide (`testSignInAlert`, answered in row `remote-push-said`) and `pushFault` under the sign-in message.
+**Chrome refuses the certificate on `web.push.apple.com`** (`ERR_CERT_AUTHORITY_INVALID`, seen only as "Failed to fetch"; Edge accepts it, so test this one in
+Chrome). So `vercel.json` passes `/apple-push/` on to it. It is no use to anybody else, as Apple checks each alert is signed with the PC's key. It goes by the words "sign in" in the status.
 
 **Payroller has no longer sign-in to turn on** that could be found (checked 20 Dec 2026): no "keep
 me signed in" on its sign-in page, in its public page code or in its guides. How long a sign-in

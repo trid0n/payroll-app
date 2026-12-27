@@ -259,7 +259,14 @@ const nudge = async (test) => {
   const body = [{ typ: "JWT", alg: "ES256" }, { aud: origin, exp: Math.floor(Date.now() / 1000) + 12 * 3600, sub: APP }].map((p) => b64url(utf8(JSON.stringify(p)))).join(".");
   const signed = b64url(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, utf8(body)));
   // Kept trying for two minutes, as it is no use later than that.
-  const res = await fetch(to.endpoint, { method: "POST", signal: AbortSignal.timeout(10000), headers: { Authorization: `vapid t=${body}.${signed}, k=${pub}`, TTL: "120", Urgency: "high" } });
+  // Chrome refuses the certificate on Apple's address, so the app's own site passes it on (vercel.json).
+  const via = origin === "https://web.push.apple.com" ? to.endpoint.replace(origin, `${APP}apple-push`) : to.endpoint;
+  // About one in three stalled on the way through the site, and never on the next go. The phone shows repeats as one.
+  let res;
+  for (let go = 1; !res; go++) {
+    try { res = await fetch(via, { method: "POST", signal: AbortSignal.timeout(2500), headers: { Authorization: `vapid t=${body}.${signed}, k=${pub}`, TTL: "120", Urgency: "high" } }); }
+    catch (e) { if (go === 6) throw e; }
+  }
   return res.ok ? "" : `the phone's notification service said ${res.status} ${(await res.text()).slice(0, 100)}`;
 };
 // Asked for from the setup guide, with time to leave the app first. What came of it goes back in a row of its own.
