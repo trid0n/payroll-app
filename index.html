@@ -8054,9 +8054,11 @@ const EARLY_CHIP = {
 /* Lets the PC send this phone a notification itself, for when he is in remote desktop and has just
    signed in (Liam). Only where notifications are already allowed, by the reminder's switch. The other
    end is nudge in background.js. */
-let pushingFor = "";
-async function letPCNotify(code, key) {
-  if (!IS_PHONE || !key || pushingFor === code + key || !navigator.serviceWorker || !window.PushManager || !window.Notification || Notification.permission !== "granted") return;
+let pushingFor = "", pushFault = ""; // the fault is shown where he is told to sign in, as this once failed without a word
+async function letPCNotify(code, key, again) {
+  if (!IS_PHONE || !key || (pushingFor === code + key && !again)) return;
+  if (!navigator.serviceWorker || !window.PushManager || !window.Notification) { pushFault = "it only works from the Home Screen icon"; return; }
+  if (Notification.permission !== "granted") { pushFault = "notifications are off for this app"; return; }
   pushingFor = code + key;
   try {
     const reg = await navigator.serviceWorker.register("/sw-run.js", { scope: "/run/" });
@@ -8067,11 +8069,37 @@ async function letPCNotify(code, key) {
     if (sub && String(new Uint8Array(sub.options.applicationServerKey || [])) !== String(raw)) { await sub.unsubscribe(); sub = null; }
     if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: raw });
     const sent = `${code} ${key} ${sub.endpoint}`;
-    if (localStorage.getItem("sb_push_sent") === sent) return;
+    pushFault = "";
+    if (localStorage.getItem("sb_push_sent") === sent && !again) return;
     await window.sbRemote.put(code, "remote-push", { endpoint: sub.endpoint, key });
     localStorage.setItem("sb_push_sent", sent);
-  } catch (e) { pushingFor = ""; console.warn("The PC can't notify this phone:", e); } // tried again at the next press or opening
+  } catch (e) { pushingFor = ""; pushFault = (e && (e.message || e.name)) || "no reason given"; } // tried again at the next press or opening
 }
+/* The setup guide's Test sign-in alert. Says how it went in words for the guide to show. */
+window.testSignInAlert = async (say) => {
+  const code = readRemoteCode();
+  if (!window.Notification || !window.PushManager) return say("This only works from the Home Screen icon.", true);
+  // Asked first, straight from the tap, or an iPhone refuses to show it.
+  if (await Notification.requestPermission() !== "granted") return say("Notifications are blocked. Allow them for this app in your phone's Settings, then try again.", true);
+  say("Asking the PC…");
+  try {
+    await loadRemote();
+    const R = window.sbRemote, beat = await R.get(code, R.ALIVE);
+    if (!beat || Date.now() - beat.at > 100000) return say("The PC isn't answering. Check it is on, with Chrome running.", true);
+    if (!beat.push) return say("The payroll extension on the PC needs updating first.", true);
+    await letPCNotify(code, beat.push, true);
+    if (pushFault) return say(`This phone wouldn't set it up: ${pushFault}.`, true);
+    const id = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    await R.put(code, R.ASK, { type: "push-test", id, at: Date.now() });
+    const line = R.link(code, (word) => { if (word === "joined") line.say("ask"); });
+    say("Go to another app now. A banner saying Signed in should drop down in about 5 seconds.");
+    let got = null;
+    for (const end = Date.now() + 45000; !got && Date.now() < end;) { await new Promise((r) => setTimeout(r, 1500)); const s = await R.get(code, "remote-push-said").catch(() => null); if (s && s.for === id) got = s; }
+    line.close();
+    if (!got) return say("The PC never said it sent one. Check the extension there is up to date, then try again.", true);
+    return got.wrong ? say(`The PC couldn't send it: ${got.wrong}.`, true) : say("Sent. If no banner showed, check Payroll under Notifications in your phone's Settings, and that Focus or Do Not Disturb is off.");
+  } catch (e) { return say("No connection. Try again.", true); }
+};
 function RemoteRun({ T, S, onRunning, onCommitted, asked, onAsked, week, weekEnd, weekSheets }) {
   const [code, setCode] = useState(readRemoteCode);
   const [pairingOpen, setPairingOpen] = useState(false);
@@ -8373,7 +8401,7 @@ function RemoteRun({ T, S, onRunning, onCommitted, asked, onAsked, week, weekEnd
     if (wrongOnStep) return { bad: true, need: "Stopped here", title: lost ? "The PC has gone quiet" : status.uncommitted ? "Saved, but not committed" : "Payroll didn't finish", text: wrongText, body: wrongList && <div style={{ marginTop: 10 }}>{wrongList}</div> };
     if (!onStep) return null;
     if (needsPC) return { need: "Needs you on the PC", title: /isn't showing/i.test(status.text) ? "Check the PC" : "Sign in on the PC", text: status.text,
-      body: <>{status.detail && <div style={{ marginTop: 8, fontSize: 14, lineHeight: 1.45, color: T.textDim, whiteSpace: "pre-line" }}>{status.detail}</div>}{warned(err)}</> };
+      body: <>{status.detail && <div style={{ marginTop: 8, fontSize: 14, lineHeight: 1.45, color: T.textDim, whiteSpace: "pre-line" }}>{status.detail}</div>}{pushFault && !/isn't showing/i.test(status.text) && <div style={{ marginTop: 8, fontSize: 13, lineHeight: 1.45, color: T.textDim }}>This phone can't be notified once you've signed in: {pushFault}.</div>}{warned(err)}</> };
     if (inline) return { title: /^km::/.test(asked1) ? "Confirm the km" : /^night::/.test(asked1) ? "Confirm the overnight stay" : /^pay-|^\d/.test(asked1) ? "Needs your OK before saving" : "Confirm the public holiday",
       n: nextUp + 1, of: q.items.length, text: nextUp < 0 ? "" : q.items[nextUp].text, done: q.items.length > 1 ? "All answered" : "Answered", body: err ? warned(err) : null };
     if (answering) return { text: "", done: "Answered" };

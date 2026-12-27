@@ -245,14 +245,14 @@ const pushKey = () => pushKeys = pushKeys || (async () => {
 // Payroller, Jibble or both waiting for him to sign in.
 const wantsHim = (s) => !s.done && /sign in/i.test(`${s.text || ""} ${s.steps?.jibble?.t || ""}`);
 let phoneSeen = 0, nudged = 0;
-const nudge = async () => {
+const nudge = async (test) => {
   // The phone asks every 2 seconds while the app is on its screen, and then it can see for itself.
-  if (Date.now() - phoneSeen < 3500 || Date.now() - nudged < 5000) return;
+  if (!test && (Date.now() - phoneSeen < 3500 || Date.now() - nudged < 5000)) return;
   nudged = Date.now();
   const pair = await getPair();
-  if (!pair || !(await getRun())?.remote) return;
+  if (!pair || (!test && !(await getRun())?.remote)) return;
   const [to, { jwk, pub }] = await Promise.all([sbRemote.get(pair.code, PUSH_ROW), pushKey()]);
-  if (!to || to.key !== pub) return;
+  if (!to || to.key !== pub) return "the PC doesn't have this phone's address yet";
   const { origin } = new URL(to.endpoint);
   const key = await crypto.subtle.importKey("jwk", jwk, { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]);
   const utf8 = (s) => new TextEncoder().encode(s);
@@ -260,7 +260,14 @@ const nudge = async () => {
   const signed = b64url(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, utf8(body)));
   // Kept trying for two minutes, as it is no use later than that.
   const res = await fetch(to.endpoint, { method: "POST", signal: AbortSignal.timeout(10000), headers: { Authorization: `vapid t=${body}.${signed}, k=${pub}`, TTL: "120", Urgency: "high" } });
-  if (!res.ok) console.warn(`The phone's push service said ${res.status} ${(await res.text()).slice(0, 200)}`);
+  return res.ok ? "" : `the phone's notification service said ${res.status} ${(await res.text()).slice(0, 100)}`;
+};
+// Asked for from the setup guide, with time to leave the app first. What came of it goes back in a row of its own.
+const testNudge = async (m) => {
+  const { code } = await getPair();
+  await new Promise((r) => setTimeout(r, 5000));
+  const wrong = await nudge(true).catch((e) => e.message);
+  await sbRemote.put(code, "remote-push-said", { for: m.id, wrong });
 };
 const report = (patch) => (reporting = reporting.then(async () => {
   const old = await getStatus();
@@ -330,6 +337,7 @@ const cancelRun = async () => {
   await toApp(run.appTab, { type: "autoStop" });
 };
 const act = async (m) => {
+  if (m.type === "push-test") { testNudge(m).catch(() => {}); return; } // not waited for
   if (m.type === "start") {
     if (await liveTab()) return report({ seen: m.id });
     // The phone names the week it showed, so a clock that differs can't run another one.

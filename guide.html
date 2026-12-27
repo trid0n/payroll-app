@@ -69,6 +69,7 @@ addEventListener('storage', (e) => { if (e.key === 'sb_theme_cache' && e.newValu
       <button class="chip" id="remind-on" hidden>Remind me on Sundays</button>
       <label class="chip" id="remind-time" hidden>Reminder Sundays at <input type="time" aria-label="Reminder time"></label>
       <button class="chip" id="remind-off" hidden>Turn off reminder</button>
+      <button class="chip" id="alert-test" hidden>Test sign-in alert</button>
       <button class="chip" id="forget" hidden>Forget this PC</button>
     </div>
     <p class="note" id="phone-say" role="status"></p>
@@ -193,6 +194,9 @@ addEventListener('storage', (e) => { if (e.key === 'sb_theme_cache' && e.newValu
   const paired = !!localStorage.getItem(CODE);
   if (!paired && !/iPhone|iPod|Android.+Mobile/.test(navigator.userAgent)) return;
   show('this-phone', true); show('forget', paired);
+  const test = $('alert-test'), tester = APP && APP.testSignInAlert;
+  show('alert-test', paired && !!tester);
+  test.onclick = async () => { test.disabled = true; try { await tester(say); } finally { test.disabled = false; } };
   addEventListener('storage', (e) => { if (e.key === CODE) { show('forget', !!e.newValue); say(''); } }); // paired since, in the app
   if (location.hash === '#this-phone') $('this-phone').scrollIntoView();
 

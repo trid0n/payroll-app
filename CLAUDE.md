@@ -1524,7 +1524,8 @@ phone's pop-up goes by its wording, and it used to stay up while the code was fe
 **The phone is notified the moment a sign-in on the PC is done** (`nudge`, `wantsHim`; Liam asked, to know when to leave remote desktop).
 The PC sends it itself, as GitHub's would take minutes. Its key is its own, made on the PC and kept in `storage.local`, so the phone needs a second
 worker (`sw-run.js`, scope `/run/`) to take it. The phone's address is in the locked row `remote-push`. Not sent while the app is on the phone's
-screen, nor while Jibble is still waiting for a sign-in too. It goes by the words "sign in" in the status.
+screen, nor while Jibble is still waiting for a sign-in too. The first real try sent nothing, as the phone had never left its address and
+nothing said so: hence **Test sign-in alert** in the guide (`testSignInAlert`, answered in row `remote-push-said`) and `pushFault` under the sign-in message. It goes by the words "sign in" in the status.
 
 **Payroller has no longer sign-in to turn on** that could be found (checked 20 Dec 2026): no "keep
 me signed in" on its sign-in page, in its public page code or in its guides. How long a sign-in
