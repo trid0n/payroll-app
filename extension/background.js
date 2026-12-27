@@ -36,9 +36,9 @@ const start = async (from, to, appTab) => {
   await endJob();
   if (old?.tab) await chrome.tabs.remove(old.tab).catch(() => {});
   // In front, because a login may be needed and Chrome slows down a hidden page.
-  // Beside the app during a run, not over it.
   const pay = await chrome.tabs.get((await getRun())?.payTab || -1).catch(() => null);
   await openJibble({ from, to, appTab }, { active: true, ...(pay ? { windowId: pay.windowId } : {}) });
+  if ((await getRun())?.page) await withJob((job) => job && chrome.storage.session.set({ job: { ...job, front: true } }));
 };
 const openJibble = async (job, where) => {
   const tab = await chrome.tabs.create({ url: "about:blank", ...where });
@@ -71,7 +71,8 @@ const useEarly = (from, to, appTab) => withJob(async (job) => {
     return true;
   }
   await chrome.storage.session.set({ job: { ...job, early: false, appTab, at: Date.now() } });
-  if (job.tab) await front(job.tab);
+  // Left behind the app if it was started there, unless it is taking too long to be working out of sight.
+  if (job.tab) { if ((await getRun())?.page) setTimeout(() => patchJob(job.id, { front: true }), 20000); else await front(job.tab); }
   if (job.note) tell({ appTab }, { state: "busy", text: job.note });
   return true;
 });
@@ -108,7 +109,7 @@ const finish = async (job, id) => {
   // Closed before Jibble's page gets to its own download of the same file.
   await chrome.tabs.remove(job.tab).catch(() => {});
   const run = await getRun();
-  await front(run?.phase === "app" ? run.payTab : job.appTab);
+  if (!run?.page) await front(run?.phase === "app" ? run.payTab : job.appTab);
   const text = await fetchFile(id);
   if (run && (await getRun())?.id !== run.id) return null; // cancelled while the file was on its way
   if (run && text !== null) await report({ steps: { jibble: { s: "done", t: "Hours and notes are in" } } });
@@ -125,6 +126,7 @@ const setRun = (run) => chrome.storage.session.set({ run });
 const endRun = async () => {
   endMail();
   await chrome.storage.session.remove(["run", "csv"]);
+  await letGo("run");
   await endLive();
   await dropEarly();
   chrome.power.releaseKeepAwake();
@@ -181,34 +183,6 @@ const showPage = async () => {
   await go();
   return tab;
 };
-
-/* A run started at the PC puts Payroller in a window of its own beside the app (Liam's pick, on a
-   3440 wide screen), as it stops drawing when it is covered. When that window has gone, the app's
-   goes back to how it was. On a smaller screen Payroller opens as a tab in front, as it always did. */
-const SIDE = 640, ROOM = 1700; // the app's width, and the narrowest screen that leaves Payroller enough
-const openBeside = async (pageId) => {
-  const page = await chrome.tabs.get(pageId).catch(() => null), win = page && await chrome.windows.get(page.windowId).catch(() => null);
-  if (!win) return null;
-  const x = win.left + win.width / 2, y = win.top + win.height / 2;
-  const screens = (await chrome.system.display.getInfo()).map((d) => d.workArea);
-  const area = screens.find((a) => x >= a.left && x < a.left + a.width && y >= a.top && y < a.top + a.height) || screens[0];
-  if (!area || area.width < ROOM) return null;
-  const { split } = await chrome.storage.session.get("split");
-  const was = split?.win === win.id ? split : { win: win.id, state: win.state, left: win.left, top: win.top, width: win.width, height: win.height };
-  await chrome.tabs.update(pageId, { active: true });
-  if (win.state !== "normal") await chrome.windows.update(win.id, { state: "normal" });
-  await chrome.windows.update(win.id, { left: area.left, top: area.top, width: SIDE, height: area.height });
-  const pay = await chrome.windows.create({ url: "about:blank", left: area.left + SIDE, top: area.top, width: area.width - SIDE, height: area.height });
-  await chrome.storage.session.set({ split: { ...was, pay: pay.id } });
-  return pay.tabs[0];
-};
-chrome.windows.onRemoved.addListener(async (id) => {
-  const { split } = await chrome.storage.session.get("split");
-  if (split?.pay !== id) return;
-  await chrome.storage.session.remove("split");
-  const { win, state, left, top, width, height } = split;
-  await chrome.windows.update(win, state === "normal" ? { left, top, width, height } : { state }).catch(() => {});
-});
 
 /* Loaded as the run starts, while Payroller is being looked at, so it isn't waited for
    later. It does nothing until openApp tells it to. */
@@ -587,12 +561,16 @@ const thisWeek = () => {
 };
 const openPayRuns = async (run) => {
   // Started from the phone, there may be no Chrome window open at all.
-  const pay = (run.page && await openBeside(run.page).catch(() => null)) || await chrome.tabs.create({ url: "about:blank", active: true })
+  // Started at the PC, it goes in a tab behind the app (see mind), so the app never moves.
+  const page = run.page && await chrome.tabs.get(run.page).catch(() => null);
+  const pay = await chrome.tabs.create({ url: "about:blank", active: !page, ...(page ? { windowId: page.windowId, index: page.index + 1 } : {}) })
     .catch(async () => (await chrome.windows.create({ url: "about:blank" })).tabs[0]);
   await setRun({ ...run, payTab: pay.id });
   await keepTab(pay.id);
-  await (run.remote ? toFront : showTab)(pay.id); // covered by another program, Payroller stops drawing
+  await chrome.storage.session.set({ lastPay: pay.id });
+  if (!page) await (run.remote ? toFront : showTab)(pay.id); // covered by another program, Payroller stops drawing
   await chrome.tabs.update(pay.id, { url: PAY_RUNS });
+  mind();
 };
 
 /* Three phases. "check": Payroller is asked first whether the week is there already.
@@ -648,6 +626,75 @@ const openApp = async (run) => {
 };
 const weekOf = (run) => ({ from: run.from, to: run.to, approved: !!run.approved });
 
+/* The debugger permission's hold on Payroller's tab. Chrome allows one, and two things may want it at once: Watch
+   live, and a run started at the PC. */
+const grip = { tab: null, by: new Set() };
+let gripTurn = Promise.resolve();
+const inGrip = (fn) => { const p = gripTurn.then(fn); gripTurn = p.catch(() => {}); return p; };
+const hold = (tabId, who) => inGrip(async () => {
+  if (grip.tab && grip.tab !== tabId) { await chrome.debugger.detach({ tabId: grip.tab }).catch(() => {}); grip.tab = null; grip.by.clear(); }
+  if (!grip.tab) {
+    // Already ours if this script was restarted part-way; then a command still gets through.
+    await chrome.debugger.attach({ tabId }, "1.3").catch(() => chrome.debugger.sendCommand({ tabId }, "Page.enable"));
+    grip.tab = tabId;
+  }
+  grip.by.add(who);
+});
+const letGo = (who) => inGrip(async () => {
+  const { tab } = grip;
+  if (!grip.by.delete(who)) return;
+  if (grip.by.size) { if (who === "live") await chrome.debugger.sendCommand({ tabId: tab }, "Page.stopScreencast").catch(() => {}); return; }
+  grip.tab = null;
+  await chrome.debugger.detach({ tabId: tab }).catch(() => {});
+});
+
+/* A run started at the PC works in tabs behind the app, so nothing on his screen moves (Liam, who agreed
+   to the debugger permission being used for it). Chrome stops drawing a tab that is behind, and the filler needs it
+   drawn, so Payroller's is told to behave as if it were in front. Never on a sign-in page: that tab is
+   brought forward instead for him to do, and the app again once it is done. */
+let minding = false, forward = null;
+const mindOnce = async () => {
+  const run = await getRun();
+  if (!run?.page) return false;
+  const url = (await chrome.debugger.getTargets()).find((t) => t.tabId === run.payTab)?.url || "";
+  const works = canShow(url), job = await getJob();
+  if (works && !run.noGrip) {
+    if (grip.tab !== run.payTab || !grip.by.has("run")) {
+      await hold(run.payTab, "run");
+      await chrome.debugger.sendCommand({ tabId: run.payTab }, "Page.enable");
+      await chrome.debugger.sendCommand({ tabId: run.payTab }, "Emulation.setFocusEmulationEnabled", { enabled: true });
+      if (!(await getRun())) await letGo("run"); // it ended meanwhile
+    }
+  } else await letGo("run");
+  const want = /^https?:/.test(url) && !works ? run.payTab : job?.tab && (job.front || /sign in/i.test(job.note || "")) ? job.tab
+    : run.noGrip && (await getStatus()).question ? run.page : null; // Payroller is in front then, and the question is on the app
+  if (want === forward) return true;
+  const was = forward;
+  forward = want;
+  if (want) await showTab(want); else if (was) await showTab(run.noGrip ? run.payTab : run.page);
+  return true;
+};
+const mind = async () => {
+  if (minding) return;
+  minding = true; forward = null;
+  try { while (await mindOnce().catch(() => true)) await new Promise((r) => setTimeout(r, 300)); } finally { minding = false; }
+};
+chrome.debugger.onEvent.addListener((source, method, p) => {
+  if (source.tabId === grip.tab && grip.by.has("run") && method === "Page.frameNavigated" && !p.frame.parentId && !canShow(p.frame.url)) letGo("run");
+});
+chrome.debugger.onDetach.addListener((source, reason) => {
+  if (source.tabId !== grip.tab) return;
+  const ours = grip.by.has("run");
+  grip.tab = null; grip.by.clear();
+  // He pressed Cancel on Chrome's bar. The run carries on, but only while Payroller can be seen.
+  if (ours && reason === "canceled_by_user") inTurn(async () => {
+    const run = await getRun();
+    if (!run?.page) return;
+    await setRun({ ...run, noGrip: true });
+    await showTab(run.payTab);
+  });
+});
+
 /* One real click for the sign-in, as Chrome keeps a saved password from the page until
    somebody clicks it. Only on Payroller's sign-in page, only in a run from the phone, and
    never attached for longer than it takes. */
@@ -698,7 +745,7 @@ const unhook = async () => {
   const tabId = live?.tab;
   if (!tabId) return;
   live.tab = null;
-  await chrome.debugger.detach({ tabId }).catch(() => {});
+  await letGo("live");
 };
 const endLive = async () => {
   if (!live) return;
@@ -715,7 +762,7 @@ const hook = async (tabId) => {
   live.tab = tabId;
   try {
     const target = { tabId };
-    await chrome.debugger.attach(target, "1.3");
+    await hold(tabId, "live");
     const { frameTree } = await chrome.debugger.sendCommand(target, "Page.getFrameTree");
     if (!canShow(frameTree.frame.url)) return await unhook();
     if (live) live.frame = frameTree.frame.id;
@@ -829,7 +876,7 @@ const handleRun = async (msg, tab) => {
       const next = { ...run, phase: "fill", steps: [] };
       if (!(await chrome.tabs.get(run.payTab).catch(() => null))) { await openPayRuns(next); return true; }
       await setRun(next);
-      await (run.remote ? toFront : showTab)(run.payTab);
+      if (!run.page || run.noGrip) await (run.remote ? toFront : showTab)(run.payTab);
       // Usually the list it looked at a moment ago is still there to carry on from.
       if (!(await chrome.tabs.sendMessage(run.payTab, { type: "run-fill" }).catch(() => false))) await chrome.tabs.update(run.payTab, { url: PAY_RUNS });
       return true;
@@ -891,7 +938,10 @@ const handle = async (msg, tab, own) => {
     if (msg.m) { inTurn(() => act(msg.m, tab.id)); return true; } // not waited for: how it goes is in the status
     return { status: { done: true, text: "", ...(await getStatus()) }, alive: { at: Date.now(), early: true, weeks: (await chrome.storage.local.get("payWeeks")).payWeeks || {} } };
   }
-  if (msg.type === "page-show") { inTurn(showWaiting); return true; }
+  if (msg.type === "page-show") {
+    inTurn(async () => { if (await getRun()) return showWaiting(); const { lastPay } = await chrome.storage.session.get("lastPay"); if (lastPay) await showTab(lastPay); });
+    return true;
+  }
   if (msg.type.startsWith("pair-")) return own ? pairing(msg.type) : null;
   if (msg.type === "run-committed") {
     const s = await getStatus();
@@ -940,6 +990,7 @@ const handle = async (msg, tab, own) => {
     return null;
   }
   if (job.early && msg.type === "jibble-failed") { await dropEarly(); await report({ steps: { jibble: { s: "wait", t: "Will try again in a moment" } } }); return null; }
+  if (msg.type === "jibble-note") await patchJob(job.id, { note: msg.text });
   if (msg.type === "jibble-note") await tell(job, { state: "busy", text: msg.text });
   if (msg.type === "jibble-failed") { await endJob(); await tell(job, { state: "failed", text: `${msg.text[0].toUpperCase()}${msg.text.slice(1)}.` }); await front(job.appTab); }
   if (msg.type === "jibble-exported") await finish(job, msg.id);

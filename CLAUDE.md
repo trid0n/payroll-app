@@ -1310,8 +1310,12 @@ the extension, `RUN_UI` is either. The PC's goes page to `bridge.js` to `act` (`
 pairing code and no database. `run.page` is the app's tab; `run.remote` stays for the phone alone, so sign-in clicks,
 zoom and alerts don't happen on the PC.
 
-- **Side by side** (`openBeside`, his pick over Payroller in front): the app 640 wide on the left, Payroller in its own window on the
-  rest, as it stops drawing when covered. The app's window goes back once that window closes. Under 1700 wide, Payroller opens as a tab in front.
+- **Everything stays behind the app** (`mind`). Two windows side by side was tried first; Liam hated the jolting. Payroller and Jibble open as
+  tabs behind it. Chrome stops drawing a tab that is behind, so the `debugger` permission tells Payroller's to act as if it were in front
+  (`Emulation.setFocusEmulationEnabled`), for the whole run. **He agreed to this use on 27 Dec 2026**, on Payroller's own pages only, never a sign-in one (`canShow`).
+- `mind` brings a tab forward only for a sign-in, or Jibble if it is still going 20 seconds after it is needed, then the app again.
+- **If he presses Cancel on Chrome's bar** the run carries on with Payroller in front (`noGrip`), and the app comes forward for questions.
+- Watch live and this share the one hold Chrome allows (`grip`, `hold`, `letGo`). Don't attach the debugger to Payroller's tab any other way.
 - **The visible page only shows the run; the unseen one does the work**, unless the page has a week on it (`sbHolds`). So the
   cog, Undo and theme are locked during a run (`locked`), or a change there would be lost at the commit. Only the one that did the work may commit (`claim`).
 - **By hand must always work** (Liam asked): upload, one at a time, cross-check, commit. The page unlocks and the upload button comes
@@ -1518,7 +1522,7 @@ script's click doesn't count: the box looked full and Payroller said "Required" 
 alone, and `realClick` in `background.js` makes one click in the box. It refuses unless the
 tab is the run's own, the address is exactly Payroller's `/login`, and the run came from the
 phone, and it lets go within 15 seconds. **Don't use it for anything else** without asking. Watch live, below,
-is the one other use he has agreed to.
+and keeping Payroller working behind the app on the PC (`mind`) are the only other uses he has agreed to.
 If a step fails, the phone says to sign in on the PC, and a later code is still asked for.
 
 **The password is always his to enter.** Seen live, 20 Dec 2026: the click worked and the email

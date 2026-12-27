@@ -58,8 +58,8 @@ button. In a hurry, use your phone's hotspot.
 the pin) and press the bird, or press **Run this week's payroll** in the timesheet app. It first checks whether
 Payroller already has that week, and asks before changing it. Then it gets the week from Jibble, loads it here, makes the pay
 run in Payroller, fills it, saves it and commits the week. Sign in if it asks, and answer
-any questions; it carries on by itself. The steps and questions show in the timesheet app, with Payroller
-beside it on a wide screen. Nothing else in the app can be used until it ends. In a week Brytnie works it also sets her 40% tax
+any questions; it carries on by itself. The steps and questions show in the timesheet app, and Payroller
+works in a tab behind it. Leave Chrome's "started debugging this browser" bar alone until it ends. Nothing else in the app can be used until it ends. In a week Brytnie works it also sets her 40% tax
 and saves the pay run a second time. If something looks wrong it stops and says why.
 It never sends payslips or reports STP.
 

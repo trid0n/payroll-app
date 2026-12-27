@@ -8418,7 +8418,7 @@ function RemoteRun({ T, S, onRunning, onCommitted, asked, onAsked, week, weekEnd
   const sendPicks = (all) => send({ type: "answer", for: q.id, value: Object.fromEntries(q.items.map((i) => [i.id, all[i.id]])) });
   const goBack = () => { const n = nextUp < 0 ? q.items.length : nextUp; setPicks((p) => { const rest = { ...p }; delete rest[q.items[n - 1].id]; return rest; }); };
   const small = { all: "unset", boxSizing: "border-box", cursor: "pointer", height: 32, display: "inline-flex", alignItems: "center", fontSize: 13, fontWeight: 500, color: T.text, padding: "0 14px", background: T.accentSoft, border: `1px solid ${T.cardBorder}`, borderRadius: 999 };
-  const toDesktop = (style) => PC_RUN ? <button className="sb-btn-hover" style={style} onClick={() => { askHere({ show: true }).catch(() => {}); }}>Show me that window</button> : <a className="sb-btn-hover" style={{ ...style, textDecoration: "none" }} {...remoteDesktopLink(navigator.userAgent)} onClick={() => { if (wire.current) wire.current.link.say("show"); }}>Open remote desktop</a>;
+  const toDesktop = (style) => PC_RUN ? <button className="sb-btn-hover" style={style} onClick={() => { askHere({ show: true }).catch(() => {}); }}>Show me</button> : <a className="sb-btn-hover" style={{ ...style, textDecoration: "none" }} {...remoteDesktopLink(navigator.userAgent)} onClick={() => { if (wire.current) wire.current.link.say("show"); }}>Open remote desktop</a>;
   const choices = (options, pick) => <div style={{ display: "flex", gap: 10, flexDirection: options.length === 2 && options.every((o) => o.label.length < 16) ? "row" : "column" }}>{options.map((o, n) => <button key={o.value} className="sb-btn-hover" style={{ ...(n ? S.btnSecondary : S.btnPrimary), flex: "1 1 auto", whiteSpace: "normal" }} onClick={() => pick(o.value)}>{o.label}</button>)}</div>;
   const canStop = q && !q.items && q.options && q.options.some((o) => o.label === "Stop");
   const sendingNow = (text) => <div role="status" style={{ minHeight: 48, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 14, color: T.textDim }}>{text}</div>;
@@ -8431,7 +8431,7 @@ function RemoteRun({ T, S, onRunning, onCommitted, asked, onAsked, week, weekEnd
           : <button className="sb-plain" style={small} onClick={() => send({ type: "restart" })}>Start again</button>}
         <button className="sb-plain" style={small} onClick={() => send({ type: "cancel" })}>Cancel run</button>
       </div>}
-      {wrongOnStep ? <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>{!PC_RUN && toDesktop(S.btnSecondary)}<button className="sb-btn-hover" style={S.btnPrimary} onClick={closeProblem}>OK</button></div>
+      {wrongOnStep ? <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>{toDesktop(S.btnSecondary)}<button className="sb-btn-hover" style={S.btnPrimary} onClick={closeProblem}>OK</button></div>
         : needsPC ? toDesktop(S.btnPrimary)
         : answering ? sendingNow(inline && q.items.length > 1 ? "Sending your answers…" : "Sending your answer…")
         : inline ? (nextUp < 0 ? <button className="sb-btn-hover" style={S.btnPrimary} onClick={() => sendPicks(picks)}>Send answers</button> : choices(q.items[nextUp].options || q.options, pickNext))
@@ -8445,7 +8445,7 @@ function RemoteRun({ T, S, onRunning, onCommitted, asked, onAsked, week, weekEnd
   const stepAsk = () => {
     if (wrongOnStep) return { bad: true, need: "Stopped here", title: lost ? "The PC has gone quiet" : status.uncommitted ? "Saved, but not committed" : "Payroll didn't finish", text: wrongText, body: wrongList && <div style={{ marginTop: 10 }}>{wrongList}</div> };
     if (!onStep) return null;
-    if (needsPC) return { need: PC_RUN ? "Needs you" : "Needs you on the PC", title: PC_RUN ? (signIn ? "Sign in" : "Payroller is covered") : signIn ? "Sign in on the PC" : "Check the PC", text: status.text,
+    if (needsPC) return { need: PC_RUN ? "Needs you" : "Needs you on the PC", title: PC_RUN ? (signIn ? "Sign in" : "Payroller is hidden") : signIn ? "Sign in on the PC" : "Check the PC", text: status.text,
       body: <>{status.detail && <div style={{ marginTop: 8, fontSize: 14, lineHeight: 1.45, color: T.textDim, whiteSpace: "pre-line" }}>{status.detail}</div>}{!PC_RUN && pushFault && signIn && <div style={{ marginTop: 8, fontSize: 13, lineHeight: 1.45, color: T.textDim }}>This phone can't be notified once you've signed in: {pushFault}.</div>}{warned(err)}</> };
     if (inline) return { title: /^km::/.test(asked1) ? "Confirm the km" : /^night::/.test(asked1) ? "Confirm the overnight stay" : /^pay-|^\d/.test(asked1) ? "Needs your OK before saving" : "Confirm the public holiday",
       n: nextUp + 1, of: q.items.length, text: nextUp < 0 ? "" : q.items[nextUp].text, done: q.items.length > 1 ? "All answered" : "Answered", body: err ? warned(err) : null };
@@ -8562,7 +8562,7 @@ function RemoteRun({ T, S, onRunning, onCommitted, asked, onAsked, week, weekEnd
           <div style={{ fontSize: 17, fontWeight: 600, textAlign: "center" }}>{lost ? "The PC has gone quiet" : status.uncommitted ? "Saved, but not committed" : "Payroll didn't finish"}</div>
           <div role="alert" style={{ ...line, fontSize: 14.5, color: T.warn, fontWeight: 600, whiteSpace: "pre-line" }}>{wrongText}</div>
           {wrongList}
-          {!PC_RUN && toDesktop(S.btnSecondary)}
+          {toDesktop(S.btnSecondary)}
           <button className="sb-btn-hover" style={S.btnPrimary} onClick={closeProblem}>OK</button>
         </AskBox>
       )}
