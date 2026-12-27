@@ -1314,6 +1314,8 @@ zoom and alerts don't happen on the PC.
   rest, as it stops drawing when covered. The app's window goes back once that window closes. Under 1700 wide, Payroller opens as a tab in front.
 - **The visible page only shows the run; the unseen one does the work**, unless the page has a week on it (`sbHolds`). So the
   cog, Undo and theme are locked during a run (`locked`), or a change there would be lost at the commit. Only the one that did the work may commit (`claim`).
+- **By hand must always work** (Liam asked): upload, one at a time, cross-check, commit. The page unlocks and the upload button comes
+  back if the extension stops answering or a cancel isn't taken in 10 seconds (`stuck`).
 - Tested in Edge with stand-ins for Jibble and Payroller, km question and commit included. **Not yet seen on the real sites.**
 
 Three phases:

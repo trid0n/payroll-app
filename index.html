@@ -5103,6 +5103,7 @@ function App() {
             : undefined}>
             {PC_RUN && nothingImported && <div className={`sb-runpage sb-runpc${remoteRunning ? " sb-running" : ""}`} style={{ width: "100%" }}>{remoteRun}</div>}
             {!IS_PHONE && <div className={PC_RUN ? `sb-byhand${remoteRunning ? " sb-running" : ""}` : `sb-runfold${remoteRunning ? " sb-running" : ""}`} style={PC_RUN ? { display: "grid", gridTemplateRows: remoteRunning ? "0fr" : "1fr" } : undefined}><div style={PC_RUN ? { minHeight: 0 } : undefined}>
+            {PC_RUN && nothingImported && <div style={{ fontSize: 12.5, color: T.textDim, margin: "6px 0 10px" }}>Or do the week by hand</div>}
             <div className="sb-btnrow" style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center", justifyContent: "center", marginTop: nothingImported ? 0 : 12 }}>
               {/* The acknowledgement that the file went in, and the thing that
                   appears to open the card: the tick pops on the pick, and the
@@ -8139,6 +8140,7 @@ window.testSignInAlert = async (say) => {
     return got.wrong ? say(`The PC couldn't send it: ${got.wrong}.`, true) : say("Sent. If no banner showed, check Payroll under Notifications in your phone's Settings, and that Focus or Do Not Disturb is off.");
   } catch (e) { return say("No connection. Try again.", true); }
 };
+const NOT_ANSWERING = "The extension isn't answering. Reload this page to try again, or do the week by hand below.";
 function RemoteRun({ T, S, onRunning, onCommitted, asked, onAsked, week, weekEnd, weekSheets }) {
   const [code, setCode] = useState(() => (PC_RUN ? "here" : readRemoteCode()));
   const [pairingOpen, setPairingOpen] = useState(false);
@@ -8195,7 +8197,7 @@ function RemoteRun({ T, S, onRunning, onCommitted, asked, onAsked, week, weekEnd
             if (s.committed && s.committed !== knownCommit) { await onCommitted(); knownCommit = s.committed; }
           }
         }
-      } catch (e) { if (!old()) setErr(PC_RUN ? "The extension isn't answering. Reload this page." : "No connection."); }
+      } catch (e) { if (!old()) setErr(PC_RUN ? NOT_ANSWERING : "No connection."); }
       if (old()) return;
       window.holdSplash("pc", false);
       tick((n) => n + 1);
@@ -8268,7 +8270,7 @@ function RemoteRun({ T, S, onRunning, onCommitted, asked, onAsked, week, weekEnd
     const ask = { ...msg, id: `${Date.now()}-${Math.random().toString(36).slice(2)}`, at: Date.now() };
     setErr(""); setSent({ id: ask.id, at: ask.at, type: msg.type, for: msg.for }); setTyped(""); setChoice("");
     try { const R = await runLine(); await R.put(code, R.ASK, ask); if (wire.current) wire.current.link.say("ask"); }
-    catch (e) { setSent(null); setErr(PC_RUN ? "The extension isn't answering. Reload this page, then try again." : "That didn't send. Check the internet, then try again."); }
+    catch (e) { setSent(null); setErr(PC_RUN ? NOT_ANSWERING : "That didn't send. Check the internet, then try again."); }
   };
   const pair = async () => {
     setErr("");
@@ -8372,6 +8374,9 @@ function RemoteRun({ T, S, onRunning, onCommitted, asked, onAsked, week, weekEnd
   const lost = !!(status && !status.done && !q && Date.now() - status.at > 10 * 60 * 1000);
   const going = !!(status && !status.done && !lost);
   busy.current = going || (starting && waited < REMOTE_ASK_MS);
+  // An extension that has died or won't cancel must not keep the page locked: the week can still be done by hand (Liam).
+  const stuck = PC_RUN && busy.current && (err === NOT_ANSWERING || (starting && waited > 10000));
+  if (stuck) busy.current = false;
   // Waiting on something only a person at the PC's screen can do.
   const needsPC = !!(status && !status.done && !starting && !q && /sign in|page isn't showing/i.test(status.text));
   const signIn = needsPC && !/isn't showing/i.test(status.text);
