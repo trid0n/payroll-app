@@ -171,11 +171,9 @@ const openHidden = () => inPage(async () => {
   await chrome.storage.session.set({ [HIDDEN]: true, appReadyAt: 0 });
   if (!(await toLive({ type: "app-open" }))) throw new Error("the page didn't answer");
 });
-/* The app's own pages on this PC, not the setup guide. One with a week on it does the work itself, as
-   that week may have been corrected by hand. Any other only shows how the run is going, the same
-   steps and questions as the phone, while the unseen one works. */
+/* The app's own pages on this PC, not the setup guide. They only show how a run is going, the same steps
+   and questions as the phone, while the unseen one works on a fresh copy of the week (Liam). */
 const appPages = async () => (await chrome.tabs.query({ url: `${APP}*` })).filter((t) => new URL(t.url || APP).pathname === "/").sort((a, b) => (b.lastAccessed || 0) - (a.lastAccessed || 0));
-const appWithWeek = async () => { for (const t of await appPages()) if (await chrome.tabs.sendMessage(t.id, { type: "holding" }).catch(() => false)) return t; return null; };
 const showPage = async () => {
   const [open] = await appPages();
   if (open) { await showTab(open.id); return open; }
@@ -187,7 +185,6 @@ const showPage = async () => {
 /* Loaded as the run starts, while Payroller is being looked at, so it isn't waited for
    later. It does nothing until openApp tells it to. */
 const loadAppEarly = async () => {
-  if (await appWithWeek()) return;
   await openHidden().catch(closeHidden);
 };
 const closeHidden = () => inPage(async () => {
@@ -592,7 +589,7 @@ const startRun = async (remote, pressedAt = Date.now(), week = lastWeek(), page 
   await chrome.storage.session.set({ runTabs: [] });
   const run = { id: Date.now(), ...week, phase: "check", steps: [], remote, page };
   // On its Import screen the app locks itself for the run. A rate changed part-way would be lost when the week commits.
-  for (const t of await appPages()) toApp(t.id, { type: "showRun" });
+  if (!remote) for (const t of await appPages()) toApp(t.id, { type: "showRun" });
   await openPayRuns(run);
   poll();
   await Promise.all([fetchEarly(run).catch(() => {}), loadAppEarly()]);
@@ -604,25 +601,16 @@ chrome.action.onClicked.addListener(() => inTurn(async () => {
 }));
 
 const openApp = async (run) => {
-  const open = await appWithWeek();
-  const next = { ...run, phase: "app", appTab: open ? open.id : HIDDEN, steps: [] };
+  const next = { ...run, phase: "app", appTab: HIDDEN, steps: [] };
   await setRun(next);
-  if (!open) {
-    chrome.alarms.create("app-loads", { delayInMinutes: 0.5 });
-    const { appReadyAt } = await chrome.storage.session.get("appReadyAt");
-    // Loaded long ago, its figures may have been changed somewhere else since.
-    if (await appIsHidden() && await pageIsOpen() && (!appReadyAt || Date.now() - appReadyAt < APP_FRESH_MS)) {
-      if (!appReadyAt) return undefined; // nearly there: it asks for the week once it has loaded
-      if (await toApp(HIDDEN, { type: "auto", week: weekOf(next) })) return setRun({ ...next, steps: ["app"] });
-    }
-    return openHidden().catch(() => moveToTab(next));
+  chrome.alarms.create("app-loads", { delayInMinutes: 0.5 });
+  const { appReadyAt } = await chrome.storage.session.get("appReadyAt");
+  // Loaded long ago, its figures may have been changed somewhere else since.
+  if (await appIsHidden() && await pageIsOpen() && (!appReadyAt || Date.now() - appReadyAt < APP_FRESH_MS)) {
+    if (!appReadyAt) return undefined; // nearly there: it asks for the week once it has loaded
+    if (await toApp(HIDDEN, { type: "auto", week: weekOf(next) })) return setRun({ ...next, steps: ["app"] });
   }
-  await closeHidden();
-  const tab = open;
-  // No answer at all is a tab from before the extension was last updated.
-  const started = await chrome.tabs.sendMessage(tab.id, { type: "auto", week: weekOf(next) }).catch(() => null);
-  if (started === null) return chrome.tabs.reload(tab.id);
-  if (started) await setRun({ ...next, steps: ["app"] });
+  return openHidden().catch(() => moveToTab(next));
 };
 const weekOf = (run) => ({ from: run.from, to: run.to, approved: !!run.approved });
 
@@ -863,14 +851,12 @@ const handleRun = async (msg, tab) => {
       return true;
     }
     if (msg.type === "run-pay") {
-      const unused = !!(await getJob())?.early; // the app had the week already
       await dropEarly();
       const { week } = await chrome.storage.local.get("week");
       const working = (week?.people || []).filter((p) => p.works), taxed = working.find((p) => p.flatTax);
       await report({ text: "Opening the pay run…", question: null, steps: (old) => ({
         ...reach("fill", { t: "Opening the pay run…" })(old),
         app: { s: "done", t: working.length ? `${working.length} people worked` : "" },
-        ...(unused ? { jibble: { s: "skip", t: "Not needed, the week was already open" } } : {}),
         ...(taxed ? { tax: { s: "wait", name: taxed.names[0].split(" ")[0] } } : {}),
       }) });
       const next = { ...run, phase: "fill", steps: [] };

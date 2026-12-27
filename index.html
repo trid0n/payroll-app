@@ -832,6 +832,7 @@ const IGNORED_NAME = "__ignored__";
 // aliases object, and there is no screen for editing it.
 const DEFAULT_ALIASES = {
   "ethan fowles": "jake-fowles",
+  "ethan": "jake-fowles", // the same person, however Payroller spells the rest (Liam)
   "tristen": "tristan-holland",
   "karen webb": "karren-web",
   "mj butler": "melanie-j-butler",
@@ -3606,8 +3607,6 @@ function App() {
      always asks for the Saturday-to-Friday week that finished last, the one payroll
      is run for, and what comes back goes through the same import as a file. */
   const canFetchJibble = document.documentElement.dataset.sbJibble === "1";
-  // For the extension: a page with a week on it does the work of a run itself.
-  useEffect(() => { document.documentElement.dataset.sbHolds = shifts.length ? "1" : ""; }, [shifts.length]);
   const [jibble, setJibble] = useState(null); // { state: "busy" | "failed", text }
   const jibbleWeekTo = lastCompletedWeekEnd(localTodayISO());
   const jibbleWeekFrom = addDaysISO(jibbleWeekTo, -6);
@@ -3622,7 +3621,6 @@ function App() {
      stops, saying why, on anything that would put wrong figures in a pay run nobody
      is looking at. The effect that moves it along is below sendToPayroller. */
   const [auto, setAuto] = useState(null); // { state: "running" | "asking" | "stopped" | "sent", text, week, landed }
-  const refetchAuto = useRef(false);
   const stopAuto = (text, chosen) => { // chosen: they said stop, so there's nothing to look into
     setAuto({ state: "stopped", text });
     window.postMessage({ source: "sb-timesheet", type: "autoEnd", chosen, text: `Stopped: ${text}` }, window.location.origin);
@@ -3638,10 +3636,9 @@ function App() {
       setAuto({ state: "asking", week, text: `${formatWeekRange(week.from, week.to)} is already committed here. Carry on and update it?` });
       return;
     }
-    // A week already on screen may have been corrected by hand, so it is used as it
-    // is, unless the last run stopped on something that had to be fixed in Jibble.
-    if (shifts.length === 0 || refetchAuto.current) { resetImport(); fetchJibble(week.to); }
-    refetchAuto.current = false;
+    // Always fetched again, never what is on screen, as it may have changed in Jibble since (Liam).
+    resetImport();
+    fetchJibble(week.to);
     setAuto({ state: "running", week });
   };
 
@@ -3934,10 +3931,10 @@ function App() {
       if (ev.data.type === "saved") { commitSavedRef.current(ev.data); return; }
       // Cancelled from the phone. The next run gets the week afresh and asks again, as a
       // wrong answer may be why it was cancelled.
-      if (ev.data.type === "autoStop") { setJibble(null); refetchAuto.current = true; setAuto((a) => a && { state: "stopped", text: "cancelled from the phone." }); return; }
+      if (ev.data.type === "autoStop") { setJibble(null); setAuto((a) => a && { state: "stopped", text: "cancelled from the phone." }); return; }
       // Committed out of sight, so this page's figures are old now. Until they are in, saving is refused.
       if (ev.data.type === "refresh") { takeInCommit().catch(() => setSaveErr("A week was just committed, and this page couldn't load it. Reload the page.")); return; }
-      if (ev.data.type === "showRun") { if (PC_RUN) { setActiveTab("sec-import"); setNavMoreOpen(false); } return; }
+      if (ev.data.type === "showRun") { if (PC_RUN) { setActiveTab("sec-import"); setNavMoreOpen(false); resetImport(); setAuto(null); } return; }
       if (ev.data.type === "answer") { answerRef.current(ev.data.id, ev.data.value); return; }
       if (ev.data.type === "auto") { startAutoRef.current(ev.data.week); return; }
       if (ev.data.type) return;
@@ -3959,7 +3956,6 @@ function App() {
     // Every shift, not just the first and last: one stray date is enough to stop.
     const stray = shifts.find((s) => s.dateISO < auto.week.from || s.dateISO > auto.week.to);
     if (stray) {
-      refetchAuto.current = true;
       stopAuto(`The shifts here aren't all from ${formatWeekRange(auto.week.from, auto.week.to)} (${stray.name} has one on ${formatWeekRange(stray.dateISO, stray.dateISO).split(" - ")[0]}). Press the button again to fetch the right week.`);
       return;
     }
@@ -4031,7 +4027,7 @@ function App() {
       return;
     }
     if (id.startsWith("gap::")) {
-      if (value === "no") { refetchAuto.current = true; stopAuto("nothing was changed.", true); }
+      if (value === "no") stopAuto("nothing was changed.", true);
       else if (value === "yes") setAuto({ ...auto, gap: null, ok: { ...auto.ok, [auto.gap.kind]: true } });
       else { setAuto({ state: "running", week: auto.week }); resetImport(); fetchJibble(auto.week.to); }
       return;

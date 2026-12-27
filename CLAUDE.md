@@ -1316,7 +1316,7 @@ zoom and alerts don't happen on the PC.
 - `mind` brings a tab forward only for a sign-in, or Jibble if it is still going 20 seconds after it is needed, then the app again.
 - **If he presses Cancel on Chrome's bar** the run carries on with Payroller in front (`noGrip`), and the app comes forward for questions.
 - Watch live and this share the one hold Chrome allows (`grip`, `hold`, `letGo`). Don't attach the debugger to Payroller's tab any other way.
-- **The visible page only shows the run; the unseen one does the work**, unless the page has a week on it (`sbHolds`). So the
+- **The visible page only shows the run; the unseen one does the work.** So the
   cog, Undo and theme are locked during a run (`locked`), or a change there would be lost at the commit. Only the one that did the work may commit (`claim`).
 - **By hand must always work** (Liam asked): upload, one at a time, cross-check, commit. The page unlocks and the upload button comes
   back if the extension stops answering or a cancel isn't taken in 10 seconds (`stuck`).
@@ -1338,7 +1338,7 @@ Three phases:
    Not seen live: editing a reported week, and what its row says once it is saved.
 2. **app** - the app works **in an unseen page**, see below. The pay maths lives in the
    app, so it has to be loaded somewhere: don't copy the engine into the extension.
-   A week already on screen is used as it is, since it may have been corrected by hand.
+   **Every run gets the week from Jibble again** (Liam asked), never one already on screen or from an earlier run. Changes made by hand only go in with Send to Payroller.
 3. **fill** - the list is loaded afresh, then either Edit on the existing pay run
    (`openExisting`) or New pay run and Create, once (`openNew`).
 
@@ -1350,7 +1350,7 @@ it, so there is still one copy of the pay rules.
   goes through `live.js`. Never pass `HIDDEN` to a `chrome.tabs` call.
 - Chrome allows one offscreen page, so Watch live shares it. It closes only once neither needs
   it (`dropPage`); open and close only inside `inPage`.
-- **A real tab is used instead** (`moveToTab`) when one is already open with a week on it, when the page hasn't
+- **A real tab is used instead** (`moveToTab`) when the page hasn't
   loaded within half a minute, and when the app stops a run from the phone, so the shifts can be seen. It
   carries on with the Jibble file it already has. A run from the phone asks only on the phone.
 - It stays until the week is committed, then goes. A failed save is tried four more times; after
