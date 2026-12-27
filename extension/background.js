@@ -36,7 +36,9 @@ const start = async (from, to, appTab) => {
   await endJob();
   if (old?.tab) await chrome.tabs.remove(old.tab).catch(() => {});
   // In front, because a login may be needed and Chrome slows down a hidden page.
-  await openJibble({ from, to, appTab }, { active: true });
+  // Beside the app during a run, not over it.
+  const pay = await chrome.tabs.get((await getRun())?.payTab || -1).catch(() => null);
+  await openJibble({ from, to, appTab }, { active: true, ...(pay ? { windowId: pay.windowId } : {}) });
 };
 const openJibble = async (job, where) => {
   const tab = await chrome.tabs.create({ url: "about:blank", ...where });
@@ -167,10 +169,51 @@ const openHidden = () => inPage(async () => {
   await chrome.storage.session.set({ [HIDDEN]: true, appReadyAt: 0 });
   if (!(await toLive({ type: "app-open" }))) throw new Error("the page didn't answer");
 });
+/* The app's own pages on this PC, not the setup guide. One with a week on it does the work itself, as
+   that week may have been corrected by hand. Any other only shows how the run is going, the same
+   steps and questions as the phone, while the unseen one works. */
+const appPages = async () => (await chrome.tabs.query({ url: `${APP}*` })).filter((t) => new URL(t.url || APP).pathname === "/").sort((a, b) => (b.lastAccessed || 0) - (a.lastAccessed || 0));
+const appWithWeek = async () => { for (const t of await appPages()) if (await chrome.tabs.sendMessage(t.id, { type: "holding" }).catch(() => false)) return t; return null; };
+const showPage = async () => {
+  const [open] = await appPages();
+  if (open) { await showTab(open.id); return open; }
+  const { tab, go } = await openAppTab(true);
+  await go();
+  return tab;
+};
+
+/* A run started at the PC puts Payroller in a window of its own beside the app (Liam's pick, on a
+   3440 wide screen), as it stops drawing when it is covered. When that window has gone, the app's
+   goes back to how it was. On a smaller screen Payroller opens as a tab in front, as it always did. */
+const SIDE = 640, ROOM = 1700; // the app's width, and the narrowest screen that leaves Payroller enough
+const openBeside = async (pageId) => {
+  const page = await chrome.tabs.get(pageId).catch(() => null), win = page && await chrome.windows.get(page.windowId).catch(() => null);
+  if (!win) return null;
+  const x = win.left + win.width / 2, y = win.top + win.height / 2;
+  const screens = (await chrome.system.display.getInfo()).map((d) => d.workArea);
+  const area = screens.find((a) => x >= a.left && x < a.left + a.width && y >= a.top && y < a.top + a.height) || screens[0];
+  if (!area || area.width < ROOM) return null;
+  const { split } = await chrome.storage.session.get("split");
+  const was = split?.win === win.id ? split : { win: win.id, state: win.state, left: win.left, top: win.top, width: win.width, height: win.height };
+  await chrome.tabs.update(pageId, { active: true });
+  if (win.state !== "normal") await chrome.windows.update(win.id, { state: "normal" });
+  await chrome.windows.update(win.id, { left: area.left, top: area.top, width: SIDE, height: area.height });
+  const pay = await chrome.windows.create({ url: "about:blank", left: area.left + SIDE, top: area.top, width: area.width - SIDE, height: area.height });
+  await chrome.storage.session.set({ split: { ...was, pay: pay.id } });
+  return pay.tabs[0];
+};
+chrome.windows.onRemoved.addListener(async (id) => {
+  const { split } = await chrome.storage.session.get("split");
+  if (split?.pay !== id) return;
+  await chrome.storage.session.remove("split");
+  const { win, state, left, top, width, height } = split;
+  await chrome.windows.update(win, state === "normal" ? { left, top, width, height } : { state }).catch(() => {});
+});
+
 /* Loaded as the run starts, while Payroller is being looked at, so it isn't waited for
    later. It does nothing until openApp tells it to. */
 const loadAppEarly = async () => {
-  if ((await chrome.tabs.query({ url: `${APP}*` })).length) return;
+  if (await appWithWeek()) return;
   await openHidden().catch(closeHidden);
 };
 const closeHidden = () => inPage(async () => {
@@ -203,12 +246,12 @@ const commitInTab = async () => {
   await closeHidden();
   if (!saved) return;
   await chrome.storage.local.set({ saved: { ...saved, claimedAt: 0 } }); // an app that is open sees this and takes it
-  const [open] = await chrome.tabs.query({ url: `${APP}*` });
-  if (!open) await (await openAppTab(true)).go();
+  if (!(await appPages()).length) await (await openAppTab(true)).go();
 };
 const CLAIM_MS = 60000; // then whoever took it must have gone, so it can be taken again
 let claiming = Promise.resolve();
-const claim = () => (claiming = claiming.catch(() => {}).then(async () => {
+const claim = (tab) => (claiming = claiming.catch(() => {}).then(async () => {
+  if (tab !== HIDDEN && await appIsHidden()) return null; // the one that did the work commits it
   const { saved } = await chrome.storage.local.get("saved");
   if (!saved || Date.now() - (saved.claimedAt || 0) < CLAIM_MS) return null;
   await chrome.storage.local.set({ saved: { ...saved, claimedAt: Date.now() } });
@@ -301,7 +344,7 @@ const reach = (key, now = {}) => (steps) => {
 const stopped = async (text, detail = "") => { await endRun(); await closeHidden(); await report({ text, detail, question: null, done: true, ok: false }); };
 
 /* Once the week is saved and committed, the Jibble and Payroller tabs the run opened are closed
-   (Liam). Straight after a run from the phone; one started at the PC leaves a moment to read how it went. Each page is asked
+   (Liam). How it went is on the app's page and the phone. Each page is asked
    first, and Payroller's says no if it has been used since. A run that went wrong keeps its tabs. */
 const keepTab = async (id) => {
   if (!(await getRun())) return;
@@ -311,10 +354,10 @@ const keepTab = async (id) => {
 const closeSoon = async () => {
   const { done, ok, committed } = await getStatus();
   if (!done || !ok || !committed || await getRun()) return;
-  const { runTabs = [], closing = [], runRemote } = await chrome.storage.session.get(["runTabs", "closing", "runRemote"]);
+  const { runTabs = [], closing = [] } = await chrome.storage.session.get(["runTabs", "closing"]);
   if (!runTabs.length) return;
   await chrome.storage.session.set({ runTabs: [], closing: [...closing, ...runTabs] });
-  setTimeout(() => inTurn(closeTabs), runRemote ? 2000 : 10000);
+  setTimeout(() => inTurn(closeTabs), 2000);
   chrome.alarms.create("tabs-close", { delayInMinutes: 0.5 }); // in case this script is put to sleep first
 };
 const closeTabs = async () => {
@@ -343,14 +386,15 @@ const cancelRun = async () => {
   if (job?.appTab === run.appTab) { await endJob(); await chrome.tabs.remove(job.tab).catch(() => {}); }
   await toApp(run.appTab, { type: "autoStop" });
 };
-const act = async (m) => {
+// page is the app's own tab on this PC, when that is where it was pressed. Otherwise it was the phone.
+const act = async (m, page = null) => {
   if (m.type === "push-test") { testNudge(m).catch(() => {}); return; } // not waited for
   if (m.type === "start") {
     if (await liveTab()) return report({ seen: m.id });
     // The phone names the week it showed, so a clock that differs can't run another one.
     if (m.early && m.early !== thisWeek().to) return report({ seen: m.id, run: true, text: "Not started: the phone and the PC don't agree on the week.", detail: "", question: null, steps: null, done: true, ok: false });
     await report({ seen: m.id });
-    return startRun(true, m.at, m.early ? thisWeek() : lastWeek());
+    return startRun(!page, m.at, m.early ? thisWeek() : lastWeek(), page);
   }
   if (m.type === "cancel" || m.type === "restart") {
     const run = await getRun();
@@ -362,10 +406,11 @@ const act = async (m) => {
     await cancelRun();
     if (m.type === "cancel") {
       await report({ seen: m.id, text: "Cancelled. Nothing was saved.", detail: "", question: null, done: true, ok: false });
+      if (run.page) return chrome.tabs.remove(run.payTab).catch(() => {});
       return chrome.tabs.update(run.payTab, { url: PAY_RUNS }).catch(() => {});
     }
     await report({ seen: m.id });
-    await startRun(true, m.at, run ? { from: run.from, to: run.to } : lastWeek());
+    await startRun(!page, m.at, run ? { from: run.from, to: run.to } : lastWeek(), page);
     return run && chrome.tabs.remove(run.payTab).catch(() => {}); // after the new one, or Chrome could close with its last tab
   }
   const { question } = await getStatus();
@@ -403,8 +448,8 @@ const poll = async () => {
    whether the PC is there and hear back straight away. If it can't be held, the half-minute
    alarm does the same jobs. */
 const showWaiting = async () => {
-  const tab = (await getRun())?.remote && await liveTab();
-  if (tab && tab !== HIDDEN) await toFront(tab);
+  const run = await getRun(), tab = run && await liveTab();
+  if (tab && tab !== HIDDEN) await (run.remote ? toFront : showTab)(tab);
 };
 let line = null;
 const holdLine = async () => {
@@ -471,7 +516,7 @@ const signedIn = async (text) => {
 const askCode = async (q, run) => {
   endMail();
   await signedIn("Password accepted. Getting the code…");
-  const askPhone = async () => { if (run.remote) { await report({ question: q }); poll(); } };
+  const askPhone = async () => { await report({ question: q }); poll(); };
   const code = q.mail && await getMailPair();
   if (!code) return askPhone();
   const mine = mail = { q, timers: [], answered: false, shown: false };
@@ -542,7 +587,7 @@ const thisWeek = () => {
 };
 const openPayRuns = async (run) => {
   // Started from the phone, there may be no Chrome window open at all.
-  const pay = await chrome.tabs.create({ url: "about:blank", active: true })
+  const pay = (run.page && await openBeside(run.page).catch(() => null)) || await chrome.tabs.create({ url: "about:blank", active: true })
     .catch(async () => (await chrome.windows.create({ url: "about:blank" })).tabs[0]);
   await setRun({ ...run, payTab: pay.id });
   await keepTab(pay.id);
@@ -561,27 +606,27 @@ const liveTab = async () => {
   await closeHidden();
   return null;
 };
-const startRun = async (remote, pressedAt = Date.now(), week = lastWeek()) => {
+const startRun = async (remote, pressedAt = Date.now(), week = lastWeek(), page = null) => {
   await closeHidden(); // one may still be waiting to commit; the week is kept and offered again
   chrome.power.requestKeepAwake("display"); // Payroller only draws its page while the screen is on
   await report({ run: true, text: "Looking at Payroller…", detail: "", question: null, done: false, ok: false, uncommitted: false, committed: 0, same: false, result: "", startedAt: Math.min(pressedAt, Date.now()), weekEnd: week.to, live: true,
     steps: () => ({ pay: { s: "now", t: "Opening it on the PC…" }, jibble: { s: "now", t: "Opening it on the PC…" }, app: { s: "wait" }, fill: { s: "wait" }, save: { s: "wait" }, commit: { s: "wait" } }) });
-  await chrome.storage.session.set({ runTabs: [], runRemote: !!remote });
-  const run = { id: Date.now(), ...week, phase: "check", steps: [], remote };
+  await chrome.storage.session.set({ runTabs: [] });
+  const run = { id: Date.now(), ...week, phase: "check", steps: [], remote, page };
+  // On its Import screen the app locks itself for the run. A rate changed part-way would be lost when the week commits.
+  for (const t of await appPages()) toApp(t.id, { type: "showRun" });
   await openPayRuns(run);
   poll();
   await Promise.all([fetchEarly(run).catch(() => {}), loadAppEarly()]);
 };
 chrome.action.onClicked.addListener(() => inTurn(async () => {
-  // Already going: show the tab it is up to, never a second one alongside.
-  const tab = await liveTab();
-  if (tab) return showTab(tab === HIDDEN ? await moveToTab(await getRun()) : tab);
-  await startRun(false);
+  // Already going: show how it is going, never a second one alongside.
+  const page = await showPage();
+  if (!(await liveTab())) await startRun(false, Date.now(), lastWeek(), page.id);
 }));
 
 const openApp = async (run) => {
-  // An app tab that is already open is used, so two copies never save over each other.
-  const [open] = await chrome.tabs.query({ url: `${APP}*` });
+  const open = await appWithWeek();
   const next = { ...run, phase: "app", appTab: open ? open.id : HIDDEN, steps: [] };
   await setRun(next);
   if (!open) {
@@ -740,9 +785,10 @@ const handleRun = async (msg, tab) => {
   }
   if (!run) return false;
   if (tab.id === run.appTab && run.phase === "app") {
-    if (tab.id === HIDDEN && msg.type === "run-look") { if (!run.remote) await moveToTab(run); return true; } // the phone can answer it
+    if (tab.id === HIDDEN && msg.type === "run-look") { if (!run.remote) await showPage(); return true; } // asked on the app's page, or the phone
     if (tab.id === HIDDEN && msg.type === "run-end") {
       if (msg.chosen) { await stopped(msg.text); return true; }
+      if (!run.remote) { await stopped(msg.text); await showPage(); return true; }
       // It has to be seen. With the week in hand, a tab goes over it again and stops at
       // the same place with the shifts on screen. Without it, a tab just says why.
       if ((await chrome.storage.session.get("csv")).csv) { await moveToTab(run); return true; }
@@ -839,6 +885,13 @@ const handleRun = async (msg, tab) => {
 
 const handle = async (msg, tab, own) => {
   if (msg.type === "live-gone") { if (own) await endLive(); return null; }
+  // The app's page on this PC, asking what the phone asks but without the database or a pairing code.
+  if (msg.type === "page-run") {
+    if (!tab || tab.id === HIDDEN || !tab.url?.startsWith(APP)) return null;
+    if (msg.m) { inTurn(() => act(msg.m, tab.id)); return true; } // not waited for: how it goes is in the status
+    return { status: { done: true, text: "", ...(await getStatus()) }, alive: { at: Date.now(), early: true, weeks: (await chrome.storage.local.get("payWeeks")).payWeeks || {} } };
+  }
+  if (msg.type === "page-show") { inTurn(showWaiting); return true; }
   if (msg.type.startsWith("pair-")) return own ? pairing(msg.type) : null;
   if (msg.type === "run-committed") {
     const s = await getStatus();
@@ -863,7 +916,7 @@ const handle = async (msg, tab, own) => {
     if (JSON.stringify(next) !== JSON.stringify(payWeeks)) { await chrome.storage.local.set({ payWeeks: next }); beat().catch(() => {}); }
     return true;
   }
-  if (msg.type === "app-claim") return claim();
+  if (msg.type === "app-claim") return claim(tab?.id);
   if (msg.type === "open-chrome") {
     const url = { extensions: `chrome://extensions/?id=${chrome.runtime.id}`, system: "chrome://settings/system" }[msg.page];
     return !!url && !!(await chrome.tabs.create({ url }));

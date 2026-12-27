@@ -55,11 +55,11 @@ for about 10 minutes, then sign in again. Don't use the router's pinhole Reset
 button. In a hurry, use your phone's hotspot.
 
 **Doing the whole week with one button:** pin the extension (puzzle icon in Chrome, then
-the pin) and press the bird. It first checks whether
+the pin) and press the bird, or press **Run this week's payroll** in the timesheet app. It first checks whether
 Payroller already has that week, and asks before changing it. Then it gets the week from Jibble, loads it here, makes the pay
 run in Payroller, fills it, saves it and commits the week. Sign in if it asks, and answer
-any questions; it carries on by itself. The timesheet app works out of sight, and only opens in
-a tab if it has a question or something stopped it. In a week Brytnie works it also sets her 40% tax
+any questions; it carries on by itself. The steps and questions show in the timesheet app, with Payroller
+beside it on a wide screen. Nothing else in the app can be used until it ends. In a week Brytnie works it also sets her 40% tax
 and saves the pay run a second time. If something looks wrong it stops and says why.
 It never sends payslips or reports STP.
 

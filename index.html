@@ -2726,7 +2726,9 @@ function App() {
     window.postMessage({ source: "sb-timesheet", type: "officialLook" }, location.origin);
   };
 
+  const lockedRef = useRef(false);
   const undo = useCallback(() => {
+    if (lockedRef.current) return;
     setUndoStack((prev) => {
       if (prev.length === 0) { setUndoMsg("Nothing to undo"); setTimeout(() => setUndoMsg(""), 2000); return prev; }
       const snapshot = prev[prev.length - 1];
@@ -3604,6 +3606,8 @@ function App() {
      always asks for the Saturday-to-Friday week that finished last, the one payroll
      is run for, and what comes back goes through the same import as a file. */
   const canFetchJibble = document.documentElement.dataset.sbJibble === "1";
+  // For the extension: a page with a week on it does the work of a run itself.
+  useEffect(() => { document.documentElement.dataset.sbHolds = shifts.length ? "1" : ""; }, [shifts.length]);
   const [jibble, setJibble] = useState(null); // { state: "busy" | "failed", text }
   const jibbleWeekTo = lastCompletedWeekEnd(localTodayISO());
   const jibbleWeekFrom = addDaysISO(jibbleWeekTo, -6);
@@ -3933,6 +3937,7 @@ function App() {
       if (ev.data.type === "autoStop") { setJibble(null); refetchAuto.current = true; setAuto((a) => a && { state: "stopped", text: "cancelled from the phone." }); return; }
       // Committed out of sight, so this page's figures are old now. Until they are in, saving is refused.
       if (ev.data.type === "refresh") { takeInCommit().catch(() => setSaveErr("A week was just committed, and this page couldn't load it. Reload the page.")); return; }
+      if (ev.data.type === "showRun") { if (PC_RUN) { setActiveTab("sec-import"); setNavMoreOpen(false); } return; }
       if (ev.data.type === "answer") { answerRef.current(ev.data.id, ev.data.value); return; }
       if (ev.data.type === "auto") { startAutoRef.current(ev.data.week); return; }
       if (ev.data.type) return;
@@ -4565,6 +4570,9 @@ function App() {
   const fySheets = useMemo(() => committedSheets.filter((s) => fyOfISO(s.dateFrom) === exportFY), [committedSheets, exportFY]);
   const fyKmTotals = useMemo(() => kmTotalsForFY(exportFY), [committedSheets, exportFY, roster]);
 
+  // Anything changed on the PC mid-run would be lost, as the unseen page commits with the figures it loaded.
+  const locked = PC_RUN && remoteRunning;
+  lockedRef.current = locked;
   const remoteRun = (
     <RemoteRun T={T} S={S} onRunning={setRemoteRunning} onCommitted={takeInCommit}
       asked={askRun} onAsked={() => { setAskRun(0); reminderAnswered(); }} week={formatWeekRange(jibbleWeekFrom, jibbleWeekTo)}
@@ -4826,6 +4834,14 @@ function App() {
            middle (Liam), so the title can sit
            centred. Once there isn't room for both across, drop them back into normal
            flow rather than letting them overlap the title. */
+        ${PC_RUN ? RUN_CSS : ""}
+        /* On the PC it sits in the card, over the two buttons for doing a week by hand, and stops growing
+           before the steps get too far apart. Outside a phone the header stays, but nothing in it can be used mid-run. */
+        .sb-runpc { padding: 4px 8px 0 !important; min-height: min(640px, calc(100dvh - 330px)); display: flex; flex-direction: column; }
+        .sb-runpc.sb-running { min-height: min(760px, calc(100dvh - 250px)); }
+        .sb-byhand { transition: grid-template-rows 0.45s cubic-bezier(.4,0,.2,1), opacity 0.3s ease, visibility 0.45s; }
+        .sb-byhand.sb-running { grid-template-rows: 0fr; opacity: 0; visibility: hidden; } .sb-byhand.sb-running > div { overflow: hidden; }
+        .sb-locked { opacity: 0.35; pointer-events: none; transition: opacity 0.3s ease; }
         @media (max-width: 1080px) {
           .sb-headeractions {
             position: static !important; transform: none !important; max-width: none !important; text-align: center !important;
@@ -4855,20 +4871,7 @@ function App() {
           .sb-btnrow > input::-webkit-date-and-time-value { text-align: center; }
           .sb-labeled input { text-align: center; }
           .sb-rosterbtns { justify-content: center; }
-          /* The payroll screen fills the phone: the screen less the header with its tabs folded, so opening
-             them doesn't move it. An iPhone's home bar sits over the bottom once it is on the Home Screen. */
-          .sb-runpage { box-sizing: border-box; min-height: calc(100dvh - 60px); padding: 20px 20px 14px !important; transition: min-height 0.45s cubic-bezier(.4,0,.2,1); }
-          .sb-runpage.sb-running { min-height: calc(100dvh - 13px); }
-          @media (display-mode: standalone) { .sb-runpage { padding-bottom: 34px !important; } }
-          .sb-full { flex: 1 0 auto; }
-          .sb-runfoot { width: 100%; margin-top: auto; display: flex; flex-direction: column; align-items: center; gap: 6px; }
-          .sb-runfoot button:not(.sb-plain), .sb-runfoot a { box-sizing: border-box; width: 100%; min-height: 48px; justify-content: center; font-size: 15px !important; font-weight: 600 !important; border-radius: 12px !important; }
-          .sb-answer { width: 100%; }
-          .sb-runfoot:has(.sb-answer) { position: sticky; bottom: 14px; z-index: 2; }
-          @media (display-mode: standalone) { .sb-runfoot:has(.sb-answer) { bottom: 34px; } }
-          .sb-runfoot button:active { transform: scale(0.98); }
-          .sb-steplist, .sb-steplist > div:first-child, .sb-steplist ol { flex: 1 0 auto; display: flex; flex-direction: column; }
-          .sb-steplist li { flex: 1 0 auto; } .sb-steplist li:last-child { flex: 0 0 auto; }
+          ${IS_PHONE ? RUN_CSS : ""}
           /* The wide columns pushed the dates and the km off either side. */
           .sb-kmweek > button:first-child { grid-template-columns: 1fr auto 1fr !important; column-gap: 8px !important; padding: 9px 36px 6px !important; }
           .sb-kmfy > :first-child { align-self: center; }
@@ -4896,7 +4899,7 @@ function App() {
           </div>
           {/* On a phone the corners: the PC's state, put here by RemoteRun, and the cog (Liam). */}
           {IS_PHONE && <div id="sb-pcslot" style={{ position: "absolute", top: 0, left: 0, height: 31, display: "flex", alignItems: "center" }} />}
-          <div className={IS_PHONE ? undefined : "sb-headeractions"} style={{ position: "absolute", ...(IS_PHONE ? { top: 0 } : { top: "50%", transform: "translateY(-50%)" }), right: 0, display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+          <div className={IS_PHONE ? undefined : `sb-headeractions${locked ? " sb-locked" : ""}`} inert={locked ? "" : undefined} style={{ position: "absolute", ...(IS_PHONE ? { top: 0 } : { top: "50%", transform: "translateY(-50%)" }), right: 0, display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
             {/* The tabs live behind this cog, beside Undo (Liam). Half a turn each way,
                 so opening and closing read as one movement and its undo. Filled while
                 you are on any tab but Import with the row folded, so the header still
@@ -4924,7 +4927,7 @@ function App() {
             the header (see navSlide); it stays open until
             the cog is pressed again — picking a tab, Import included, never folds
             it. Closed it takes no space at all. */}
-        <div className="sb-nav" id="sb-tab-top" style={{ maxWidth: 1440, margin: "0 auto", height: navRow ? undefined : 0, overflow: "hidden", visibility: navRow ? "visible" : "hidden" }}>
+        <div className={`sb-nav${locked ? " sb-locked" : ""}`} inert={locked ? "" : undefined} id="sb-tab-top" style={{ maxWidth: 1440, margin: "0 auto", height: navRow ? undefined : 0, overflow: "hidden", visibility: navRow ? "visible" : "hidden" }}>
           <div>
             <div style={{ display: "flex", justifyContent: "center", gap: 6, flexWrap: "wrap", padding: "20px 0 2px" }}>
               {NAV_ITEMS.map((n) => (
@@ -4933,7 +4936,7 @@ function App() {
               ))}
               <a href="/guide.html" onClick={openGuide} className="sb-navpill" tabIndex={navMoreOpen ? 0 : -1} style={{ ...navPill(activeTab === "sec-guide"), textDecoration: "none" }}>Setup guide</a>
               {/* RemoteRun puts the early run in here, off the main page so it can't be pressed by accident (Liam). */}
-              {IS_PHONE && <div id="sb-earlyslot" style={{ display: "contents" }} />}
+              {RUN_UI && <div id="sb-earlyslot" style={{ display: "contents" }} />}
             </div>
           </div>
         </div>
@@ -4957,7 +4960,7 @@ function App() {
             `holidayYearPrompt`. There is no dismiss: a public holiday priced as an
             ordinary day is a silent underpayment, so this is the one thing in here
             that keeps asking. */}
-        {holidayYearPrompt && !newHolidays.rows.some((h) => h.date.startsWith(String(holidayYearPrompt.year))) && (
+        {holidayYearPrompt && !locked && !newHolidays.rows.some((h) => h.date.startsWith(String(holidayYearPrompt.year))) && (
           <div className="sb-card" style={{ ...S.cardStyle, border: `1px solid ${T.warn}66`, background: T.warnSoft,
                                             display: "flex", alignItems: "center", justifyContent: "center", gap: 16, flexWrap: "wrap" }}>
             <AlertTriangle size={22} style={{ color: T.warn, flexShrink: 0 }} />
@@ -4979,7 +4982,7 @@ function App() {
           </div>
         )}
 
-        {pendingNow && (
+        {pendingNow && !locked && (
           <div className="sb-card" style={{ ...S.cardStyle, border: `1px solid ${T.warn}66`, background: T.warnSoft, display: "flex", alignItems: "center", justifyContent: "center", gap: 16, flexWrap: "wrap" }}>
             <div style={{ fontSize: 13, color: T.text, maxWidth: 620 }}>
               <strong style={{ color: T.warn }}>{pendingNow.join(", ")} has no official date yet.</strong>{" "}
@@ -5098,7 +5101,8 @@ function App() {
           <div style={nothingImported
             ? { display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 14 }
             : undefined}>
-            {!IS_PHONE && <div className={`sb-runfold${remoteRunning ? " sb-running" : ""}`}><div>
+            {PC_RUN && nothingImported && <div className={`sb-runpage sb-runpc${remoteRunning ? " sb-running" : ""}`} style={{ width: "100%" }}>{remoteRun}</div>}
+            {!IS_PHONE && <div className={PC_RUN ? `sb-byhand${remoteRunning ? " sb-running" : ""}` : `sb-runfold${remoteRunning ? " sb-running" : ""}`} style={PC_RUN ? { display: "grid", gridTemplateRows: remoteRunning ? "0fr" : "1fr" } : undefined}><div style={PC_RUN ? { minHeight: 0 } : undefined}>
             <div className="sb-btnrow" style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center", justifyContent: "center", marginTop: nothingImported ? 0 : 12 }}>
               {/* The acknowledgement that the file went in, and the thing that
                   appears to open the card: the tick pops on the pick, and the
@@ -5110,7 +5114,7 @@ function App() {
                   nothing. A button that resized here would be the jolt all over
                   again — this is the one control on an 81px card. */}
               <button className={`sb-btn-hover${fileLanded ? " sb-btnpop" : ""}`}
-                      style={{ ...S.btnPrimary, display: "grid", alignItems: "center", justifyItems: "center" }}
+                      style={{ ...(PC_RUN ? S.btnSecondary : S.btnPrimary), display: "grid", alignItems: "center", justifyItems: "center" }}
                       onClick={() => fileInputRef.current?.click()}>
                 <span aria-hidden={fileLanded}
                       style={{ gridArea: "1 / 1", display: "inline-flex", alignItems: "center", gap: 7,
@@ -7611,6 +7615,9 @@ const REMOTE_CODE_KEY = "sb_remote_code"; // guide.html's "Forget this PC" remov
 const readRemoteCode = () => { try { return localStorage.getItem(REMOTE_CODE_KEY) || ""; } catch (e) { return ""; } };
 // Jibble's file can't be got onto a phone, so there the PC does all of it (Liam).
 const IS_PHONE = /iPhone|iPod|Android.+Mobile/.test(navigator.userAgent);
+// The PC's own page has the same run screen, once the extension there can be asked straight from it (Liam).
+const PC_RUN = !IS_PHONE && document.documentElement.dataset.sbRun === "1";
+const RUN_UI = IS_PHONE || PC_RUN;
 // On a phone the setup guide opens in the app, as leaving it meant loading the app again (Liam).
 const openGuide = (e) => { if (IS_PHONE) { e.preventDefault(); window.dispatchEvent(new Event("sb-guide")); } };
 const REMOTE_ASK_MS = 65 * 1000; // just past the PC's own limit, ASK_MS in background.js
@@ -7619,6 +7626,38 @@ const loadRemote = () => window.sbRemote ? Promise.resolve() : new Promise((ok, 
   s.src = "/extension/remote.js"; s.onload = ok; s.onerror = no;
   document.head.append(s);
 });
+const RUN_CSS = `
+          /* The payroll screen fills the phone: the screen less the header with its tabs folded, so opening
+             them doesn't move it. An iPhone's home bar sits over the bottom once it is on the Home Screen. */
+          .sb-runpage { box-sizing: border-box; min-height: calc(100dvh - 60px); padding: 20px 20px 14px !important; transition: min-height 0.45s cubic-bezier(.4,0,.2,1); }
+          .sb-runpage.sb-running { min-height: calc(100dvh - 13px); }
+          @media (display-mode: standalone) { .sb-runpage { padding-bottom: 34px !important; } }
+          .sb-full { flex: 1 0 auto; }
+          .sb-runfoot { width: 100%; margin-top: auto; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+          .sb-runfoot button:not(.sb-plain), .sb-runfoot a { box-sizing: border-box; width: 100%; min-height: 48px; justify-content: center; font-size: 15px !important; font-weight: 600 !important; border-radius: 12px !important; }
+          .sb-answer { width: 100%; }
+          .sb-runfoot:has(.sb-answer) { position: sticky; bottom: 14px; z-index: 2; }
+          @media (display-mode: standalone) { .sb-runfoot:has(.sb-answer) { bottom: 34px; } }
+          .sb-runfoot button:active { transform: scale(0.98); }
+          .sb-steplist, .sb-steplist > div:first-child, .sb-steplist ol { flex: 1 0 auto; display: flex; flex-direction: column; }
+          .sb-steplist li { flex: 1 0 auto; } .sb-steplist li:last-child { flex: 0 0 auto; }
+`;
+/* How the run screen reaches the extension. A phone goes through the database, locked with the pairing
+   code. On the PC it is the extension on this very page, so there is no code and nothing leaves it. */
+const askHere = (msg) => new Promise((ok, no) => {
+  const id = Math.random().toString(36).slice(2);
+  const end = (fn, v) => { clearTimeout(timer); window.removeEventListener("message", hear); fn(v); };
+  const hear = (ev) => { const d = ev.data; if (ev.source === window && d && d.source === "sb-filler" && d.type === "pageRun" && d.id === id) end(d.got ? ok : no, d.got); };
+  const timer = setTimeout(() => end(no), 8000);
+  window.addEventListener("message", hear);
+  window.postMessage({ source: "sb-timesheet", type: "pageRun", id, ...msg }, window.location.origin);
+});
+const HERE = {
+  STATUS: "status", ALIVE: "alive", ASK: "ask",
+  get: async (code, what) => (await askHere({}))[what],
+  put: (code, what, m) => askHere({ m }),
+};
+const runLine = async () => { if (PC_RUN) return HERE; await loadRemote(); return window.sbRemote; };
 /* What the PC is doing, step by step. It only draws what the extension reported, so a
    step that looks busy is busy, and nothing here runs on a timer of its own but the clock. */
 const RUN_STEPS = [["pay", "Check Payroller"], ["jibble", "Get the week from Jibble"], ["app", "Work out the hours"], ["tpl", "Update saved rates"], ["fill", "Fill in the pay run"], ["save", "Check and save"], ["tax", "Set the tax"], ["commit", "Commit the week"]];
@@ -7736,10 +7775,10 @@ function useGlide(list) {
       ...(n.h ? [n.l.animate([{ transform: `scaleY(${k})` }, { transform: "none" }], GLIDE)] : []),
     ]);
   };
-  useLayoutEffect(() => { if (IS_PHONE) settle(0.5); });
+  useLayoutEffect(() => { if (RUN_UI) settle(0.5); });
   // The video opens by itself, without this list being drawn again.
   useLayoutEffect(() => {
-    if (!IS_PHONE || !window.ResizeObserver) return undefined;
+    if (!RUN_UI || !window.ResizeObserver) return undefined;
     const ro = new ResizeObserver(() => settle(8));
     ro.observe(list.current);
     return () => ro.disconnect();
@@ -7820,7 +7859,7 @@ function RunSteps({ status, waiting, lost, T, more, ask }) {
             {!last && <span className="sb-stepjoin" style={{ flex: 1, width: 2, transformOrigin: "top", minHeight: 10, margin: "3px 0", borderRadius: 1, background: T.divider, position: "relative" }}><span className={done ? "sb-orbline sb-orbdone" : "sb-orbline"} style={{ background: T.good }} /></span>}
           </span>
           <span style={{ flex: 1, minWidth: 0, paddingBottom: 12, lineHeight: `${dot}px`, position: "relative", opacity: ask && (ask.text || ask.body) && (place.up ? i < askAt : i > askAt) ? 0 : 1, transition: "opacity 0.3s ease" }}>
-            <span style={{ display: "flex", justifyContent: "space-between", gap: 12, fontSize: IS_PHONE ? 15 : 14, fontWeight: now || halted || asks ? (IS_PHONE ? 600 : 700) : IS_PHONE ? 400 : 500, color: now || halted || asks ? T.text : done || !status.startedAt ? T.textDim : T.textFaint, transition: "color 0.4s ease" }}>
+            <span style={{ display: "flex", justifyContent: "space-between", gap: 12, fontSize: RUN_UI ? 15 : 14, fontWeight: now || halted || asks ? (RUN_UI ? 600 : 700) : RUN_UI ? 400 : 500, color: now || halted || asks ? T.text : done || !status.startedAt ? T.textDim : T.textFaint, transition: "color 0.4s ease" }}>
               <span>{k === "tax" && s.name ? `Set ${s.name}'s tax` : label}</span>
                             {now && !!s.of && <span style={{ fontVariantNumeric: "tabular-nums", color: T.accent }}>{s.n} of {s.of}</span>}
             </span>
@@ -7838,9 +7877,9 @@ function RunSteps({ status, waiting, lost, T, more, ask }) {
                 {asks.body}
               </div>
             )}
-            {detail && !asks && <span key={detail} className="sb-stepline" style={{ display: "block", fontSize: IS_PHONE ? 13 : 12.5, lineHeight: 1.45, color: halted ? T.warn : IS_PHONE && !now ? T.textFaint : T.textDim }}>{detail}</span>}
+            {detail && !asks && <span key={detail} className="sb-stepline" style={{ display: "block", fontSize: RUN_UI ? 13 : 12.5, lineHeight: 1.45, color: halted ? T.warn : RUN_UI && !now ? T.textFaint : T.textDim }}>{detail}</span>}
             {now && !!s.of && (
-              <span style={{ display: "block", height: IS_PHONE ? 2 : 4, borderRadius: 2, marginTop: IS_PHONE ? 8 : 7, background: T.divider, overflow: "hidden" }}>
+              <span style={{ display: "block", height: RUN_UI ? 2 : 4, borderRadius: 2, marginTop: RUN_UI ? 8 : 7, background: T.divider, overflow: "hidden" }}>
                 <span style={{ display: "block", height: "100%", borderRadius: 2, background: T.accent, width: `${(s.n / s.of) * 100}%`, transition: "width 0.8s ease" }} />
               </span>
             )}
@@ -7849,14 +7888,14 @@ function RunSteps({ status, waiting, lost, T, more, ask }) {
       );
   };
   return ( // the clock below fades in, as the rest glides
-    <div className={IS_PHONE ? "sb-steplist" : undefined} style={{ width: "100%", textAlign: "left", boxSizing: "border-box", ...(IS_PHONE ? { padding: "16px 2px 0" } : { maxWidth: 340, border: `1px solid ${T.cardBorder}`, borderRadius: 12, padding: "14px 16px 4px" }) }}>
+    <div className={RUN_UI ? "sb-steplist" : undefined} style={{ width: "100%", textAlign: "left", boxSizing: "border-box", ...(RUN_UI ? { padding: "16px 2px 0" } : { maxWidth: 340, border: `1px solid ${T.cardBorder}`, borderRadius: 12, padding: "14px 16px 4px" }) }}>
       <div style={{ position: "relative" }}>
         <ol ref={list} aria-label="Progress" style={{ listStyle: "none", margin: 0, padding: 0 }}>
         {rows.map(([k, label], i) => step(k, label, i))}
       </ol>
         <span ref={ball} aria-hidden="true" style={{ position: "absolute", zIndex: 2, left: 0, top: 0, width: dot * 0.35, height: dot * 0.35, borderRadius: "50%", background: T.accent, opacity: 0, transition: "opacity 0.35s ease", willChange: "transform", pointerEvents: "none" }} />
       </div>
-      {!!status.startedAt && <div className={IS_PHONE ? "sb-stepline" : undefined} style={{ borderTop: IS_PHONE ? "none" : `1px solid ${T.divider}`, padding: "8px 0 6px", textAlign: "center", fontSize: 12, color: T.textFaint, fontVariantNumeric: "tabular-nums" }}>{live ? `Running for ${clock}` : lost ? `Ran for ${clock}` : `${status.ok ? "Finished" : "Ended"} ${endedAt} · took ${clock}`}{more}</div>}
+      {!!status.startedAt && <div className={RUN_UI ? "sb-stepline" : undefined} style={{ borderTop: RUN_UI ? "none" : `1px solid ${T.divider}`, padding: "8px 0 6px", textAlign: "center", fontSize: 12, color: T.textFaint, fontVariantNumeric: "tabular-nums" }}>{live ? `Running for ${clock}` : lost ? `Ran for ${clock}` : `${status.ok ? "Finished" : "Ended"} ${endedAt} · took ${clock}`}{more}</div>}
     </div>
   );
 }
@@ -8101,7 +8140,7 @@ window.testSignInAlert = async (say) => {
   } catch (e) { return say("No connection. Try again.", true); }
 };
 function RemoteRun({ T, S, onRunning, onCommitted, asked, onAsked, week, weekEnd, weekSheets }) {
-  const [code, setCode] = useState(readRemoteCode);
+  const [code, setCode] = useState(() => (PC_RUN ? "here" : readRemoteCode()));
   const [pairingOpen, setPairingOpen] = useState(false);
   const [typed, setTyped] = useState("");
   const [choice, setChoice] = useState("");
@@ -8141,10 +8180,10 @@ function RemoteRun({ T, S, onRunning, onCommitted, asked, onAsked, week, weekEnd
       if (Date.now() - pasteOpen.current < 20000) { timer = setTimeout(look, 500); return; }
       try {
         if (!document.hidden) {
-          await loadRemote();
-          const [s, beat] = await Promise.all([window.sbRemote.STATUS, window.sbRemote.ALIVE].map((r) => window.sbRemote.get(code, r)));
+          const R = await runLine();
+          const [s, beat] = await Promise.all([R.STATUS, R.ALIVE].map((r) => R.get(code, r)));
           if (old()) return;
-          if (s && !s.done) wait = 1500;
+          if (s && !s.done) wait = PC_RUN ? 500 : 1500;
           setAlive(beat || null);
           setErr(s ? "" : "The PC isn't paired with this phone any more. Press Forget this PC in the setup guide, then pair again.");
           if (s) {
@@ -8156,7 +8195,7 @@ function RemoteRun({ T, S, onRunning, onCommitted, asked, onAsked, week, weekEnd
             if (s.committed && s.committed !== knownCommit) { await onCommitted(); knownCommit = s.committed; }
           }
         }
-      } catch (e) { if (!old()) setErr("No connection."); }
+      } catch (e) { if (!old()) setErr(PC_RUN ? "The extension isn't answering. Reload this page." : "No connection."); }
       if (old()) return;
       window.holdSplash("pc", false);
       tick((n) => n + 1);
@@ -8170,7 +8209,7 @@ function RemoteRun({ T, S, onRunning, onCommitted, asked, onAsked, week, weekEnd
   useEffect(() => { letPCNotify(code, alive && alive.push); }, [code, alive && alive.push]);
   // Swiping back from the setup guide can bring this page back as it was, still paired.
   useEffect(() => {
-    const shown = (e) => { if (e.persisted && readRemoteCode() !== code) location.reload(); };
+    const shown = (e) => { if (!PC_RUN && e.persisted && readRemoteCode() !== code) location.reload(); };
     window.addEventListener("pageshow", shown);
     return () => window.removeEventListener("pageshow", shown);
   }, [code]);
@@ -8178,7 +8217,7 @@ function RemoteRun({ T, S, onRunning, onCommitted, asked, onAsked, week, weekEnd
   /* Asks the PC every couple of seconds whether it is there, over a line held open only while
      this is on screen. An answer takes a fraction of a second, so silence soon means it's off. */
   useEffect(() => {
-    if (!code) return undefined;
+    if (!code || PC_RUN) return undefined;
     let off = false;
     const redraw = () => { if (!off && Date.now() - pasteOpen.current > 20000) tick((n) => n + 1); };
     const hang = () => { if (wire.current) wire.current.link.close(); wire.current = null; };
@@ -8228,8 +8267,8 @@ function RemoteRun({ T, S, onRunning, onCommitted, asked, onAsked, week, weekEnd
     if (msg.type !== "answer") setPicks({});
     const ask = { ...msg, id: `${Date.now()}-${Math.random().toString(36).slice(2)}`, at: Date.now() };
     setErr(""); setSent({ id: ask.id, at: ask.at, type: msg.type, for: msg.for }); setTyped(""); setChoice("");
-    try { await loadRemote(); await window.sbRemote.put(code, window.sbRemote.ASK, ask); if (wire.current) wire.current.link.say("ask"); }
-    catch (e) { setSent(null); setErr("That didn't send. Check the internet, then try again."); }
+    try { const R = await runLine(); await R.put(code, R.ASK, ask); if (wire.current) wire.current.link.say("ask"); }
+    catch (e) { setSent(null); setErr(PC_RUN ? "The extension isn't answering. Reload this page, then try again." : "That didn't send. Check the internet, then try again."); }
   };
   const pair = async () => {
     setErr("");
@@ -8259,8 +8298,8 @@ function RemoteRun({ T, S, onRunning, onCommitted, asked, onAsked, week, weekEnd
   // Its ticks would otherwise say it is all done, with whatever was worked afterwards missing.
   const ranEarly = weekSheets.some((s) => s.importedAt && localTodayISO(new Date(s.importedAt)) <= weekEnd);
   const earlyEnd = addDaysISO(weekEnd, 7), earlyWeek = formatWeekRange(addDaysISO(weekEnd, 1), earlyEnd);
-  const has = (name, yes) => <span role="img" aria-label={`${name}: ${yes ? "yes" : "not yet"}`} style={{ display: "inline-flex", alignItems: "center", gap: 5, color: T.textDim, fontWeight: IS_PHONE ? 400 : 600 , flexDirection: IS_PHONE ? "row-reverse" : undefined }}>{name} {yes ? <Check size={IS_PHONE ? 14 : 16} style={{ color: T.tickGreen, strokeWidth: 3 }} /> : <X size={IS_PHONE ? 14 : 16} style={{ color: T.danger, strokeWidth: 3 }} />}</span>;
-  const ranEarlyNote = ranEarly && <div style={{ ...line, color: T.warn, fontWeight: IS_PHONE ? 500 : 600, margin: IS_PHONE ? "4px 0 0" : "8px auto 0", ...(IS_PHONE ? { width: "100%", maxWidth: "none" } : {}) }}>This was run before the week finished. Run it again to pick up any later shifts.</div>;
+  const has = (name, yes) => <span role="img" aria-label={`${name}: ${yes ? "yes" : "not yet"}`} style={{ display: "inline-flex", alignItems: "center", gap: 5, color: T.textDim, fontWeight: RUN_UI ? 400 : 600 , flexDirection: RUN_UI ? "row-reverse" : undefined }}>{name} {yes ? <Check size={RUN_UI ? 14 : 16} style={{ color: T.tickGreen, strokeWidth: 3 }} /> : <X size={RUN_UI ? 14 : 16} style={{ color: T.danger, strokeWidth: 3 }} />}</span>;
+  const ranEarlyNote = ranEarly && <div style={{ ...line, color: T.warn, fontWeight: RUN_UI ? 500 : 600, margin: RUN_UI ? "4px 0 0" : "8px auto 0", ...(RUN_UI ? { width: "100%", maxWidth: "none" } : {}) }}>This was run before the week finished. Run it again to pick up any later shifts.</div>;
   // A phone has one line at the top in every state: the week in the middle (Liam), and on the right whatever matters just then.
   const topLine = (name, right) => (
     <div style={{ width: "100%", display: "grid", gridTemplateColumns: "1fr auto 1fr", alignItems: "center", gap: 12, padding: "2px 2px 0", boxSizing: "border-box" }}>
@@ -8275,7 +8314,7 @@ function RemoteRun({ T, S, onRunning, onCommitted, asked, onAsked, week, weekEnd
       <div aria-hidden={!ticks} style={{ width: "100%", display: "flex", justifyContent: "center", gap: 16, fontSize: 13, marginTop: 4, padding: "0 2px", boxSizing: "border-box", transition: "opacity 0.3s ease", ...(ticks ? { opacity: 1 } : { opacity: 0, position: "absolute", top: "100%", left: 0, pointerEvents: "none" }) }}>{has("Payroller", inPayroller)}{has("App", weekDone)}</div>
     </div>
   );
-  const thisWeek = IS_PHONE ? <>{phoneTop(week, null, true)}{ranEarlyNote}</> : (
+  const thisWeek = RUN_UI ? <>{phoneTop(week, null, true)}{ranEarlyNote}</> : (
     <div style={{ fontSize: 15, color: T.text, textAlign: "center" }}><strong>{week}</strong>
       <div style={{ display: "flex", justifyContent: "center", gap: 18, marginTop: 6, fontSize: 14 }}>{has("Payroller", inPayroller)}{has("App", weekDone)}</div>
       {ranEarlyNote}
@@ -8294,10 +8333,10 @@ function RemoteRun({ T, S, onRunning, onCommitted, asked, onAsked, week, weekEnd
   const problem = err && <div role="alert" style={{ ...line, color: T.warn, fontWeight: 600 }}>{err}</div>;
 
   if (!code) return (
-    <div className={IS_PHONE ? "sb-full" : undefined} style={{ ...col, justifyContent: pairingOpen ? "center" : undefined }}>
-      {!pairingOpen && (IS_PHONE ? bigWeek : thisWeek)}
-      {!pairingOpen && IS_PHONE && <div className="sb-runfoot"><button className="sb-btn-hover" style={S.btnPrimary} onClick={() => setPairingOpen(true)}>{runWords}</button></div>}
-      {!pairingOpen && !IS_PHONE && <button className="sb-btn-hover" style={S.btnSecondary} onClick={() => setPairingOpen(true)}>{runWords}</button>}
+    <div className={RUN_UI ? "sb-full" : undefined} style={{ ...col, justifyContent: pairingOpen ? "center" : undefined }}>
+      {!pairingOpen && (RUN_UI ? bigWeek : thisWeek)}
+      {!pairingOpen && RUN_UI && <div className="sb-runfoot"><button className="sb-btn-hover" style={S.btnPrimary} onClick={() => setPairingOpen(true)}>{runWords}</button></div>}
+      {!pairingOpen && !RUN_UI && <button className="sb-btn-hover" style={S.btnSecondary} onClick={() => setPairingOpen(true)}>{runWords}</button>}
       {pairingOpen && (
         <form style={{ ...col, gap: 14, maxWidth: 360, boxSizing: "border-box", padding: "20px 18px 18px", border: `1px solid ${T.cardBorder}`, borderRadius: 14 }} onSubmit={(e) => { e.preventDefault(); pair(); }}>
           <div style={{ fontFamily: "ui-serif, Georgia, serif", fontSize: 19, fontWeight: 600, color: T.text }}>Connect to the home PC</div>
@@ -8335,6 +8374,7 @@ function RemoteRun({ T, S, onRunning, onCommitted, asked, onAsked, week, weekEnd
   busy.current = going || (starting && waited < REMOTE_ASK_MS);
   // Waiting on something only a person at the PC's screen can do.
   const needsPC = !!(status && !status.done && !starting && !q && /sign in|page isn't showing/i.test(status.text));
+  const signIn = needsPC && !/isn't showing/i.test(status.text);
   // Kept for a while after the end, to see that every step went through.
   const steps = !oldNews && !!(status && status.steps && !(starting && waited < REMOTE_ASK_MS) && (!status.done || Date.now() - status.at < 30 * 60 * 1000));
   const bad = lost || !!(status && status.run && status.done && !status.ok);
@@ -8355,12 +8395,12 @@ function RemoteRun({ T, S, onRunning, onCommitted, asked, onAsked, week, weekEnd
       {status.detail.split("\n").filter(Boolean).map((d, n) => <li key={n} style={{ padding: "8px 0", borderTop: `1px solid ${T.divider}`, overflowWrap: "anywhere" }}>{d}</li>)}
     </ul>
   );
-  const wide = { flex: 1, justifyContent: "center", minHeight: IS_PHONE ? 48 : 44, whiteSpace: "nowrap" };
+  const wide = { flex: 1, justifyContent: "center", minHeight: RUN_UI ? 48 : 44, whiteSpace: "nowrap" };
   /* On a phone whatever the run needs from him is on the step it is at, with the buttons where Cancel
      and Start again were (Liam: no pop-ups). Several questions come at once and go back at once. */
-  const onStep = IS_PHONE && going && !starting && !!(q || needsPC);
+  const onStep = RUN_UI && going && !starting && !!(q || needsPC);
   const inline = !!(onStep && q && q.items && q.items.length);
-  const wrongOnStep = IS_PHONE && showProblem && steps && !!status.steps && Object.values(status.steps).some((x) => x.s === "now");
+  const wrongOnStep = RUN_UI && showProblem && steps && !!status.steps && Object.values(status.steps).some((x) => x.s === "now");
   const nextUp = inline ? q.items.findIndex((i) => !picks[i.id]) : -1;
   const asked1 = nextUp < 0 ? "" : q.items[nextUp].id;
   const pickNext = (value) => {
@@ -8373,20 +8413,20 @@ function RemoteRun({ T, S, onRunning, onCommitted, asked, onAsked, week, weekEnd
   const sendPicks = (all) => send({ type: "answer", for: q.id, value: Object.fromEntries(q.items.map((i) => [i.id, all[i.id]])) });
   const goBack = () => { const n = nextUp < 0 ? q.items.length : nextUp; setPicks((p) => { const rest = { ...p }; delete rest[q.items[n - 1].id]; return rest; }); };
   const small = { all: "unset", boxSizing: "border-box", cursor: "pointer", height: 32, display: "inline-flex", alignItems: "center", fontSize: 13, fontWeight: 500, color: T.text, padding: "0 14px", background: T.accentSoft, border: `1px solid ${T.cardBorder}`, borderRadius: 999 };
-  const toDesktop = (style) => <a className="sb-btn-hover" style={{ ...style, textDecoration: "none" }} {...remoteDesktopLink(navigator.userAgent)} onClick={() => { if (wire.current) wire.current.link.say("show"); }}>Open remote desktop</a>;
+  const toDesktop = (style) => PC_RUN ? <button className="sb-btn-hover" style={style} onClick={() => { askHere({ show: true }).catch(() => {}); }}>Show me that window</button> : <a className="sb-btn-hover" style={{ ...style, textDecoration: "none" }} {...remoteDesktopLink(navigator.userAgent)} onClick={() => { if (wire.current) wire.current.link.say("show"); }}>Open remote desktop</a>;
   const choices = (options, pick) => <div style={{ display: "flex", gap: 10, flexDirection: options.length === 2 && options.every((o) => o.label.length < 16) ? "row" : "column" }}>{options.map((o, n) => <button key={o.value} className="sb-btn-hover" style={{ ...(n ? S.btnSecondary : S.btnPrimary), flex: "1 1 auto", whiteSpace: "normal" }} onClick={() => pick(o.value)}>{o.label}</button>)}</div>;
   const canStop = q && !q.items && q.options && q.options.some((o) => o.label === "Stop");
   const sendingNow = (text) => <div role="status" style={{ minHeight: 48, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 14, color: T.textDim }}>{text}</div>;
   // Always the room Cancel's bar has. Anything taller lies over the last steps rather than push them.
   const answerBar = (onStep || wrongOnStep) && (
     <div style={{ height: 88, position: "relative" }}>
-    <div className="sb-answer" style={{ position: "absolute", bottom: 0, left: 0, right: 0, background: T.page, boxShadow: `0 40px 0 40px ${T.page}` }}>
+    <div className="sb-answer" style={{ position: "absolute", bottom: 0, left: 0, right: 0, ...(PC_RUN ? { background: T.card } : { background: T.page, boxShadow: `0 40px 0 40px ${T.page}` }) }}>
       {onStep && !canStop && <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", height: 40 }}>
         {inline ? (nextUp !== 0 && !answering ? <button className="sb-plain" style={small} onClick={goBack}>Change last answer</button> : <span />)
           : <button className="sb-plain" style={small} onClick={() => send({ type: "restart" })}>Start again</button>}
         <button className="sb-plain" style={small} onClick={() => send({ type: "cancel" })}>Cancel run</button>
       </div>}
-      {wrongOnStep ? <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>{toDesktop(S.btnSecondary)}<button className="sb-btn-hover" style={S.btnPrimary} onClick={closeProblem}>OK</button></div>
+      {wrongOnStep ? <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>{!PC_RUN && toDesktop(S.btnSecondary)}<button className="sb-btn-hover" style={S.btnPrimary} onClick={closeProblem}>OK</button></div>
         : needsPC ? toDesktop(S.btnPrimary)
         : answering ? sendingNow(inline && q.items.length > 1 ? "Sending your answers…" : "Sending your answer…")
         : inline ? (nextUp < 0 ? <button className="sb-btn-hover" style={S.btnPrimary} onClick={() => sendPicks(picks)}>Send answers</button> : choices(q.items[nextUp].options || q.options, pickNext))
@@ -8400,8 +8440,8 @@ function RemoteRun({ T, S, onRunning, onCommitted, asked, onAsked, week, weekEnd
   const stepAsk = () => {
     if (wrongOnStep) return { bad: true, need: "Stopped here", title: lost ? "The PC has gone quiet" : status.uncommitted ? "Saved, but not committed" : "Payroll didn't finish", text: wrongText, body: wrongList && <div style={{ marginTop: 10 }}>{wrongList}</div> };
     if (!onStep) return null;
-    if (needsPC) return { need: "Needs you on the PC", title: /isn't showing/i.test(status.text) ? "Check the PC" : "Sign in on the PC", text: status.text,
-      body: <>{status.detail && <div style={{ marginTop: 8, fontSize: 14, lineHeight: 1.45, color: T.textDim, whiteSpace: "pre-line" }}>{status.detail}</div>}{pushFault && !/isn't showing/i.test(status.text) && <div style={{ marginTop: 8, fontSize: 13, lineHeight: 1.45, color: T.textDim }}>This phone can't be notified once you've signed in: {pushFault}.</div>}{warned(err)}</> };
+    if (needsPC) return { need: PC_RUN ? "Needs you" : "Needs you on the PC", title: PC_RUN ? (signIn ? "Sign in" : "Payroller is covered") : signIn ? "Sign in on the PC" : "Check the PC", text: status.text,
+      body: <>{status.detail && <div style={{ marginTop: 8, fontSize: 14, lineHeight: 1.45, color: T.textDim, whiteSpace: "pre-line" }}>{status.detail}</div>}{!PC_RUN && pushFault && signIn && <div style={{ marginTop: 8, fontSize: 13, lineHeight: 1.45, color: T.textDim }}>This phone can't be notified once you've signed in: {pushFault}.</div>}{warned(err)}</> };
     if (inline) return { title: /^km::/.test(asked1) ? "Confirm the km" : /^night::/.test(asked1) ? "Confirm the overnight stay" : /^pay-|^\d/.test(asked1) ? "Needs your OK before saving" : "Confirm the public holiday",
       n: nextUp + 1, of: q.items.length, text: nextUp < 0 ? "" : q.items[nextUp].text, done: q.items.length > 1 ? "All answered" : "Answered", body: err ? warned(err) : null };
     if (answering) return { text: "", done: "Answered" };
@@ -8418,7 +8458,7 @@ function RemoteRun({ T, S, onRunning, onCommitted, asked, onAsked, week, weekEnd
       body: <>{picking && <div style={{ marginTop: 10 }}><Dropdown value={choice} onChange={setChoice} placeholder="— choose —" options={q.options} T={T} width={260} height={46} /></div>}{warned(err)}</> };
   };
   const stopOrAgain = going && !(starting && waited < REMOTE_ASK_MS) && (
-    <div style={{ display: "flex", gap: 10, marginTop: IS_PHONE ? 0 : 6, width: "100%", maxWidth: IS_PHONE ? "none" : 340 }}>
+    <div style={{ display: "flex", gap: 10, marginTop: RUN_UI ? 0 : 6, width: "100%", maxWidth: RUN_UI ? "none" : 340 }}>
       <button className="sb-btn-hover" style={{ ...(q || needsPC ? S.btnGhost : S.btnSecondary), ...wide }} onClick={() => send({ type: "cancel" })}>Cancel</button>
       <button className="sb-btn-hover" style={{ ...(q || needsPC ? S.btnGhost : S.btnSecondary), ...wide }} onClick={() => send({ type: "restart" })}>Start again</button>
     </div>
@@ -8428,13 +8468,13 @@ function RemoteRun({ T, S, onRunning, onCommitted, asked, onAsked, week, weekEnd
   const canStart = !offerRun && !going && !(starting && waited < REMOTE_ASK_MS);
   const startButton = canStart && <button className="sb-btn-hover" style={S.btnPrimary} onClick={() => send({ type: "start" })}>{runWords}</button>;
   // Only once the last week is done, as Payroller offers its weeks in order.
-  const earlyButton = !offerRun && !going && !starting && weekDone && !!alive && <button className={IS_PHONE ? "sb-navpill" : "sb-btn-hover"} style={IS_PHONE ? EARLY_CHIP : { ...S.btnGhost, minHeight: 44 }} onClick={() => setAskEarly(true)}>{IS_PHONE ? "Run early" : `Run ${earlyWeek} early`}</button>;
+  const earlyButton = !offerRun && !going && !starting && weekDone && !!alive && <button className={RUN_UI ? "sb-navpill" : "sb-btn-hover"} style={RUN_UI ? EARLY_CHIP : { ...S.btnGhost, minHeight: 44 }} onClick={() => setAskEarly(true)}>{RUN_UI ? "Run early" : `Run ${earlyWeek} early`}</button>;
   const showSteps = steps && !offerRun, idle = !offerRun && !going && !starting;
   /* A phone has the one list from before the press to the end, so pressing Run sets it going rather
      than swapping screens (Liam). Until the PC answers, the first step says it is being asked. */
   const pressed = starting && waited < REMOTE_ASK_MS;
   const askingPC = waited > 40000 ? "The PC hasn't answered yet. It may be off or asleep, or Chrome may be closed."
-    : sent && sent.type === "restart" ? "Starting again…" : waited > 4000 ? "Asking the PC. This can take half a minute." : "Asking the PC…";
+    : sent && sent.type === "restart" ? "Starting again…" : PC_RUN ? "Starting…" : waited > 4000 ? "Asking the PC. This can take half a minute." : "Asking the PC…";
   const phoneSteps = () => {
     const first = (t, startedAt) => ({ startedAt, at: Date.now(), done: false, steps: { ...toCome, pay: { s: "now", t } } });
     if (pressed && sent.type !== "cancel") return first(askingPC, sent.at);
@@ -8444,7 +8484,7 @@ function RemoteRun({ T, S, onRunning, onCommitted, asked, onAsked, week, weekEnd
     const past = status.ok || ["fill", "save", "commit"].some((k) => status.steps[k] && status.steps[k].s !== "wait");
     return { ...status, steps: { tpl: { s: past ? "skip" : "wait" }, ...status.steps } };
   };
-  const pcState = !!seenAt && !corner && (
+  const pcState = !PC_RUN && !!seenAt && !corner && (
     <div role="status" style={{ ...line, display: "flex", alignItems: "center", justifyContent: "center", gap: 8, color: T.textDim }}>
       <span aria-hidden="true" style={{ width: 9, height: 9, flexShrink: 0, borderRadius: "50%", boxSizing: "border-box", border: `2px solid ${on ? T.good : T.textFaint}`, background: on ? T.good : "transparent" }} />
       <span>{on ? "PC on" : asking ? "Checking…" : `PC off. Last on ${lastOn}`}</span>
@@ -8452,30 +8492,30 @@ function RemoteRun({ T, S, onRunning, onCommitted, asked, onAsked, week, weekEnd
   );
   const runWeek = status && status.weekEnd && !starting ? formatWeekRange(addDaysISO(status.weekEnd, -6), status.weekEnd) : week;
   return (
-    <div className={IS_PHONE ? "sb-full" : undefined} style={col}>
+    <div className={RUN_UI ? "sb-full" : undefined} style={col}>
       {!!seenAt && corner && createPortal(
         <div role="status" aria-label={on ? "PC on" : asking ? "Checking the PC" : "PC off"} style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 12.5, fontWeight: 600, whiteSpace: "nowrap", color: HEADER_TEXT }}>
           <span aria-hidden="true" style={{ width: 9, height: 9, flexShrink: 0, borderRadius: "50%", boxSizing: "border-box", border: `2px solid ${on ? T_DARK.good : T_DARK.textFaint}`, background: on ? T_DARK.good : "transparent" }} />
           {on ? "PC on" : asking ? "PC…" : "PC off"}
         </div>, corner)}
       {!!seenAt && corner && !on && !asking && <div style={{ ...line, color: T.textDim }}>PC last on {lastOn}</div>}
-      {IS_PHONE && !offerRun && phoneTop(idle ? week : runWeek, idle ? null : pcState, idle)}
-      {IS_PHONE && idle && ranEarlyNote}
-      {!IS_PHONE && pcState}
-      {!IS_PHONE && idle && thisWeek}
+      {RUN_UI && !offerRun && phoneTop(idle ? week : runWeek, idle ? null : pcState, idle)}
+      {RUN_UI && idle && ranEarlyNote}
+      {!RUN_UI && pcState}
+      {!RUN_UI && idle && thisWeek}
       {offerRun && (
-        <div role="group" aria-label="Sunday reminder" style={{ ...col, gap: 8, boxSizing: "border-box", ...(IS_PHONE ? { flex: "1 0 auto", paddingTop: "24vh" } : { padding: "18px 16px 12px", maxWidth: 340, border: `1px solid ${T.cardBorder}`, borderRadius: 14 }) }}>
-          <div style={{ fontSize: IS_PHONE ? 20 : 18, fontWeight: 600, color: T.text, textAlign: "center" }}>Run this week's payroll?</div>
+        <div role="group" aria-label="Sunday reminder" style={{ ...col, gap: 8, boxSizing: "border-box", ...(RUN_UI ? { flex: "1 0 auto", paddingTop: "24vh" } : { padding: "18px 16px 12px", maxWidth: 340, border: `1px solid ${T.cardBorder}`, borderRadius: 14 }) }}>
+          <div style={{ fontSize: RUN_UI ? 20 : 18, fontWeight: 600, color: T.text, textAlign: "center" }}>Run this week's payroll?</div>
           <div style={{ fontSize: 15, color: T.textDim }}>{week}</div>
           {weekDone && <div style={{ ...line, color: T.warn }}>{ranEarly ? "This was run before the week finished. Running it again picks up any later shifts." : "This week is already committed. Running it again updates it."}</div>}
-          <div className={IS_PHONE ? "sb-runfoot" : undefined} style={IS_PHONE ? undefined : { ...col, gap: 8 }}>
+          <div className={RUN_UI ? "sb-runfoot" : undefined} style={RUN_UI ? undefined : { ...col, gap: 8 }}>
             <button className="sb-btn-hover" style={{ ...S.btnPrimary, marginTop: 6 }} onClick={() => { onAsked(); send({ type: "start" }); }}>Run payroll</button>
             <button className="sb-btn-hover" style={S.btnGhost} onClick={onAsked}>Not now</button>
           </div>
         </div>
       )}
-      {!IS_PHONE && startButton}
-      {!IS_PHONE && earlyButton}
+      {!RUN_UI && startButton}
+      {!RUN_UI && earlyButton}
       {askEarly && (
         <AskBox T={T}>
           <div style={{ fontSize: 17, fontWeight: 600, textAlign: "center" }}>Run {earlyWeek} early?</div>
@@ -8486,38 +8526,38 @@ function RemoteRun({ T, S, onRunning, onCommitted, asked, onAsked, week, weekEnd
           <button className="sb-btn-hover" style={S.btnSecondary} onClick={() => setAskEarly(false)}>{alive && alive.early ? "Not now" : "OK"}</button>
         </AskBox>
       )}
-      {starting && !(IS_PHONE && pressed) && (
-        <div role="status" style={{ ...line, ...(IS_PHONE ? { fontSize: 15, fontWeight: 500, padding: "0 16px" } : {}), color: waited > 40000 ? T.warn : T.textDim, fontWeight: 600 }}>
+      {starting && !(RUN_UI && pressed) && (
+        <div role="status" style={{ ...line, ...(RUN_UI ? { fontSize: 15, fontWeight: 500, padding: "0 16px" } : {}), color: waited > 40000 ? T.warn : T.textDim, fontWeight: 600 }}>
           {waited > REMOTE_ASK_MS ? `The PC never answered, so ${sent.type === "start" ? "nothing was started" : "that didn't go through"}. It is off, asleep or offline, or Chrome is closed.`
             : waited > 40000 ? "The PC hasn't answered yet. It may be off or asleep, or Chrome may be closed."
             : sent.type === "cancel" ? "Cancelling…" : sent.type === "restart" ? "Starting again…" : waited > 4000 ? "Asking the PC. This can take half a minute." : "Asking the PC…"}
         </div>
       )}
-      {!IS_PHONE && starting && sent.type !== "cancel" && waited < REMOTE_ASK_MS && <RunClock from={sent.at} T={T} />}
-      {!IS_PHONE && steps && !offerRun && status.weekEnd && status.weekEnd !== weekEnd && <div style={{ fontSize: 14, fontWeight: 600, color: T.text }}>{formatWeekRange(addDaysISO(status.weekEnd, -6), status.weekEnd)}</div>}
-      {(IS_PHONE || steps) && !offerRun && <RunSteps status={IS_PHONE ? phoneSteps() : status} lost={lost && !pressed} ask={stepAsk()} waiting={pressed && sent.type === "cancel" ? "Cancelling…" : q ? "Waiting for your answer" : needsPC ? "Waiting for you on the PC" : ""} T={T}
-        more={IS_PHONE && steps && quiet && notes && <> · <button style={{ all: "unset", cursor: "pointer", color: T.accent, padding: "10px 0" }} onClick={() => setShowNotes(true)}>See details</button></>} />}
+      {!RUN_UI && starting && sent.type !== "cancel" && waited < REMOTE_ASK_MS && <RunClock from={sent.at} T={T} />}
+      {!RUN_UI && steps && !offerRun && status.weekEnd && status.weekEnd !== weekEnd && <div style={{ fontSize: 14, fontWeight: 600, color: T.text }}>{formatWeekRange(addDaysISO(status.weekEnd, -6), status.weekEnd)}</div>}
+      {(RUN_UI || steps) && !offerRun && <RunSteps status={RUN_UI ? phoneSteps() : status} lost={lost && !pressed} ask={stepAsk()} waiting={pressed && sent.type === "cancel" ? "Cancelling…" : q ? "Waiting for your answer" : needsPC ? (PC_RUN ? "Waiting for you" : "Waiting for you on the PC") : ""} T={T}
+        more={RUN_UI && steps && quiet && notes && <> · <button style={{ all: "unset", cursor: "pointer", color: T.accent, padding: "10px 0" }} onClick={() => setShowNotes(true)}>See details</button></>} />}
       {showNotes && (
         <AskBox T={T}>
           <div style={{ ...line, fontSize: 14.5, whiteSpace: "pre-line", textAlign: "left" }}>{notes}</div>
           <button className="sb-btn-hover" style={S.btnPrimary} onClick={() => setShowNotes(false)}>OK</button>
         </AskBox>
       )}
-      {going && !starting && status.live && <LiveView code={code} run={status.startedAt} T={T} S={S} />}
+      {!PC_RUN && going && !starting && status.live && <LiveView code={code} run={status.startedAt} T={T} S={S} />}
       {status && !quiet && !offerRun && !starting && !q && !needsPC && !wrongOnStep && (!steps || status.done || lost) && (
         <div role="status" style={{ ...line, color: bad ? T.warn : T.textDim, fontWeight: 600 }}>
           {wrongText}
         </div>
       )}
       {/* What a week done before turned out to need, kept with the finished steps. */}
-      {!IS_PHONE && steps && quiet && !offerRun && !starting && status.result && <div role="status" style={{ ...line, fontWeight: 600, color: status.same ? T.textDim : T.text, whiteSpace: "pre-line" }}>{status.result}</div>}
+      {!RUN_UI && steps && quiet && !offerRun && !starting && status.result && <div role="status" style={{ ...line, fontWeight: 600, color: status.same ? T.textDim : T.text, whiteSpace: "pre-line" }}>{status.result}</div>}
       {status && !quiet && !offerRun && !starting && !q && !needsPC && !wrongOnStep && (bad ? wrongList : status.detail && <div style={{ ...line, color: T.textDim, whiteSpace: "pre-line" }}>{status.detail}</div>)}
       {showProblem && !wrongOnStep && (
         <AskBox key="problem" T={T}>
           <div style={{ fontSize: 17, fontWeight: 600, textAlign: "center" }}>{lost ? "The PC has gone quiet" : status.uncommitted ? "Saved, but not committed" : "Payroll didn't finish"}</div>
           <div role="alert" style={{ ...line, fontSize: 14.5, color: T.warn, fontWeight: 600, whiteSpace: "pre-line" }}>{wrongText}</div>
           {wrongList}
-          <a className="sb-btn-hover" style={{ ...S.btnSecondary, textDecoration: "none" }} {...remoteDesktopLink(navigator.userAgent)} onClick={() => { if (wire.current) wire.current.link.say("show"); }}>Open remote desktop</a>
+          {!PC_RUN && toDesktop(S.btnSecondary)}
           <button className="sb-btn-hover" style={S.btnPrimary} onClick={closeProblem}>OK</button>
         </AskBox>
       )}
@@ -8569,16 +8609,16 @@ function RemoteRun({ T, S, onRunning, onCommitted, asked, onAsked, week, weekEnd
         </AskBox>
       )}
       {!q && !needsPC && problem}
-      {!IS_PHONE && !q && !needsPC && stopOrAgain}
-      {!going && !starting && <ReminderTrouble T={T} />}
-      {IS_PHONE && !offerRun && <div className="sb-runfoot">
+      {!RUN_UI && !q && !needsPC && stopOrAgain}
+      {!PC_RUN && !going && !starting && <ReminderTrouble T={T} />}
+      {RUN_UI && !offerRun && <div className="sb-runfoot">
         {/* Never empty, or the steps would drop into the gap and come back. Keyed so each set fades in. */}
         <div key={pressed ? "sent" : answerBar ? wrongOnStep ? "wrong" : "ask" : canStart ? "start" : "going"} className="sb-fadein" style={{ width: "100%" }}>
           {pressed ? <button className="sb-btn-hover" disabled style={{ ...S.btnSecondary, opacity: 0.7 }}>{sent.type === "cancel" ? "Cancelling…" : "Starting…"}</button>
             : <>{answerBar || startButton}{!q && !needsPC && stopOrAgain && <div style={{ paddingTop: 40 }}>{stopOrAgain}</div>}</>}
         </div>
       </div>}
-      {IS_PHONE && earlyButton && document.getElementById("sb-earlyslot") && createPortal(earlyButton, document.getElementById("sb-earlyslot"))}
+      {RUN_UI && earlyButton && document.getElementById("sb-earlyslot") && createPortal(earlyButton, document.getElementById("sb-earlyslot"))}
     </div>
   );
 }

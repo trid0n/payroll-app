@@ -29,8 +29,9 @@
       if (!size === !was && Math.abs(size - was) <= was * 0.1) continue;
       const first = !was;
       was = size;
-      await ask({ type: "run-zoom", first, fit: button ? Math.min(innerWidth / 540, innerHeight / 390) : 0 });
+      if (run.remote) await ask({ type: "run-zoom", first, fit: button ? Math.min(innerWidth / 540, innerHeight / 390) : 0 });
       if (!button) { if (wanted()) inNow("Password accepted. Getting the code…"); continue; }
+      if (!run.remote) { note("Payroller needs its password. Sign in to it, and this carries on by itself."); continue; }
       note("Payroller needs its password. Sign in on the PC, through remote desktop if you're away. If it wants a code after that, you can send it from here.");
       await pause(300);
       button.scrollIntoView({ block: "center", inline: "center" });
@@ -38,10 +39,8 @@
   };
   // Told at once that a person has done their part, or the phone goes on asking until Payroller has loaded.
   const inNow = (text) => ask({ type: "run-in", text });
-  if (run.remote) {
-    zoomed().catch(() => {});
-    window.addEventListener("pagehide", () => { inNow("Waiting for Payroller to open…").catch(() => {}); });
-  }
+  zoomed().catch(() => {});
+  window.addEventListener("pagehide", () => { inNow("Waiting for Payroller to open…").catch(() => {}); });
   let answer = null;
   chrome.runtime.onMessage.addListener((m) => { if (m.type === "answer" && m.id === answer?.id) answer.done(String(m.value)); });
 

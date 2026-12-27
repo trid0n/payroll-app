@@ -8,6 +8,7 @@ const HOME = `chrome-extension://${chrome.runtime.id}`;
 if (window !== window.top && location.ancestorOrigins[0] !== HOME) return;
 document.documentElement.dataset.sbFiller = "1";
 document.documentElement.dataset.sbJibble = "1";
+if (window === window.top) document.documentElement.dataset.sbRun = "1"; // the run screen, not wanted in the unseen page
 document.documentElement.dataset.sbVersion = chrome.runtime.getManifest().version;
 
 const toPage = (msg) => window.postMessage({ source: "sb-filler", ...msg }, location.origin);
@@ -25,7 +26,8 @@ chrome.storage.onChanged.addListener((changes) => {
 
 // The week on its way back from Jibble, and how it is going.
 const take = (msg, reply) => {
-  if (["jibble", "answer", "autoStop", "refresh"].includes(msg.type)) toPage(msg);
+  if (["jibble", "answer", "autoStop", "refresh", "showRun"].includes(msg.type)) toPage(msg);
+  if (msg.type === "holding") reply(document.documentElement.dataset.sbHolds === "1");
   // The toolbar button. An app still loading asks for itself once it is ready.
   if (msg.type === "auto") { if (pageReady) toPage({ type: "auto", week: msg.week }); reply(pageReady); }
 };
@@ -43,6 +45,8 @@ window.addEventListener("message", async (ev) => {
     const week = await chrome.runtime.sendMessage({ type: "run-ready" }).catch(() => null);
     if (week) toPage({ type: "auto", week });
   }
+  // The run screen on this PC: how it is going, a press or an answer.
+  if (d.type === "pageRun") toPage({ type: "pageRun", id: d.id, got: await chrome.runtime.sendMessage(d.show ? { type: "page-show" } : { type: "page-run", m: d.m }).catch(() => null) });
   if (d.type === "autoState") chrome.runtime.sendMessage({ type: "run-state", text: d.text, question: d.question }).catch(() => {});
   if (d.type === "autoLook") chrome.runtime.sendMessage({ type: "run-look" }).catch(() => {});
   if (d.type === "autoEnd") chrome.runtime.sendMessage({ type: "run-end", text: d.text, chosen: d.chosen }).catch(() => {});

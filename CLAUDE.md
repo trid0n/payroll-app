@@ -1302,8 +1302,21 @@ and that closing the tab beats Jibble's own download.
 Liam: "press one button … have it open up everything it needs and do it all". The
 extension's toolbar icon (`icon.png`, the bird cropped from `logo.png`) does it.
 `background.js` fixes the week at the press (`lastWeek`) and holds the run in
-`storage.session` as `run`. Pressing it mid-run shows the tab it is up to instead of
-starting a second run. Three phases:
+`storage.session` as `run`. Pressing it mid-run shows the app's page instead of
+starting a second run.
+
+**The PC has the phone's run screen** (27 Dec 2026, Liam asked). `RemoteRun` draws both: `PC_RUN` is the PC with
+the extension, `RUN_UI` is either. The PC's goes page to `bridge.js` to `act` (`HERE`, `page-run`), with no
+pairing code and no database. `run.page` is the app's tab; `run.remote` stays for the phone alone, so sign-in clicks,
+zoom and alerts don't happen on the PC.
+
+- **Side by side** (`openBeside`, his pick over Payroller in front): the app 640 wide on the left, Payroller in its own window on the
+  rest, as it stops drawing when covered. The app's window goes back once that window closes. Under 1700 wide, Payroller opens as a tab in front.
+- **The visible page only shows the run; the unseen one does the work**, unless the page has a week on it (`sbHolds`). So the
+  cog, Undo and theme are locked during a run (`locked`), or a change there would be lost at the commit. Only the one that did the work may commit (`claim`).
+- Tested in Edge with stand-ins for Jibble and Payroller, km question and commit included. **Not yet seen on the real sites.**
+
+Three phases:
 
 1. **check** - Payroller's pay runs list is read first, at Liam's request, before
    anything is changed. If the week is there, that pay run is used; a second is never made.
@@ -1331,9 +1344,8 @@ it, so there is still one copy of the pay rules.
   goes through `live.js`. Never pass `HIDDEN` to a `chrome.tabs` call.
 - Chrome allows one offscreen page, so Watch live shares it. It closes only once neither needs
   it (`dropPage`); open and close only inside `inPage`.
-- **A real tab is used instead** (`moveToTab`) when one is already open, when the page hasn't
-  loaded within half a minute, when a run started at the PC has a question, when the toolbar
-  button is pressed part-way, and when the app stops a run, so the shifts can be seen. It
+- **A real tab is used instead** (`moveToTab`) when one is already open with a week on it, when the page hasn't
+  loaded within half a minute, and when the app stops a run from the phone, so the shifts can be seen. It
   carries on with the Jibble file it already has. A run from the phone asks only on the phone.
 - It stays until the week is committed, then goes. A failed save is tried four more times; after
   that the phone is told and a tab takes over (`commitInTab`).
@@ -1370,7 +1382,7 @@ The entry keeps its id and only the difference in km goes on the YTD, so a repea
 only partly overlaps a committed one is still left alone.
 
 **The run closes the tabs it opened** once the week is saved and committed (`closeSoon`, `closeTabs`; Liam asked), 2 seconds
-later, or 10 if it was started at the PC (half a minute was too slow for him). Each page is asked first (`run-over`), and Payroller's says no if anybody has clicked in it since, as that may be him
+later (half a minute was too slow for him). Each page is asked first (`run-over`), and Payroller's says no if anybody has clicked in it since, as that may be him
 reporting STP. A run that went wrong keeps its tabs. The extension can't read a tab's address, so don't rely on that.
 
 **Nothing is loaded twice** (Liam noticed long pauses). The app is loaded unseen as the run starts

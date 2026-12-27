@@ -1356,7 +1356,7 @@
     for (let codes = 0; !over();) {
       const step = await until(() => over() ? "over" : STEPS.find(found), 30 * 60 * 1000);
       if (!step || step === "over") return;
-      if (!run.remote) return note("Payroller is asking for a sign-in on the PC.");
+      if (!run.remote) return note("Payroller needs you to sign in. Do that, and this carries on by itself.");
       const [path, name] = step;
       if (name !== "code") {
         if (!(await until(() => found(step)?.input.matches(":autofill"), 8000))) { leave("Chrome didn't fill in the Payroller sign-in."); await passed(step); continue; }
